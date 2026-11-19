@@ -1,0 +1,183 @@
+# LogicFusion
+
+Proyecto del curso **Fundamentos de Lenguajes de Programación (FLP)**
+Universidad del Valle — Docente: Robinson Andrey Duque Agudelo
+
+LogicFusion es un lenguaje de programación que combina los paradigmas funcional
+e imperativo. Su intérprete está escrito en Racket con `#lang eopl`, usando
+SLLGEN para el escáner y el parser.
+
+**Estado del repositorio:** por ahora contiene la **especificación léxica y
+gramatical** del lenguaje, es decir, cómo se escribe un programa de LogicFusion
+y qué árbol de sintaxis abstracta se arma con él. La semántica —los ambientes,
+el intérprete y las primitivas, que son los que hacen que un programa se
+ejecute— entra en los siguientes commits.
+
+## Integrantes
+
+- Sergio Andre Sánchez Ortiz — 2178692-3743
+- Wilson Camilo Garces Zuñiga — 2310105-3743
+- Nicolas Felipe Mosorongo Duarte — 2610121-3743
+- Igino Valencia Mateus — 2110308-3743
+
+## Tareas desempeñadas de cada integrante del grupo
+
+### Igino Valencia Mateus
+
+Especificación gramatical y léxica de las siguientes características del
+lenguaje:
+
+- declaración de variables, constantes y procedimientos
+- tipos de datos `int`, `float`, `string`, `bool`, `void`
+- definición de expresiones como números, cadenas, booleanos, variables,
+  primitivas binarias, primitivas unarias, condicionales, procedimientos e
+  invocación de procedimientos
+- primitivas binarias aritméticas (`+ ~ * /`), de cadenas (`concat`) y
+  relacionales (`== != > < >= <=`)
+- primitivas unarias `add1`, `sub1`, `longitud`, `neg` y `print`
+
+### Sergio Andre Sánchez Ortiz
+
+(por definir)
+
+### Wilson Camilo Garces Zuñiga
+
+(por definir)
+
+### Nicolas Felipe Mosorongo Duarte
+
+(por definir)
+
+### Trabajo por repartir
+
+Los bloques que faltan del proyecto, para asignar entre los integrantes:
+
+| Bloque | Qué incluye |
+|---|---|
+| Ambientes e intérprete | `ambiente`, `apply-env`, `extend-env`, `evaluar-programa` y `evaluar-expresion` |
+| Primitivas y procedimientos | aplicar primitivas, clausuras y validación de tipos |
+| Referencias y asignación | valores denotados como `Ref`, el operador `->` y validación al modificar |
+| Bloques y control | `BLOCK`, `LOCALS`, `while`, `for` y `switch` |
+| Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
+| Recursión | procedimientos que se llaman a sí mismos |
+| SAT | el tipo `sat`, la forma normal conjuntiva `FNC` y `solve` |
+
+## Cómo abrirlo
+
+1. Instalar [DrRacket](https://download.racket-lang.org/).
+2. Abrir `logicfusion.rkt`.
+3. Presionar **Run**. El archivo carga la léxica, la gramática y los tipos de
+   dato de la sintaxis abstracta; todavía no imprime nada, porque aún no hay
+   intérprete. Para ver los constructores que SLLGEN generó, escribir
+   `(mostrar-los-tipos)` en la ventana de abajo.
+
+## Cómo se escribe un programa en LogicFusion
+
+Todo programa tiene dos bloques: `GLOBALS`, con las declaraciones, y `PROGRAM`,
+con el cuerpo. La gramática ya acepta este programa; ejecutarlo será posible
+cuando esté el intérprete.
+
+```
+% Un programa de ejemplo
+GLOBALS {
+  int a = 10;
+  int b = 4;
+  const string saludo = "El mayor es: ";
+  proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
+}
+PROGRAM {
+  (saludo concat print(evaluar mayor (a, b) finEval))
+}
+```
+
+## Estado actual
+
+### Definido en la gramática
+
+Lo que ya se puede **escribir** en LogicFusion:
+
+| | |
+|---|---|
+| Especificación léxica | identificadores, enteros, flotantes, cadenas y comentarios con `%` |
+| Especificación gramatical | los bloques `GLOBALS` y `PROGRAM` |
+| Declaraciones | variables, constantes con `const` y procedimientos con `proc` |
+| Tipos primitivos | `int`, `float`, `string`, `bool`, `void` |
+| Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
+| Primitivas unarias | `add1` `sub1` `longitud` `neg` `print` |
+| Control | condicional `if ... else` |
+| Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, sin recursión |
+
+### Lo que falta en la especificación léxica
+
+Casi nada. Las palabras reservadas que vienen después —`sat`, `FNC`, `and`,
+`or`, `solve`, `while`, `for`, `switch`, `BLOCK`, `LOCALS`, `list`, `vector`,
+`dict`— y el símbolo `->` **no se escriben en la léxica**: SLLGEN las convierte
+en tokens con solo verlas entre comillas dentro de la gramática.
+
+Queda una sola decisión pendiente, la del guion:
+
+| Si se deja `~` para restar | Si se cambia a `-` como pide el enunciado |
+|---|---|
+| `-5` sigue siendo un número negativo | hay que borrar las dos reglas de número negativo |
+| los literales SAT `(1 or -2 or 3)` funcionan solos | los literales SAT negativos hay que armarlos desde la gramática |
+
+Dejar el `~` abarata la implementación del SAT.
+
+### Lo que falta en la especificación gramatical
+
+| Bloque | Qué hay que agregar |
+|---|---|
+| Estructura del programa | `PROGRAM { proc main () { return <exp>; } }` — hoy `PROGRAM` recibe una expresión suelta |
+| Tipos | `sat`, `list<T>`, `vector<T>`, `dict<T,U>` |
+| Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
+| Asignación | `a -> 9;` y `area -> (base * height);` |
+| Secuenciación | `BLOCK { <exp>; <exp>; }` y `LOCALS { <decls> } { <exps> }` |
+| Iteración y control | `while`, `for` y `switch` |
+| Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
+| Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores, de diccionarios, y `print` con varios argumentos |
+
+La secuenciación es el cambio más grande, porque hoy el cuerpo de un `lambda`
+es **una sola** expresión.
+
+### La recursión no le falta a la gramática
+
+La gramática actual ya acepta un procedimiento recursivo:
+
+```
+proc fact = lambda (int n) {
+  return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) };
+}
+```
+
+`fact` dentro del cuerpo es apenas un identificador, y la gramática no revisa
+si ese nombre existe. Lo que falta es **semántico**: al evaluar la declaración
+hay que meter `fact` en el ambiente *antes* de evaluar su cuerpo, con el
+constructor `extendido-recursivo`.
+
+### Dos choques de LL(1) previstos
+
+- La lista `(1, 2, 3)` arranca con el mismo token que la primitiva binaria
+  `(a + b)`. Habrá que darle a la lista un arranque propio, como `lista(1,2,3)`.
+- En el `for`, la inicialización `i->1` y la condición `i <= num` arrancan las
+  dos con un identificador; se separan por posición, no por token.
+
+### Además, pendiente
+
+- **La semántica completa**: ambientes, intérprete, aplicación de primitivas y
+  clausuras. Sin esto un programa se puede escribir pero no ejecutar
+- Ejemplos de cada producción con `scan&parse`
+- Valores denotados como `Ref(valores expresados)`
+- Validación de tipos al modificar una variable, y error al modificar una `const`
+
+## Ajustes de sintaxis frente al enunciado
+
+El enunciado permite «modificar o adaptar levemente la sintaxis para cumplir con
+los requerimientos». Estos son los ajustes hechos y la razón de cada uno:
+
+| Enunciado | LogicFusion | Razón |
+|---|---|---|
+| `a - b` | `(a ~ b)` | el `-` ya lo usa la léxica para los números negativos, como `-5` |
+| `square(a)` | `evaluar square (a) finEval` | con `nombre(...)` el parser no puede distinguir, mirando un solo token, entre una variable y una invocación |
+
+Los dos salen de la misma causa: SLLGEN es **LL(1)**, así que debe decidir en
+cuál producción está parado viendo únicamente el primer token.
