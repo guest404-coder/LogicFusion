@@ -38,7 +38,16 @@ lenguaje:
 
 ### Sergio Andre Sánchez Ortiz
 
-(por definir)
+Scanner y parser del lenguaje, sobre la gramática actual:
+
+- `scan&parse`, que recibe el texto de un programa y devuelve su árbol de
+  sintaxis abstracta
+- `just-scan`, que muestra los tokens en que el escáner parte el texto
+- ejemplos de cada producción de la gramática usando `scan&parse`: las
+  declaraciones de variables, constantes y procedimientos, los cinco tipos, las
+  diez formas de expresión, las once primitivas binarias y las cinco unarias
+- ejemplos adicionales de un programa completo y del descarte de los
+  comentarios con `%`
 
 ### Wilson Camilo Garces Zuñiga
 
@@ -65,11 +74,11 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 ## Cómo abrirlo
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
-2. Abrir `logicfusion.rkt`.
-3. Presionar **Run**. El archivo carga la léxica, la gramática y los tipos de
-   dato de la sintaxis abstracta; todavía no imprime nada, porque aún no hay
-   intérprete. Para ver los constructores que SLLGEN generó, escribir
-   `(mostrar-los-tipos)` en la ventana de abajo.
+2. Abrir `proyecto.rkt`.
+3. Presionar **Run**. En la ventana de abajo aparecen los 44 ejemplos de la
+   sección 5, uno por cada producción de la gramática, ya procesados con
+   `scan&parse`. Para ver además los constructores que SLLGEN generó, escribir
+   `(mostrar-los-tipos)` en esa misma ventana.
 
 ## Cómo se escribe un programa en LogicFusion
 
@@ -106,6 +115,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` `print` |
 | Control | condicional `if ... else` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, sin recursión |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 35 producciones |
 
 ### Lo que falta en la especificación léxica
 
@@ -165,7 +175,6 @@ constructor `extendido-recursivo`.
 
 - **La semántica completa**: ambientes, intérprete, aplicación de primitivas y
   clausuras. Sin esto un programa se puede escribir pero no ejecutar
-- Ejemplos de cada producción con `scan&parse`
 - Valores denotados como `Ref(valores expresados)`
 - Validación de tipos al modificar una variable, y error al modificar una `const`
 

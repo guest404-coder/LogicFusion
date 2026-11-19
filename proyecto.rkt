@@ -371,3 +371,276 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; sirve para revisar en que orden le quedaron los campos a cada constructor.
 (define mostrar-los-tipos
   (lambda () (sllgen:list-define-datatypes lexica gramatica)))
+
+
+  ;; ============================================================================
+;; 4) SCANNER Y PARSER
+;; ============================================================================
+;; Aqui se conecta la lexica con la gramatica. Sin esto la gramatica queda
+;; escrita pero nunca se usa, y un error de sllgen pasaria desapercibido.
+
+; scan&parse recibe el programa como una cadena de texto y devuelve el arbol
+; de sintaxis abstracta armado con los constructores de la seccion 3.
+; Ejemplo:  (scan&parse "GLOBALS { } PROGRAM { 10 }")
+;           -> #(struct:un-programa () #(struct:exp-numero 10))
+(define scan&parse
+  (sllgen:make-string-parser lexica gramatica))
+
+; just-scan hace solo la primera mitad: parte el texto en tokens y NO revisa
+; la gramatica. Sirve para ver que esta leyendo el escaner.
+; Ejemplo:  (just-scan "int a = 10;")
+;           -> ((int "int") (identificador a) (= "=") (numero 10) (; ";"))
+(define just-scan
+  (sllgen:make-string-scanner lexica gramatica))
+
+
+;; ============================================================================
+;; 5) EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
+;; ============================================================================
+;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
+;; 3 de <declaracion>, 5 de <tipo>, 10 de <expresion>, 11 de
+;; <primitiva-binaria> y 5 de <primitiva-unaria>.
+
+
+;; ---------------------------------------------------------------------------
+;; 5.1) Produccion <programa>
+;; ---------------------------------------------------------------------------
+
+; E01 - <programa> -> un-programa
+; GLOBALS vacio: el (arbno declaracion) produce la lista '().
+(display (scan&parse "GLOBALS { } PROGRAM { 10 }"))
+(display "\n")
+
+; E02 - <programa> -> un-programa, con varias declaraciones
+; El arbno las acumula en una lista, en el orden en que fueron escritas.
+(display (scan&parse "GLOBALS { int a = 1; int b = 2; } PROGRAM { (a + b) }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.2) Producciones de <declaracion>
+;; ---------------------------------------------------------------------------
+
+; E03 - <declaracion> -> dec-variable
+; Guarda tres cosas en el arbol: el tipo, el nombre y la expresion inicial.
+(display (scan&parse "GLOBALS { int edad = 21; } PROGRAM { edad }"))
+(display "\n")
+
+; E04 - <declaracion> -> dec-constante
+; Es la palabra "const" la que le dice al parser en cual regla esta.
+(display (scan&parse "GLOBALS { const int MAX = 100; } PROGRAM { MAX }"))
+(display "\n")
+
+; E05 - <declaracion> -> dec-procedimiento
+; No termina en ";" porque el cuerpo del lambda ya cierra con "}".
+(display (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { evaluar doble (5) finEval }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.3) Producciones de <tipo>
+;; ---------------------------------------------------------------------------
+
+; E06 - <tipo> -> tipo-entero
+(display (scan&parse "GLOBALS { int a = 10; } PROGRAM { a }"))
+(display "\n")
+
+; E07 - <tipo> -> tipo-flotante
+(display (scan&parse "GLOBALS { float pi = 3.14; } PROGRAM { pi }"))
+(display "\n")
+
+; E08 - <tipo> -> tipo-cadena
+(display (scan&parse "GLOBALS { string nombre = \"Robinson Duque\"; } PROGRAM { nombre }"))
+(display "\n")
+
+; E09 - <tipo> -> tipo-booleano
+(display (scan&parse "GLOBALS { bool activo = True; } PROGRAM { activo }"))
+(display "\n")
+
+; E10 - <tipo> -> tipo-void
+(display (scan&parse "GLOBALS { void x = 0; } PROGRAM { x }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.4) Producciones de <expresion>
+;; ---------------------------------------------------------------------------
+
+; E11 - <expresion> -> exp-numero
+(display (scan&parse "GLOBALS { } PROGRAM { 42 }"))
+(display "\n")
+
+; E12 - <expresion> -> exp-numero, con numero negativo
+; El "-" pegado al digito lo toma la regla lexica del numero.
+(display (scan&parse "GLOBALS { } PROGRAM { -7 }"))
+(display "\n")
+
+; E13 - <expresion> -> exp-cadena
+; El texto llega al arbol con las comillas incluidas.
+(display (scan&parse "GLOBALS { } PROGRAM { \"hola mundo\" }"))
+(display "\n")
+
+; E14 - <expresion> -> exp-verdadero
+(display (scan&parse "GLOBALS { } PROGRAM { True }"))
+(display "\n")
+
+; E15 - <expresion> -> exp-falso
+(display (scan&parse "GLOBALS { } PROGRAM { False }"))
+(display "\n")
+
+; E16 - <expresion> -> exp-variable
+(display (scan&parse "GLOBALS { int a = 5; } PROGRAM { a }"))
+(display "\n")
+
+; E17 - <expresion> -> exp-primitiva-binaria
+; Operador en medio y parentesis obligatorios.
+(display (scan&parse "GLOBALS { } PROGRAM { (2 + 3) }"))
+(display "\n")
+
+; E18 - <expresion> -> exp-primitiva-binaria, anidada
+; Asi se escribe (2+3)*4 en LogicFusion.
+(display (scan&parse "GLOBALS { } PROGRAM { ((2 + 3) * 4) }"))
+(display "\n")
+
+; E19 - <expresion> -> exp-primitiva-unaria
+(display (scan&parse "GLOBALS { } PROGRAM { add1(10) }"))
+(display "\n")
+
+; E20 - <expresion> -> exp-condicional
+; Los dos parentesis seguidos son normales: uno es del "if" y el otro de la
+; primitiva binaria que esta adentro.
+(display (scan&parse "GLOBALS { int a = 3; } PROGRAM { if ((a > 0)) { 1 } else { 0 } }"))
+(display "\n")
+
+; E21 - <expresion> -> exp-procedimiento
+; El separated-list arma dos listas paralelas: una de tipos y otra de nombres.
+(display (scan&parse "GLOBALS { } PROGRAM { lambda (int x, int y) { return (x + y); } }"))
+(display "\n")
+
+; E22 - <expresion> -> exp-procedimiento, sin parametros
+; La lista separada por comas tambien puede quedar vacia.
+(display (scan&parse "GLOBALS { } PROGRAM { lambda () { return 7; } }"))
+(display "\n")
+
+; E23 - <expresion> -> exp-aplicacion
+; "evaluar" abre y "finEval" cierra la lista de argumentos.
+(display (scan&parse "GLOBALS { proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { evaluar suma (3, 4) finEval }"))
+(display "\n")
+
+; E24 - <expresion> -> exp-aplicacion, sin argumentos
+(display (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { evaluar siete () finEval }"))
+(display "\n")
+
+; E25 - <expresion> -> exp-aplicacion sobre un lambda escrito ahi mismo
+; Funciona porque despues de "evaluar" va una <expresion> cualquiera.
+(display (scan&parse "GLOBALS { } PROGRAM { evaluar lambda (int x) { return add1(x); } (9) finEval }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.5) Producciones de <primitiva-binaria>
+;; ---------------------------------------------------------------------------
+
+; E26 - <primitiva-binaria> -> primitiva-suma
+(display (scan&parse "GLOBALS { } PROGRAM { (7 + 2) }"))
+(display "\n")
+
+; E27 - <primitiva-binaria> -> primitiva-resta
+(display (scan&parse "GLOBALS { } PROGRAM { (7 ~ 2) }"))
+(display "\n")
+
+; E28 - <primitiva-binaria> -> primitiva-multiplicacion
+(display (scan&parse "GLOBALS { } PROGRAM { (7 * 2) }"))
+(display "\n")
+
+; E29 - <primitiva-binaria> -> primitiva-division
+(display (scan&parse "GLOBALS { } PROGRAM { (8 / 2) }"))
+(display "\n")
+
+; E30 - <primitiva-binaria> -> primitiva-concatenar
+(display (scan&parse "GLOBALS { } PROGRAM { (\"hola \" concat \"mundo\") }"))
+(display "\n")
+
+; E31 - <primitiva-binaria> -> primitiva-igual
+(display (scan&parse "GLOBALS { } PROGRAM { (7 == 2) }"))
+(display "\n")
+
+; E32 - <primitiva-binaria> -> primitiva-diferente
+(display (scan&parse "GLOBALS { } PROGRAM { (7 != 2) }"))
+(display "\n")
+
+; E33 - <primitiva-binaria> -> primitiva-mayor
+(display (scan&parse "GLOBALS { } PROGRAM { (7 > 2) }"))
+(display "\n")
+
+; E34 - <primitiva-binaria> -> primitiva-menor
+(display (scan&parse "GLOBALS { } PROGRAM { (7 < 2) }"))
+(display "\n")
+
+; E35 - <primitiva-binaria> -> primitiva-mayor-igual
+(display (scan&parse "GLOBALS { } PROGRAM { (7 >= 2) }"))
+(display "\n")
+
+; E36 - <primitiva-binaria> -> primitiva-menor-igual
+(display (scan&parse "GLOBALS { } PROGRAM { (7 <= 2) }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.6) Producciones de <primitiva-unaria>
+;; ---------------------------------------------------------------------------
+
+; E37 - <primitiva-unaria> -> primitiva-add1
+(display (scan&parse "GLOBALS { } PROGRAM { add1(5) }"))
+(display "\n")
+
+; E38 - <primitiva-unaria> -> primitiva-sub1
+(display (scan&parse "GLOBALS { } PROGRAM { sub1(5) }"))
+(display "\n")
+
+; E39 - <primitiva-unaria> -> primitiva-longitud
+(display (scan&parse "GLOBALS { } PROGRAM { longitud(\"hola\") }"))
+(display "\n")
+
+; E40 - <primitiva-unaria> -> primitiva-negacion
+(display (scan&parse "GLOBALS { } PROGRAM { neg(True) }"))
+(display "\n")
+
+; E41 - <primitiva-unaria> -> primitiva-print
+(display (scan&parse "GLOBALS { } PROGRAM { print(\"hola\") }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.7) just-scan, para ver los tokens
+;; ---------------------------------------------------------------------------
+
+; E42 - los tokens en que el escaner parte el texto, antes de que la
+; gramatica opine nada.
+(display (just-scan "GLOBALS { int a = 10; } PROGRAM { (a + 1) }"))
+(display "\n")
+
+; E43 - los comentarios con "%" los borra el escaner por la regla "skip",
+; por eso no aparece ningun token del comentario.
+(display (just-scan "% esto es un comentario
+GLOBALS { } PROGRAM { 1 }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; 5.8) Un programa completo
+;; ---------------------------------------------------------------------------
+
+; E44 - variables, constante, procedimiento, condicional e invocacion juntos.
+(display (scan&parse "
+% Programa de prueba de LogicFusion
+GLOBALS {
+  int a = 10;
+  int b = 4;
+  const string saludo = \"resultado: \";
+  proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
+}
+PROGRAM {
+  (saludo concat print(evaluar mayor (a, b) finEval))
+}"))
+(display "\n")
