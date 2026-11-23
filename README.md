@@ -10,10 +10,10 @@ SLLGEN para el escáner y el parser.
 **Estado del repositorio:** contiene la **especificación léxica y gramatical**
 del lenguaje, es decir, cómo se escribe un programa de LogicFusion y qué árbol
 de sintaxis abstracta se arma con él, y el comienzo de la **semántica**: los
-ambientes, el valor de verdad de las condiciones y las primitivas binarias. El
-resto del intérprete —las primitivas unarias, los procedimientos y la
-evaluación de expresiones, que son los que hacen que un programa se ejecute—
-entra en los siguientes commits.
+ambientes, el valor de verdad de las condiciones y las primitivas binarias y
+unarias. El resto del intérprete —los procedimientos y la evaluación de
+expresiones, que son los que hacen que un programa se ejecute— entra en los
+siguientes commits.
 
 ## Integrantes
 
@@ -79,7 +79,18 @@ Ambientes y valor de verdad, el inicio de la semántica del lenguaje:
 
 ### Nicolas Felipe Mosorongo Duarte
 
-(por definir)
+Semántica de las primitivas unarias:
+
+- `aplicar-primitiva-unaria`, que recibe la primitiva y un valor ya evaluado y
+  hace la operación:
+  - `add1` y `sub1`, que le suman o le restan 1 a un número
+  - `longitud`, que cuenta los caracteres de una cadena, por ejemplo
+    `longitud("hola")` da `4`
+  - `neg`, que invierte el valor de verdad usando la misma regla del `if`:
+    `neg(True)` da `False` y `neg(0)` da `True`
+  - `print`, que muestra el valor en pantalla y además lo devuelve, para poder
+    usarlo dentro de otra expresión; los booleanos se muestran como `True` y
+    `False`
 
 ### Trabajo por repartir
 
@@ -87,8 +98,8 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Intérprete | `evaluar-programa`, `evaluar-expresion` y el ciclo `interpretador` (los ambientes ya están hechos) |
-| Primitivas unarias y procedimientos | aplicar primitivas unarias, clausuras y validación de tipos (las binarias ya están hechas) |
+| Intérprete | `evaluar-programa`, `evaluar-expresion` y el ciclo `interpretador` (los ambientes y las primitivas ya están hechos) |
+| Procedimientos | clausuras, aplicación de procedimientos y validación de tipos |
 | Referencias y asignación | valores denotados como `Ref`, el operador `->` y validación al modificar |
 | Bloques y control | `BLOCK`, `LOCALS`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
@@ -115,6 +126,10 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (aplicar-primitiva-binaria (primitiva-concatenar) "hola " "mundo")   ; da "hola mundo"
    (aplicar-primitiva-binaria (primitiva-igual) 2 2.0)                  ; da #t
    (aplicar-primitiva-binaria (primitiva-mayor) 5 9)                    ; da #f
+   (aplicar-primitiva-unaria (primitiva-add1) 4)                        ; da 5
+   (aplicar-primitiva-unaria (primitiva-longitud) "hola")               ; da 4
+   (aplicar-primitiva-unaria (primitiva-negacion) #t)                   ; da #f
+   (aplicar-primitiva-unaria (primitiva-print) #t)                      ; escribe True y devuelve #t
    ```
 
 ## Cómo se escribe un programa en LogicFusion
@@ -163,6 +178,7 @@ Lo que ya **funciona** del intérprete:
 | Ambientes | tipo de dato `ambiente` con `vacio` y `extendido`, y `apply-env` para buscar el valor de una variable |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
 | Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
+| Primitivas unarias | `aplicar-primitiva-unaria` con las cinco primitivas: `add1`, `sub1`, `longitud`, `neg` y `print` |
 
 ### Lo que falta en la especificación léxica
 
@@ -220,7 +236,7 @@ constructor `extendido-recursivo`.
 
 ### Además, pendiente
 
-- **El resto de la semántica**: aplicación de primitivas unarias, clausuras,
+- **El resto de la semántica**: clausuras, aplicación de procedimientos,
   evaluación de expresiones y de programas. Sin esto un programa se puede
   escribir pero todavía no ejecutar
 - Valores denotados como `Ref(valores expresados)`
