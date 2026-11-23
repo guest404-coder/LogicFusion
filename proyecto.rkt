@@ -153,7 +153,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
-;; ESPECIFICACION LEXICA
+;;  ESPECIFICACION LEXICA
 ;; ============================================================================
 ;; El escaner parte el texto en piezas llamadas tokens. Todavia no entiende
 ;; que significan: solo dice "esto es un numero", "esto es un identificador".
@@ -204,7 +204,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
-;; ESPECIFICACION GRAMATICAL
+;;  ESPECIFICACION GRAMATICAL
 ;; ============================================================================
 ;; Aqui decimos como se combinan los tokens. Cada regla termina con el nombre
 ;; del constructor del arbol de sintaxis abstracta que sllgen va a fabricar.
@@ -377,12 +377,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 
-
-
-
-
-  ;; ============================================================================
-;; SCANNER Y PARSER
+;; ============================================================================
+;;  SCANNER Y PARSER
 ;; ============================================================================
 ;; Aqui se conecta la lexica con la gramatica. Sin esto la gramatica queda
 ;; escrita pero nunca se usa, y un error de sllgen pasaria desapercibido.
@@ -405,7 +401,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
-;; AMBIENTES
+;;  AMBIENTES
 ;; ============================================================================
 
 ; Tipo de dato ambiente: es la memoria donde viven las variables del programa.
@@ -603,7 +599,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
-
 ;; ============================================================================
 ; PRIMITIVAS BINARIAS
 ;; ============================================================================
@@ -720,9 +715,81 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+;; ============================================================================
+;; PRIMITIVAS UNARIAS
+;; ============================================================================
+
+; Hace la operacion de una primitiva unaria con un solo valor ya evaluado.
+; Ejemplo: (aplicar-primitiva-unaria (primitiva-add1) 4) da 5.
+(define aplicar-primitiva-unaria
+
+  ; Recibe la primitiva y el valor sobre el que se aplica.
+  ; Ejemplo: en longitud("hola") prim = (primitiva-longitud) y valor = "hola".
+  (lambda (prim valor)
+
+    ; cases mira cual de las cinco primitivas unarias llego.
+    ; Ejemplo: en add1(x) llega (primitiva-add1).
+    (cases primitiva-unaria prim
+
+      ; add1: le suma 1 al numero.
+      ; Ejemplo: add1(4) da 5 y add1(2.5) da 3.5.
+      (primitiva-add1 () (+ valor 1))
+
+      ; sub1: le resta 1 al numero.
+      ; Ejemplo: sub1(4) da 3.
+      (primitiva-sub1 () (- valor 1))
+
+      ; longitud: cuenta los caracteres de la cadena.
+      ; Ejemplo: longitud("hola") da 4 y longitud("") da 0.
+      (primitiva-longitud () (string-length valor))
+
+      ; neg: invierte el valor de verdad, usando la regla de valor-verdadero?.
+      ; Ejemplo: neg(True) da #f, neg(False) da #t y neg(0) da #t.
+      (primitiva-negacion () (not (valor-verdadero? valor)))
+
+      ; print: muestra el valor en pantalla y ademas lo devuelve.
+      ; Ejemplo: print("hola") escribe hola y devuelve "hola".
+      (primitiva-print ()
+
+                       ; begin hace varias cosas en orden y devuelve la ultima.
+                       ; Ejemplo: primero muestra, luego salta de linea y al final devuelve.
+                       (begin
+
+                         ; Si es un booleano, se muestra como en LogicFusion y no como en Racket.
+                         ; Ejemplo: #t se muestra True y #f se muestra False.
+                         (if (boolean? valor)
+
+                             ; Elegimos que palabra mostrar segun el booleano.
+                             ; Ejemplo: si valor es #t se escribe True.
+                             (if valor (display "True") (display "False"))
+
+                             ; Cualquier otro valor se muestra tal cual.
+                             ; Ejemplo: print(42) escribe 42 y print("hola") escribe hola.
+                             (display valor)
+
+                             )
+
+                         ; Saltamos de linea para que lo siguiente salga abajo.
+                         ; Ejemplo: dos print seguidos salen en dos lineas distintas.
+                         (newline)
+
+                         ; Devolvemos el mismo valor, para poder usar print dentro de otra expresion.
+                         ; Ejemplo: ("total: " concat print("5")) muestra 5 y luego concatena.
+                         valor
+
+                         )
+
+                       )
+
+      )
+
+    )
+
+  )
+
 
 ;; ============================================================================
-;; EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
+;;  EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 3 de <declaracion>, 5 de <tipo>, 10 de <expresion>, 11 de
@@ -730,7 +797,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ---------------------------------------------------------------------------
-;; 5.1) Produccion <programa>
+;;  Produccion <programa>
 ;; ---------------------------------------------------------------------------
 
 ; E01 - <programa> -> un-programa
@@ -971,3 +1038,5 @@ PROGRAM {
   (saludo concat print(evaluar mayor (a, b) finEval))
 }"))
 (display "\n")
+
+
