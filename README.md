@@ -10,9 +10,10 @@ SLLGEN para el escáner y el parser.
 **Estado del repositorio:** contiene la **especificación léxica y gramatical**
 del lenguaje, es decir, cómo se escribe un programa de LogicFusion y qué árbol
 de sintaxis abstracta se arma con él, y el comienzo de la **semántica**: los
-ambientes y el valor de verdad de las condiciones. El resto del intérprete
-—las primitivas, los procedimientos y la evaluación de expresiones, que son los
-que hacen que un programa se ejecute— entra en los siguientes commits.
+ambientes, el valor de verdad de las condiciones y las primitivas binarias. El
+resto del intérprete —las primitivas unarias, los procedimientos y la
+evaluación de expresiones, que son los que hacen que un programa se ejecute—
+entra en los siguientes commits.
 
 ## Integrantes
 
@@ -36,6 +37,17 @@ lenguaje:
 - primitivas binarias aritméticas (`+ ~ * /`), de cadenas (`concat`) y
   relacionales (`== != > < >= <=`)
 - primitivas unarias `add1`, `sub1`, `longitud`, `neg` y `print`
+
+Semántica de las primitivas binarias:
+
+- `aplicar-primitiva-binaria`, que recibe la primitiva y los dos valores ya
+  evaluados y hace la operación:
+  - aritméticas `+ ~ * /`; la división da un entero si es exacta y un decimal
+    si no, por ejemplo `(10 / 4)` da `2.5`
+  - `concat`, que pega dos cadenas en una sola
+  - relacionales `== != > < >= <=`, que devuelven `True` o `False`; `==` y `!=`
+    tratan como iguales un entero y un flotante del mismo valor, por ejemplo
+    `(2 == 2.0)` da `True`
 
 ### Sergio Andre Sánchez Ortiz
 
@@ -76,7 +88,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 | Bloque | Qué incluye |
 |---|---|
 | Intérprete | `evaluar-programa`, `evaluar-expresion` y el ciclo `interpretador` (los ambientes ya están hechos) |
-| Primitivas y procedimientos | aplicar primitivas, clausuras y validación de tipos |
+| Primitivas unarias y procedimientos | aplicar primitivas unarias, clausuras y validación de tipos (las binarias ya están hechas) |
 | Referencias y asignación | valores denotados como `Ref`, el operador `->` y validación al modificar |
 | Bloques y control | `BLOCK`, `LOCALS`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
@@ -94,10 +106,15 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
 
    ```racket
-   (apply-env (extendido '(a b) '(10 4) (vacio)) 'b)    ; da 4
-   (apply-env (extendido '(a b) '(10 4) (vacio)) 'w)    ; error: la variable no existe
-   (valor-verdadero? 0)                                 ; da #f
-   (valor-verdadero? #t)                                ; da #t
+   (apply-env (extendido '(a b) '(10 4) (vacio)) 'b)                    ; da 4
+   (apply-env (extendido '(a b) '(10 4) (vacio)) 'w)                    ; error: la variable no existe
+   (valor-verdadero? 0)                                                 ; da #f
+   (valor-verdadero? #t)                                                ; da #t
+   (aplicar-primitiva-binaria (primitiva-suma) 4 5)                     ; da 9
+   (aplicar-primitiva-binaria (primitiva-division) 10 4)                ; da 2.5
+   (aplicar-primitiva-binaria (primitiva-concatenar) "hola " "mundo")   ; da "hola mundo"
+   (aplicar-primitiva-binaria (primitiva-igual) 2 2.0)                  ; da #t
+   (aplicar-primitiva-binaria (primitiva-mayor) 5 9)                    ; da #f
    ```
 
 ## Cómo se escribe un programa en LogicFusion
@@ -145,6 +162,7 @@ Lo que ya **funciona** del intérprete:
 |---|---|
 | Ambientes | tipo de dato `ambiente` con `vacio` y `extendido`, y `apply-env` para buscar el valor de una variable |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
+| Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
 
 ### Lo que falta en la especificación léxica
 
@@ -202,7 +220,7 @@ constructor `extendido-recursivo`.
 
 ### Además, pendiente
 
-- **El resto de la semántica**: aplicación de primitivas, clausuras,
+- **El resto de la semántica**: aplicación de primitivas unarias, clausuras,
   evaluación de expresiones y de programas. Sin esto un programa se puede
   escribir pero todavía no ejecutar
 - Valores denotados como `Ref(valores expresados)`
