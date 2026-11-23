@@ -604,6 +604,122 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 
+;; ============================================================================
+; PRIMITIVAS BINARIAS
+;; ============================================================================
+
+; Hace la operacion de una primitiva binaria con el valor de la izquierda y el
+; de la derecha, que ya vienen evaluados.
+; Ejemplo: (aplicar-primitiva-binaria (primitiva-suma) 4 5) da 9.
+(define aplicar-primitiva-binaria
+
+  ; Recibe la primitiva, el valor de la izquierda y el valor de la derecha.
+  ; Ejemplo: en (7 ~ 2) prim = (primitiva-resta), valor1 = 7 y valor2 = 2.
+  (lambda (prim valor1 valor2)
+
+    ; cases mira cual de las once primitivas binarias llego.
+    ; Ejemplo: en (7 * 2) llega (primitiva-multiplicacion).
+    (cases primitiva-binaria prim
+
+      ; Suma: el valor de la izquierda mas el de la derecha.
+      ; Ejemplo: (4 + 5) da 9 y (2.5 + 1) da 3.5.
+      (primitiva-suma () (+ valor1 valor2))
+
+      ; Resta: el de la izquierda menos el de la derecha.
+      ; Ejemplo: (4 ~ -5) da 9.
+      (primitiva-resta () (- valor1 valor2))
+
+      ; Multiplicacion: el de la izquierda por el de la derecha.
+      ; Ejemplo: (3 * 7) da 21.
+      (primitiva-multiplicacion () (* valor1 valor2))
+
+      ; Division: el de la izquierda entre el de la derecha.
+      ; Ejemplo: (10 / 2) da 5 y (10 / 4) da 2.5.
+      (primitiva-division ()
+
+                          ; Si la division da exacta, devolvemos el resultado tal cual.
+                          ; Ejemplo: (/ 10 2) da 5, que es entero.
+                          (if (integer? (/ valor1 valor2))
+
+                              ; Se devuelve el entero.
+                              ; Ejemplo: 5.
+                              (/ valor1 valor2)
+
+                              ; Si no, Racket daria una fraccion; exact->inexact la vuelve decimal.
+                              ; Ejemplo: (/ 10 4) daria 5/2 y queda 2.5.
+                              (exact->inexact (/ valor1 valor2))
+
+                              )
+
+                          )
+
+      ; Concatenar: pega las dos cadenas en una sola.
+      ; Ejemplo: ("hola " concat "mundo") da "hola mundo".
+      (primitiva-concatenar () (string-append valor1 valor2))
+
+      ; Igual: True si los dos valores son iguales.
+      ; Ejemplo: (2 == 2.0) da #t y ("Ana" == "Luis") da #f.
+      (primitiva-igual ()
+
+                       ; Si los dos son numeros, los comparamos como numeros.
+                       ; Ejemplo: 2 y 2.0 son numeros.
+                       (if (and (number? valor1) (number? valor2))
+
+                           ; = dice que 2 y 2.0 son iguales aunque uno sea entero y otro flotante.
+                           ; Ejemplo: (= 2 2.0) da #t.
+                           (= valor1 valor2)
+
+                           ; Si no son numeros (cadenas o booleanos), usamos equal?.
+                           ; Ejemplo: (equal? "Ana" "Ana") da #t.
+                           (equal? valor1 valor2)
+
+                           )
+
+                       )
+
+      ; Diferente: True si los dos valores NO son iguales.
+      ; Ejemplo: ("rojo" != "verde") da #t y (3 != 3.0) da #f.
+      (primitiva-diferente ()
+
+                           ; Si los dos son numeros, los comparamos como numeros.
+                           ; Ejemplo: 3 y 3.0 son numeros.
+                           (if (and (number? valor1) (number? valor2))
+
+                               ; not invierte el resultado de =.
+                               ; Ejemplo: (not (= 3 3.0)) da #f.
+                               (not (= valor1 valor2))
+
+                               ; Si no son numeros, invertimos el resultado de equal?.
+                               ; Ejemplo: (not (equal? "rojo" "verde")) da #t.
+                               (not (equal? valor1 valor2))
+
+                               )
+
+                           )
+
+      ; Mayor: True si el de la izquierda es mas grande.
+      ; Ejemplo: (5 > 9) da #f.
+      (primitiva-mayor () (> valor1 valor2))
+
+      ; Menor: True si el de la izquierda es mas pequeno.
+      ; Ejemplo: (5 < 9) da #t.
+      (primitiva-menor () (< valor1 valor2))
+
+      ; Mayor o igual: True si el de la izquierda es mas grande o igual.
+      ; Ejemplo: (18 >= 18) da #t.
+      (primitiva-mayor-igual () (>= valor1 valor2))
+
+      ; Menor o igual: True si el de la izquierda es mas pequeno o igual.
+      ; Ejemplo: (7 <= 2) da #f.
+      (primitiva-menor-igual () (<= valor1 valor2))
+
+      )
+
+    )
+
+  )
+
+
 
 ;; ============================================================================
 ;; EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
