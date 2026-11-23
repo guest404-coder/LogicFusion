@@ -7,11 +7,12 @@ LogicFusion es un lenguaje de programación que combina los paradigmas funcional
 e imperativo. Su intérprete está escrito en Racket con `#lang eopl`, usando
 SLLGEN para el escáner y el parser.
 
-**Estado del repositorio:** por ahora contiene la **especificación léxica y
-gramatical** del lenguaje, es decir, cómo se escribe un programa de LogicFusion
-y qué árbol de sintaxis abstracta se arma con él. La semántica —los ambientes,
-el intérprete y las primitivas, que son los que hacen que un programa se
-ejecute— entra en los siguientes commits.
+**Estado del repositorio:** contiene la **especificación léxica y gramatical**
+del lenguaje, es decir, cómo se escribe un programa de LogicFusion y qué árbol
+de sintaxis abstracta se arma con él, y el comienzo de la **semántica**: los
+ambientes y el valor de verdad de las condiciones. El resto del intérprete
+—las primitivas, los procedimientos y la evaluación de expresiones, que son los
+que hacen que un programa se ejecute— entra en los siguientes commits.
 
 ## Integrantes
 
@@ -38,11 +39,31 @@ lenguaje:
 
 ### Sergio Andre Sánchez Ortiz
 
-(por definir)
+Scanner y parser del lenguaje, sobre la gramática actual:
+
+- `scan&parse`, que recibe el texto de un programa y devuelve su árbol de
+  sintaxis abstracta
+- `just-scan`, que muestra los tokens en que el escáner parte el texto
+- ejemplos de cada producción de la gramática usando `scan&parse`: las
+  declaraciones de variables, constantes y procedimientos, los cinco tipos, las
+  diez formas de expresión, las once primitivas binarias y las cinco unarias
+- ejemplos adicionales de un programa completo y del descarte de los
+  comentarios con `%`
 
 ### Wilson Camilo Garces Zuñiga
 
-(por definir)
+Ambientes y valor de verdad, el inicio de la semántica del lenguaje:
+
+- el tipo de dato `ambiente`, la memoria donde viven las variables, con sus
+  dos variantes: `vacio`, sin ninguna variable, y `extendido`, que pone una
+  lista de variables y sus valores encima de otro ambiente
+- `valor?`, el predicado que acepta cualquier valor que se guarde en un
+  ambiente: números, cadenas, booleanos o procedimientos
+- `apply-env`, que busca el valor de una variable recorriendo el ambiente de
+  arriba hacia abajo y da error si la variable no existe; usa las funciones
+  auxiliares `buscar-posicion` y `obtener_valor_posicion`
+- `valor-verdadero?`, que decide si el valor de una condición cuenta como
+  verdadero: `False` y el número `0` son falsos y todo lo demás es verdadero
 
 ### Nicolas Felipe Mosorongo Duarte
 
@@ -54,7 +75,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Ambientes e intérprete | `ambiente`, `apply-env`, `extend-env`, `evaluar-programa` y `evaluar-expresion` |
+| Intérprete | `evaluar-programa`, `evaluar-expresion` y el ciclo `interpretador` (los ambientes ya están hechos) |
 | Primitivas y procedimientos | aplicar primitivas, clausuras y validación de tipos |
 | Referencias y asignación | valores denotados como `Ref`, el operador `->` y validación al modificar |
 | Bloques y control | `BLOCK`, `LOCALS`, `while`, `for` y `switch` |
@@ -65,11 +86,19 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 ## Cómo abrirlo
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
-2. Abrir `logicfusion.rkt`.
-3. Presionar **Run**. El archivo carga la léxica, la gramática y los tipos de
-   dato de la sintaxis abstracta; todavía no imprime nada, porque aún no hay
-   intérprete. Para ver los constructores que SLLGEN generó, escribir
-   `(mostrar-los-tipos)` en la ventana de abajo.
+2. Abrir `proyecto.rkt`.
+3. Presionar **Run**. En la ventana de abajo aparecen los 44 ejemplos de la
+   sección 5, uno por cada producción de la gramática, ya procesados con
+   `scan&parse`. Para ver además los constructores que SLLGEN generó, escribir
+   `(mostrar-los-tipos)` en esa misma ventana.
+4. Para probar la semántica que ya existe, escribir en esa misma ventana:
+
+   ```racket
+   (apply-env (extendido '(a b) '(10 4) (vacio)) 'b)    ; da 4
+   (apply-env (extendido '(a b) '(10 4) (vacio)) 'w)    ; error: la variable no existe
+   (valor-verdadero? 0)                                 ; da #f
+   (valor-verdadero? #t)                                ; da #t
+   ```
 
 ## Cómo se escribe un programa en LogicFusion
 
@@ -106,6 +135,16 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` `print` |
 | Control | condicional `if ... else` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, sin recursión |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 35 producciones |
+
+### Semántica implementada
+
+Lo que ya **funciona** del intérprete:
+
+| | |
+|---|---|
+| Ambientes | tipo de dato `ambiente` con `vacio` y `extendido`, y `apply-env` para buscar el valor de una variable |
+| Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
 
 ### Lo que falta en la especificación léxica
 
@@ -163,9 +202,9 @@ constructor `extendido-recursivo`.
 
 ### Además, pendiente
 
-- **La semántica completa**: ambientes, intérprete, aplicación de primitivas y
-  clausuras. Sin esto un programa se puede escribir pero no ejecutar
-- Ejemplos de cada producción con `scan&parse`
+- **El resto de la semántica**: aplicación de primitivas, clausuras,
+  evaluación de expresiones y de programas. Sin esto un programa se puede
+  escribir pero todavía no ejecutar
 - Valores denotados como `Ref(valores expresados)`
 - Validación de tipos al modificar una variable, y error al modificar una `const`
 
