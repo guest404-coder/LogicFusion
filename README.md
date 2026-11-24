@@ -9,10 +9,13 @@ SLLGEN para el escáner y el parser.
 
 **Estado del repositorio:** contiene la **especificación léxica y gramatical**
 del lenguaje, es decir, cómo se escribe un programa de LogicFusion y qué árbol
-de sintaxis abstracta se arma con él, y el comienzo de la **semántica**: los
-ambientes y el valor de verdad de las condiciones. El resto del intérprete
-—las primitivas, los procedimientos y la evaluación de expresiones, que son los
-que hacen que un programa se ejecute— entra en los siguientes commits.
+de sintaxis abstracta se arma con él, y la **semántica** de todo lo que la
+gramática acepta hoy: ambientes, valor de verdad, primitivas binarias y
+unarias, closures, aplicación de procedimientos, evaluación de expresiones,
+validación de tipos, evaluación de programas completos y el ciclo
+`interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
+`evaluar-programa` o escribiéndolo directamente en el `interpretador`. Lo que
+sigue son las características más avanzadas del enunciado.
 
 ## Integrantes
 
@@ -37,6 +40,39 @@ lenguaje:
   relacionales (`== != > < >= <=`)
 - primitivas unarias `add1`, `sub1`, `longitud`, `neg` y `print`
 
+Semántica de las primitivas binarias:
+
+- `aplicar-primitiva-binaria`, que recibe la primitiva y los dos valores ya
+  evaluados y hace la operación:
+  - aritméticas `+ ~ * /`; la división da un entero si es exacta y un decimal
+    si no, por ejemplo `(10 / 4)` da `2.5`
+  - `concat`, que pega dos cadenas en una sola
+  - relacionales `== != > < >= <=`, que devuelven `True` o `False`; `==` y `!=`
+    tratan como iguales un entero y un flotante del mismo valor, por ejemplo
+    `(2 == 2.0)` da `True`
+
+Validación de tipos y evaluación de programas:
+
+- `validar-tipo`, que revisa al declarar que el valor coincida con el tipo
+  declarado y da error si no; devuelve el mismo valor cuando todo está bien:
+  - `int` exige un entero exacto, sin punto: `int a = 3.5;` da error
+  - `float` acepta cualquier número, también enteros, como en
+    `const float valor2 = 20;` del enunciado
+  - `string` exige una cadena y `bool` exige `True` o `False`
+  - `void` no valida nada y acepta cualquier valor
+- `ambiente-inicial`, el ambiente vacío con el que arranca todo programa
+- `evaluar-declaracion`, que evalúa una declaración de `GLOBALS` y devuelve el
+  ambiente con esa variable agregada:
+  - variables y constantes: evalúa el valor, lo valida con `validar-tipo` y lo
+    guarda
+  - procedimientos: evalúa el `lambda`, revisa que dé una `closure` y la
+    guarda con su nombre
+- `evaluar-declaraciones`, que recorre las declaraciones de `GLOBALS` en orden,
+  de modo que cada una puede usar las anteriores: en
+  `int a = 10; int b = (a * 2);` la variable `b` ya ve a `a`
+- `evaluar-programa`, el punto de entrada: arma el ambiente de `GLOBALS` y
+  evalúa en él la expresión de `PROGRAM`
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -49,6 +85,33 @@ Scanner y parser del lenguaje, sobre la gramática actual:
   diez formas de expresión, las once primitivas binarias y las cinco unarias
 - ejemplos adicionales de un programa completo y del descarte de los
   comentarios con `%`
+
+Semántica de los procedimientos, de las expresiones y del condicional:
+
+- el tipo de dato `procval`, el valor que queda guardado cuando se crea un
+  `lambda`, con su única variante `closure`, una caja de tres casillas:
+  - los nombres de los parámetros, por ejemplo `(x y)`
+  - el cuerpo del `lambda`, guardado como árbol y sin evaluar todavía
+  - el ambiente que existía cuando se creó el `lambda`; gracias a esta casilla
+    el procedimiento recuerda las variables de donde fue creado, y por eso el
+    lenguaje tiene alcance estático
+- `procval?`, que dice si un valor es un procedimiento, para poder dar error
+  cuando se intenta invocar algo que no lo es
+- `evaluar-expresion`, el corazón del intérprete, con un caso por cada una de
+  las diez variantes de expresión:
+  - números, cadenas (les quita las comillas que deja el escáner), `True` y
+    `False`
+  - variables, que se buscan con `apply-env`
+  - primitivas binarias y unarias: evalúa los operandos y llama a
+    `aplicar-primitiva-binaria` o `aplicar-primitiva-unaria`
+  - el condicional `if ... else`: evalúa la condición con `valor-verdadero?`
+    y evalúa solo la rama que corresponde
+  - `lambda`: no ejecuta nada, solo arma la `closure` con el ambiente actual
+  - la invocación `evaluar ... finEval`: evalúa el procedimiento y los
+    argumentos, y da error si lo invocado no es un procedimiento
+- `aplicar-procedimiento`, que revisa que la cantidad de argumentos sea igual
+  a la de parámetros y evalúa el cuerpo en el ambiente guardado en la
+  `closure`, extendido con cada parámetro ligado a su argumento
 
 ### Wilson Camilo Garces Zuñiga
 
@@ -65,9 +128,32 @@ Ambientes y valor de verdad, el inicio de la semántica del lenguaje:
 - `valor-verdadero?`, que decide si el valor de una condición cuenta como
   verdadero: `False` y el número `0` son falsos y todo lo demás es verdadero
 
+Interpretador:
+
+- `interpretador`, el ciclo leer-evaluar-imprimir hecho con
+  `sllgen:make-rep-loop`, como el de los ejemplos del docente y el del
+  Taller III:
+  - muestra el prompt `LogicFusion -->` y espera un programa escrito en la
+    consola
+  - lo convierte en árbol con `sllgen:make-stream-parser`, usando la misma
+    léxica y la misma gramática del lenguaje
+  - lo ejecuta con `evaluar-programa`, muestra el resultado y vuelve a esperar
+    otro programa
+
 ### Nicolas Felipe Mosorongo Duarte
 
-(por definir)
+Semántica de las primitivas unarias:
+
+- `aplicar-primitiva-unaria`, que recibe la primitiva y un valor ya evaluado y
+  hace la operación:
+  - `add1` y `sub1`, que le suman o le restan 1 a un número
+  - `longitud`, que cuenta los caracteres de una cadena, por ejemplo
+    `longitud("hola")` da `4`
+  - `neg`, que invierte el valor de verdad usando la misma regla del `if`:
+    `neg(True)` da `False` y `neg(0)` da `True`
+  - `print`, que muestra el valor en pantalla y además lo devuelve, para poder
+    usarlo dentro de otra expresión; los booleanos se muestran como `True` y
+    `False`
 
 ### Trabajo por repartir
 
@@ -75,9 +161,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Intérprete | `evaluar-programa`, `evaluar-expresion` y el ciclo `interpretador` (los ambientes ya están hechos) |
-| Primitivas y procedimientos | aplicar primitivas, clausuras y validación de tipos |
-| Referencias y asignación | valores denotados como `Ref`, el operador `->` y validación al modificar |
+| Referencias y asignación | valores denotados como `Ref`, el operador `->`, validación de tipo al modificar y error al modificar una `const` |
 | Bloques y control | `BLOCK`, `LOCALS`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
 | Recursión | procedimientos que se llaman a sí mismos |
@@ -94,30 +178,96 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
 
    ```racket
-   (apply-env (extendido '(a b) '(10 4) (vacio)) 'b)    ; da 4
-   (apply-env (extendido '(a b) '(10 4) (vacio)) 'w)    ; error: la variable no existe
-   (valor-verdadero? 0)                                 ; da #f
-   (valor-verdadero? #t)                                ; da #t
+   (apply-env (extendido '(a b) '(10 4) (vacio)) 'b)                    ; da 4
+   (apply-env (extendido '(a b) '(10 4) (vacio)) 'w)                    ; error: la variable no existe
+   (valor-verdadero? 0)                                                 ; da #f
+   (valor-verdadero? #t)                                                ; da #t
+   (aplicar-primitiva-binaria (primitiva-suma) 4 5)                     ; da 9
+   (aplicar-primitiva-binaria (primitiva-division) 10 4)                ; da 2.5
+   (aplicar-primitiva-binaria (primitiva-concatenar) "hola " "mundo")   ; da "hola mundo"
+   (aplicar-primitiva-binaria (primitiva-igual) 2 2.0)                  ; da #t
+   (aplicar-primitiva-binaria (primitiva-mayor) 5 9)                    ; da #f
+   (aplicar-primitiva-unaria (primitiva-add1) 4)                        ; da 5
+   (aplicar-primitiva-unaria (primitiva-longitud) "hola")               ; da 4
+   (aplicar-primitiva-unaria (primitiva-negacion) #t)                   ; da #f
+   (aplicar-primitiva-unaria (primitiva-print) #t)                      ; escribe True y devuelve #t
+   (procval? (closure '(x) (exp-variable 'x) (vacio)))                  ; da #t
+   (procval? 5)                                                         ; da #f
+   (validar-tipo (tipo-flotante) 20 'valor2)                            ; da 20
+   (validar-tipo (tipo-entero) "hola" 'a)                               ; error: a es int
    ```
+
+5. Para probar `evaluar-expresion`, en esa misma ventana:
+
+   ```racket
+   ; (2 + 3) da 5
+   (evaluar-expresion (exp-primitiva-binaria (exp-numero 2) (primitiva-suma) (exp-numero 3)) (vacio))
+
+   ; la variable a, con a = 10, da 10
+   (evaluar-expresion (exp-variable 'a) (extendido '(a) '(10) (vacio)))
+
+   ; la cadena "hola" llega sin comillas
+   (evaluar-expresion (exp-cadena "\"hola\"") (vacio))
+
+   ; if (False) { 1 } else { 2 } da 2
+   (evaluar-expresion (exp-condicional (exp-falso) (exp-numero 1) (exp-numero 2)) (vacio))
+
+   ; evaluar lambda (int x) { return (x * 2); } (21) finEval da 42
+   (evaluar-expresion
+    (exp-aplicacion
+     (exp-procedimiento (list (tipo-entero)) '(x)
+                        (exp-primitiva-binaria (exp-variable 'x) (primitiva-multiplicacion) (exp-numero 2)))
+     (list (exp-numero 21)))
+    (vacio))
+   ```
+
+6. Para ejecutar programas completos con `evaluar-programa`, en esa misma
+   ventana:
+
+   ```racket
+   (evaluar-programa (scan&parse "GLOBALS { int a = 2; } PROGRAM { (a + 3) }"))                          ; da 5
+   (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { b }"))              ; da 20
+   (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { (\"Hola \" concat nombre) }"))  ; da "Hola Robinson"
+   (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { evaluar doble (21) finEval }"))  ; da 42
+   (evaluar-programa (scan&parse "GLOBALS { int a = \"hola\"; } PROGRAM { a }"))                         ; error: a es int
+   ```
+
+7. Para usar el interpretador, escribir `(interpretador)` en esa misma ventana.
+   Aparece `LogicFusion -->`; ahí se escribe un programa completo en una sola
+   línea, con comillas normales, y se presiona Enter:
+
+   ```
+   LogicFusion --> GLOBALS { int a = 2; } PROGRAM { (a + 3) }
+   5
+   LogicFusion --> GLOBALS { string nombre = "Ana"; } PROGRAM { ("Hola " concat nombre) }
+   "Hola Ana"
+   LogicFusion --> GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { evaluar doble (21) finEval }
+   42
+   ```
+
+   Para salir, presionar el botón **Stop** de DrRacket.
 
 ## Cómo se escribe un programa en LogicFusion
 
 Todo programa tiene dos bloques: `GLOBALS`, con las declaraciones, y `PROGRAM`,
-con el cuerpo. La gramática ya acepta este programa; ejecutarlo será posible
-cuando esté el intérprete.
+con el cuerpo. Este programa se puede ejecutar con `evaluar-programa` o
+escribiéndolo en el `interpretador`:
 
 ```
 % Un programa de ejemplo
 GLOBALS {
   int a = 10;
   int b = 4;
-  const string saludo = "El mayor es: ";
+  const int c = 2;
   proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
 }
 PROGRAM {
-  (saludo concat print(evaluar mayor (a, b) finEval))
+  (evaluar mayor (a, b) finEval * c)
 }
 ```
+
+Resultado: `20`. `mayor` devuelve `10`, el mayor entre `a` y `b`, y luego se
+multiplica por la constante `c`.
 
 ## Estado actual
 
@@ -145,6 +295,30 @@ Lo que ya **funciona** del intérprete:
 |---|---|
 | Ambientes | tipo de dato `ambiente` con `vacio` y `extendido`, y `apply-env` para buscar el valor de una variable |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
+| Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
+| Primitivas unarias | `aplicar-primitiva-unaria` con las cinco primitivas: `add1`, `sub1`, `longitud`, `neg` y `print` |
+| Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
+| Evaluación de expresiones | `evaluar-expresion` con las diez variantes: números, cadenas, booleanos, variables, primitivas, condicional, `lambda` e invocación |
+| Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
+| Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
+| Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa `PROGRAM` |
+| Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
+
+### Limitaciones conocidas
+
+- **Todavía no hay recursión.** Un procedimiento que se llama a sí mismo, como
+  `fact`, da `la variable no existe: fact`, porque la closure se crea antes de
+  que su propio nombre exista en el ambiente. Se resuelve con
+  `extendido-recursivo`.
+- **`concat` solo acepta cadenas.** `("Total: " concat 10)` da error porque
+  `10` es un número.
+- **Las constantes todavía no se protegen.** `const` valida el tipo al
+  declarar, pero como aún no existe la asignación `->`, no hay forma de
+  intentar modificarlas.
+- **El interpretador muestra los booleanos como `#t` y `#f`**, porque escribe
+  el valor tal como lo guarda Racket. Para verlos como `True` y `False` se usa
+  `print(...)`.
 
 ### Lo que falta en la especificación léxica
 
@@ -202,9 +376,6 @@ constructor `extendido-recursivo`.
 
 ### Además, pendiente
 
-- **El resto de la semántica**: aplicación de primitivas, clausuras,
-  evaluación de expresiones y de programas. Sin esto un programa se puede
-  escribir pero todavía no ejecutar
 - Valores denotados como `Ref(valores expresados)`
 - Validación de tipos al modificar una variable, y error al modificar una `const`
 

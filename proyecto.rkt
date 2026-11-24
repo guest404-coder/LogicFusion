@@ -153,7 +153,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
-;; ESPECIFICACION LEXICA
+;;  ESPECIFICACION LEXICA
 ;; ============================================================================
 ;; El escaner parte el texto en piezas llamadas tokens. Todavia no entiende
 ;; que significan: solo dice "esto es un numero", "esto es un identificador".
@@ -204,7 +204,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
-;; ESPECIFICACION GRAMATICAL
+;;  ESPECIFICACION GRAMATICAL
 ;; ============================================================================
 ;; Aqui decimos como se combinan los tokens. Cada regla termina con el nombre
 ;; del constructor del arbol de sintaxis abstracta que sllgen va a fabricar.
@@ -377,12 +377,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 
-
-
-
-
-  ;; ============================================================================
-;; SCANNER Y PARSER
+;; ============================================================================
+;;  SCANNER Y PARSER
 ;; ============================================================================
 ;; Aqui se conecta la lexica con la gramatica. Sin esto la gramatica queda
 ;; escrita pero nunca se usa, y un error de sllgen pasaria desapercibido.
@@ -405,7 +401,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
-;; AMBIENTES
+;;  AMBIENTES
 ;; ============================================================================
 
 ; Tipo de dato ambiente: es la memoria donde viven las variables del programa.
@@ -603,10 +599,674 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+;; ============================================================================
+; PRIMITIVAS BINARIAS
+;; ============================================================================
+
+; Hace la operacion de una primitiva binaria con el valor de la izquierda y el
+; de la derecha, que ya vienen evaluados.
+; Ejemplo: (aplicar-primitiva-binaria (primitiva-suma) 4 5) da 9.
+(define aplicar-primitiva-binaria
+
+  ; Recibe la primitiva, el valor de la izquierda y el valor de la derecha.
+  ; Ejemplo: en (7 ~ 2) prim = (primitiva-resta), valor1 = 7 y valor2 = 2.
+  (lambda (prim valor1 valor2)
+
+    ; cases mira cual de las once primitivas binarias llego.
+    ; Ejemplo: en (7 * 2) llega (primitiva-multiplicacion).
+    (cases primitiva-binaria prim
+
+      ; Suma: el valor de la izquierda mas el de la derecha.
+      ; Ejemplo: (4 + 5) da 9 y (2.5 + 1) da 3.5.
+      (primitiva-suma () (+ valor1 valor2))
+
+      ; Resta: el de la izquierda menos el de la derecha.
+      ; Ejemplo: (4 ~ -5) da 9.
+      (primitiva-resta () (- valor1 valor2))
+
+      ; Multiplicacion: el de la izquierda por el de la derecha.
+      ; Ejemplo: (3 * 7) da 21.
+      (primitiva-multiplicacion () (* valor1 valor2))
+
+      ; Division: el de la izquierda entre el de la derecha.
+      ; Ejemplo: (10 / 2) da 5 y (10 / 4) da 2.5.
+      (primitiva-division ()
+
+                          ; Si la division da exacta, devolvemos el resultado tal cual.
+                          ; Ejemplo: (/ 10 2) da 5, que es entero.
+                          (if (integer? (/ valor1 valor2))
+
+                              ; Se devuelve el entero.
+                              ; Ejemplo: 5.
+                              (/ valor1 valor2)
+
+                              ; Si no, Racket daria una fraccion; exact->inexact la vuelve decimal.
+                              ; Ejemplo: (/ 10 4) daria 5/2 y queda 2.5.
+                              (exact->inexact (/ valor1 valor2))
+
+                              )
+
+                          )
+
+      ; Concatenar: pega las dos cadenas en una sola.
+      ; Ejemplo: ("hola " concat "mundo") da "hola mundo".
+      (primitiva-concatenar () (string-append valor1 valor2))
+
+      ; Igual: True si los dos valores son iguales.
+      ; Ejemplo: (2 == 2.0) da #t y ("Ana" == "Luis") da #f.
+      (primitiva-igual ()
+
+                       ; Si los dos son numeros, los comparamos como numeros.
+                       ; Ejemplo: 2 y 2.0 son numeros.
+                       (if (and (number? valor1) (number? valor2))
+
+                           ; = dice que 2 y 2.0 son iguales aunque uno sea entero y otro flotante.
+                           ; Ejemplo: (= 2 2.0) da #t.
+                           (= valor1 valor2)
+
+                           ; Si no son numeros (cadenas o booleanos), usamos equal?.
+                           ; Ejemplo: (equal? "Ana" "Ana") da #t.
+                           (equal? valor1 valor2)
+
+                           )
+
+                       )
+
+      ; Diferente: True si los dos valores NO son iguales.
+      ; Ejemplo: ("rojo" != "verde") da #t y (3 != 3.0) da #f.
+      (primitiva-diferente ()
+
+                           ; Si los dos son numeros, los comparamos como numeros.
+                           ; Ejemplo: 3 y 3.0 son numeros.
+                           (if (and (number? valor1) (number? valor2))
+
+                               ; not invierte el resultado de =.
+                               ; Ejemplo: (not (= 3 3.0)) da #f.
+                               (not (= valor1 valor2))
+
+                               ; Si no son numeros, invertimos el resultado de equal?.
+                               ; Ejemplo: (not (equal? "rojo" "verde")) da #t.
+                               (not (equal? valor1 valor2))
+
+                               )
+
+                           )
+
+      ; Mayor: True si el de la izquierda es mas grande.
+      ; Ejemplo: (5 > 9) da #f.
+      (primitiva-mayor () (> valor1 valor2))
+
+      ; Menor: True si el de la izquierda es mas pequeno.
+      ; Ejemplo: (5 < 9) da #t.
+      (primitiva-menor () (< valor1 valor2))
+
+      ; Mayor o igual: True si el de la izquierda es mas grande o igual.
+      ; Ejemplo: (18 >= 18) da #t.
+      (primitiva-mayor-igual () (>= valor1 valor2))
+
+      ; Menor o igual: True si el de la izquierda es mas pequeno o igual.
+      ; Ejemplo: (7 <= 2) da #f.
+      (primitiva-menor-igual () (<= valor1 valor2))
+
+      )
+
+    )
+
+  )
 
 
 ;; ============================================================================
-;; EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
+;; PRIMITIVAS UNARIAS
+;; ============================================================================
+
+; Hace la operacion de una primitiva unaria con un solo valor ya evaluado.
+; Ejemplo: (aplicar-primitiva-unaria (primitiva-add1) 4) da 5.
+(define aplicar-primitiva-unaria
+
+  ; Recibe la primitiva y el valor sobre el que se aplica.
+  ; Ejemplo: en longitud("hola") prim = (primitiva-longitud) y valor = "hola".
+  (lambda (prim valor)
+
+    ; cases mira cual de las cinco primitivas unarias llego.
+    ; Ejemplo: en add1(x) llega (primitiva-add1).
+    (cases primitiva-unaria prim
+
+      ; add1: le suma 1 al numero.
+      ; Ejemplo: add1(4) da 5 y add1(2.5) da 3.5.
+      (primitiva-add1 () (+ valor 1))
+
+      ; sub1: le resta 1 al numero.
+      ; Ejemplo: sub1(4) da 3.
+      (primitiva-sub1 () (- valor 1))
+
+      ; longitud: cuenta los caracteres de la cadena.
+      ; Ejemplo: longitud("hola") da 4 y longitud("") da 0.
+      (primitiva-longitud () (string-length valor))
+
+      ; neg: invierte el valor de verdad, usando la regla de valor-verdadero?.
+      ; Ejemplo: neg(True) da #f, neg(False) da #t y neg(0) da #t.
+      (primitiva-negacion () (not (valor-verdadero? valor)))
+
+      ; print: muestra el valor en pantalla y ademas lo devuelve.
+      ; Ejemplo: print("hola") escribe hola y devuelve "hola".
+      (primitiva-print ()
+
+                       ; begin hace varias cosas en orden y devuelve la ultima.
+                       ; Ejemplo: primero muestra, luego salta de linea y al final devuelve.
+                       (begin
+
+                         ; Si es un booleano, se muestra como en LogicFusion y no como en Racket.
+                         ; Ejemplo: #t se muestra True y #f se muestra False.
+                         (if (boolean? valor)
+
+                             ; Elegimos que palabra mostrar segun el booleano.
+                             ; Ejemplo: si valor es #t se escribe True.
+                             (if valor (display "True") (display "False"))
+
+                             ; Cualquier otro valor se muestra tal cual.
+                             ; Ejemplo: print(42) escribe 42 y print("hola") escribe hola.
+                             (display valor)
+
+                             )
+
+                         ; Saltamos de linea para que lo siguiente salga abajo.
+                         ; Ejemplo: dos print seguidos salen en dos lineas distintas.
+                         (newline)
+
+                         ; Devolvemos el mismo valor, para poder usar print dentro de otra expresion.
+                         ; Ejemplo: ("total: " concat print("5")) muestra 5 y luego concatena.
+                         valor
+
+                         )
+
+                       )
+
+      )
+
+    )
+
+  )
+
+
+
+;; ============================================================================
+;; PROCEDIMIENTOS
+;; ============================================================================
+
+; Tipo de dato procval: es el valor que queda guardado cuando se crea un lambda.
+; Ejemplo: proc doble = lambda (int x) { return (x * 2); }  guarda una closure en doble.
+(define-datatype procval procval?
+
+  ; Unica variante: la closure, una caja con tres casillas.
+  ; Ejemplo: (closure '(x) <cuerpo> amb) es el procedimiento doble ya creado.
+  (closure
+
+   ; Casilla 1: los nombres de los parametros, en una lista de simbolos.
+   ; Ejemplo: en lambda (int x, int y) {...} los parametros son '(x y).
+   (parametros (list-of symbol?))
+
+   ; Casilla 2: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
+   ; Ejemplo: en return (x + y); el cuerpo es (exp-primitiva-binaria ...).
+   (cuerpo expresion?)
+
+   ; Casilla 3: el ambiente que existia cuando se creo el lambda.
+   ; Ejemplo: si el lambda se crea en GLOBALS, aqui queda guardada la memoria de GLOBALS.
+   (amb ambiente?)))
+
+
+
+
+;; ============================================================================
+;; EVALUAR EXPRESIONES
+;; ============================================================================
+
+; Convierte una expresion (un nodo del arbol) en un valor, buscando las
+; variables en el ambiente. Es el corazon del interpretador.
+; Ejemplo: (evaluar-expresion (exp-numero 5) (vacio)) da 5.
+(define evaluar-expresion
+
+  ; Recibe la expresion a evaluar y el ambiente donde buscar las variables.
+  ; Ejemplo: exp = (a + b) y amb = (extendido '(a b) '(10 4) (vacio)).
+  (lambda (exp amb)
+
+    ; cases mira cual de las diez variantes de expresion llego.
+    ; Ejemplo: 42 llega como (exp-numero 42).
+    (cases expresion exp
+
+      ; Un numero se evalua a si mismo.
+      ; Ejemplo: (exp-numero 42) da 42.
+      (exp-numero (numero) numero)
+
+      ; Una cadena llega con comillas desde el escaner; substring se las quita.
+      ; Ejemplo: "\"hola\"" va de la posicion 1 a la 5 y queda "hola".
+      (exp-cadena (texto) (substring texto 1 (- (string-length texto) 1)))
+
+      ; La palabra True se guarda como el booleano verdadero de Racket.
+      ; Ejemplo: True da #t.
+      (exp-verdadero () #t)
+
+      ; La palabra False se guarda como el booleano falso de Racket.
+      ; Ejemplo: False da #f.
+      (exp-falso () #f)
+
+      ; Una variable se busca en el ambiente con apply-env.
+      ; Ejemplo: a con a = 10 da 10.
+      (exp-variable (identificador) (apply-env amb identificador))
+
+      ; Primitiva binaria: se evaluan los dos lados y luego se hace la operacion.
+      ; Ejemplo: (a + b) con a = 10 y b = 4.
+      (exp-primitiva-binaria (exp-izquierda prim exp-derecha)
+
+                             ; let guarda los dos valores ya evaluados.
+                             ; Ejemplo: valor1 = 10 y valor2 = 4.
+                             (let
+
+                                 (
+
+                                  ; Evaluamos el lado izquierdo.
+                                  ; Ejemplo: a da 10.
+                                  (valor1 (evaluar-expresion exp-izquierda amb))
+
+                                  ; Evaluamos el lado derecho.
+                                  ; Ejemplo: b da 4.
+                                  (valor2 (evaluar-expresion exp-derecha amb))
+
+                                  )
+
+                               ; Con los dos valores listos se aplica la primitiva.
+                               ; Ejemplo: suma de 10 y 4 da 14.
+                               (aplicar-primitiva-binaria prim valor1 valor2)
+
+                               )
+
+                             )
+
+      ; Primitiva unaria: se evalua el operando y luego se hace la operacion.
+      ; Ejemplo: longitud(nombre) con nombre = "Ana" da 3.
+      (exp-primitiva-unaria (prim exp-operando)
+
+                            ; Se evalua el operando y se le aplica la primitiva.
+                            ; Ejemplo: nombre da "Ana" y longitud de "Ana" da 3.
+                            (aplicar-primitiva-unaria prim (evaluar-expresion exp-operando amb))
+
+                            )
+
+      ; Condicional: se evalua la condicion y se escoge una sola rama.
+      ; Ejemplo: if ((a > b)) { a } else { b } con a = 10 y b = 4 da 10.
+      (exp-condicional (condicion exp-verdadera exp-falsa)
+
+                       ; valor-verdadero? decide si la condicion cuenta como verdadera.
+                       ; Ejemplo: (10 > 4) da #t, que es verdadero.
+                       (if (valor-verdadero? (evaluar-expresion condicion amb))
+
+                           ; Si es verdadera, se evalua solo la rama del if.
+                           ; Ejemplo: se evalua a y da 10.
+                           (evaluar-expresion exp-verdadera amb)
+
+                           ; Si es falsa, se evalua solo la rama del else.
+                           ; Ejemplo: en if (False) { 1 } else { 2 } da 2.
+                           (evaluar-expresion exp-falsa amb)
+
+                           )
+
+                       )
+
+      ; Lambda: no se ejecuta nada, solo se arma la closure con el ambiente actual.
+      ; Ejemplo: lambda (int x) { return (x * 2); } da (closure '(x) <cuerpo> amb).
+      (exp-procedimiento (tipos parametros cuerpo)
+
+                         ; Los tipos no se guardan; la closure lleva parametros, cuerpo y amb.
+                         ; Ejemplo: tipos = (int), parametros = (x).
+                         (closure parametros cuerpo amb)
+
+                         )
+
+      ; Invocacion: evaluar <procedimiento> (<argumentos>) finEval.
+      ; Ejemplo: evaluar doble (21) finEval.
+      (exp-aplicacion (operador operandos)
+
+                      ; let guarda el procedimiento y los argumentos ya evaluados.
+                      ; Ejemplo: proc = la closure de doble y args = (21).
+                      (let
+
+                          (
+
+                           ; Evaluamos el operador: deberia dar una closure.
+                           ; Ejemplo: doble se busca en el ambiente y da su closure.
+                           (proc (evaluar-expresion operador amb))
+
+                           ; map evalua cada argumento y devuelve la lista de valores.
+                           ; Ejemplo: los operandos (a, b) con a = 10 y b = 4 dan (10 4).
+                           (args (map (lambda (operando) (evaluar-expresion operando amb)) operandos))
+
+                           )
+
+                        ; Revisamos que de verdad sea un procedimiento.
+                        ; Ejemplo: una closure si lo es; el numero 5 no.
+                        (if (procval? proc)
+
+                            ; Si lo es, se aplica a los argumentos.
+                            ; Ejemplo: doble aplicado a (21) da 42.
+                            (aplicar-procedimiento proc args)
+
+                            ; Si no lo es, lanzamos un error.
+                            ; Ejemplo: evaluar 5 (2) finEval da este error.
+                            (eopl:error 'evaluar-expresion
+                                        "No se puede invocar porque no es un procedimiento: ~s" proc)
+
+                            )
+
+                        )
+
+                      )
+
+      )
+
+    )
+
+  )
+
+
+; Ejecuta una closure con los valores de los argumentos.
+; Ejemplo: la closure de doble con args = (21) da 42.
+(define aplicar-procedimiento
+
+  ; Recibe la closure y la lista de argumentos ya evaluados.
+  ; Ejemplo: proc = (closure '(x) <cuerpo> amb) y args = (21).
+  (lambda (proc args)
+
+    ; cases abre la closure para sacar sus tres casillas.
+    ; Ejemplo: parametros = (x), cuerpo = (x * 2) y amb = el ambiente guardado.
+    (cases procval proc
+
+      ; La unica variante es la closure.
+      ; Ejemplo: (closure '(x) <cuerpo> amb).
+      (closure (parametros cuerpo amb)
+
+               ; length cuenta elementos: debe haber tantos argumentos como parametros.
+               ; Ejemplo: (x) tiene 1 parametro y (21) tiene 1 argumento: esta bien.
+               (if (= (length parametros) (length args))
+
+                   ; Se evalua el cuerpo en el ambiente GUARDADO en la closure,
+                   ; extendido con cada parametro ligado a su argumento.
+                   ; Ejemplo: (x * 2) se evalua con x = 21 y da 42.
+                   (evaluar-expresion cuerpo (extendido parametros args amb))
+
+                   ; Si no coinciden, lanzamos un error, como en el Taller III.
+                   ; Ejemplo: doble con (1, 2) da "espera 1 argumentos y recibio 2".
+                   (eopl:error 'aplicar-procedimiento
+                               "El procedimiento espera ~s argumentos y recibio ~s"
+                               (length parametros) (length args))
+
+                   )
+
+               )
+
+      )
+
+    )
+
+  )
+
+
+
+;; ============================================================================
+;; VALIDACION DE TIPOS
+;; ============================================================================
+
+; Revisa que el valor de una variable coincida con el tipo que se declaro.
+; Si coincide devuelve el mismo valor; si no, lanza un error.
+; Ejemplo: int a = 10;  pasa, pero  int a = "hola";  da error.
+(define validar-tipo
+
+  ; Recibe el tipo declarado, el valor ya evaluado y el nombre de la variable.
+  ; Ejemplo: en int a = 10;  tipo-declarado = (tipo-entero), valor = 10, nombre = a.
+  (lambda (tipo-declarado valor nombre)
+
+    ; cases mira cual de los cinco tipos se declaro.
+    ; Ejemplo: en string nombre = "Ana";  llega (tipo-cadena).
+    (cases tipo tipo-declarado
+
+      ; int: el valor debe ser un numero entero exacto, sin parte decimal.
+      ; Ejemplo: 10 pasa; 3.5 y "hola" no pasan.
+      (tipo-entero ()
+
+                   ; integer? pregunta si es entero y exact? que no sea un decimal como 5.0.
+                   ; Ejemplo: (integer? 10) da #t y (exact? 10) da #t.
+                   (if (and (integer? valor) (exact? valor))
+
+                       ; Si es entero, devolvemos el valor tal cual.
+                       ; Ejemplo: 10.
+                       valor
+
+                       ; Si no, lanzamos el error con el nombre de la variable.
+                       ; Ejemplo: int a = "hola";  da "La variable a es int y no puede guardar hola".
+                       (eopl:error 'validar-tipo "La variable ~s es int y no puede guardar ~s" nombre valor)
+
+                       )
+
+                   )
+
+      ; float: acepta cualquier numero, con decimales o sin ellos.
+      ; Ejemplo: 3.14 pasa y 20 tambien, como en  const float valor2 = 20;  del enunciado.
+      (tipo-flotante ()
+
+                     ; number? pregunta si es un numero.
+                     ; Ejemplo: (number? 3.14) da #t y (number? #t) da #f.
+                     (if (number? valor)
+
+                         ; Si es numero, devolvemos el valor tal cual.
+                         ; Ejemplo: 3.14.
+                         valor
+
+                         ; Si no, lanzamos el error.
+                         ; Ejemplo: float pi = True;  da error.
+                         (eopl:error 'validar-tipo "La variable ~s es float y no puede guardar ~s" nombre valor)
+
+                         )
+
+                     )
+
+      ; string: el valor debe ser una cadena.
+      ; Ejemplo: "Robinson" pasa y 10 no.
+      (tipo-cadena ()
+
+                   ; string? pregunta si es una cadena.
+                   ; Ejemplo: (string? "Robinson") da #t.
+                   (if (string? valor)
+
+                       ; Si es cadena, devolvemos el valor tal cual.
+                       ; Ejemplo: "Robinson".
+                       valor
+
+                       ; Si no, lanzamos el error.
+                       ; Ejemplo: string nombre = 10;  da error.
+                       (eopl:error 'validar-tipo "La variable ~s es string y no puede guardar ~s" nombre valor)
+
+                       )
+
+                   )
+
+      ; bool: el valor debe ser True o False.
+      ; Ejemplo: True pasa; 1 no pasa aunque sirva como verdadero en un if.
+      (tipo-booleano ()
+
+                     ; boolean? pregunta si es #t o #f.
+                     ; Ejemplo: (boolean? #t) da #t y (boolean? 1) da #f.
+                     (if (boolean? valor)
+
+                         ; Si es booleano, devolvemos el valor tal cual.
+                         ; Ejemplo: #t.
+                         valor
+
+                         ; Si no, lanzamos el error.
+                         ; Ejemplo: bool activo = 1;  da error.
+                         (eopl:error 'validar-tipo "La variable ~s es bool y no puede guardar ~s" nombre valor)
+
+                         )
+
+                     )
+
+      ; void: no se valida nada, acepta cualquier valor, como dice el enunciado.
+      ; Ejemplo: void sinTipo = 5;  y  void sinTipo = "hola";  pasan los dos.
+      (tipo-void () valor)
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;; EVALUAR PROGRAMAS
+;; ============================================================================
+
+; Ambiente con el que arranca todo programa: vacio, sin ninguna variable.
+; Ejemplo: las variables de GLOBALS se van poniendo encima de este ambiente.
+(define ambiente-inicial (vacio))
+
+
+; Evalua UNA declaracion de GLOBALS y devuelve el ambiente con esa variable agregada.
+; Ejemplo: int a = 10;  pone a = 10 encima del ambiente que recibe.
+(define evaluar-declaracion
+
+  ; Recibe la declaracion y el ambiente que ya tiene las declaraciones anteriores.
+  ; Ejemplo: dec = int b = (a * 2);  y amb ya tiene a = 10.
+  (lambda (dec amb)
+
+    ; cases mira cual de los tres tipos de declaracion llego.
+    ; Ejemplo: int a = 10;  llega como (dec-variable ...).
+    (cases declaracion dec
+
+      ; Variable: se evalua su valor, se valida el tipo y se agrega al ambiente.
+      ; Ejemplo: int a = 10;  da un ambiente nuevo con a = 10.
+      (dec-variable (tipo-declarado nombre exp)
+
+                    ; extendido pone la nueva variable encima del ambiente anterior.
+                    ; Ejemplo: (extendido '(a) '(10) amb).
+                    (extendido
+
+                     ; El nombre de la variable, en una lista de un solo elemento.
+                     ; Ejemplo: (a).
+                     (list nombre)
+
+                     ; Su valor ya evaluado y revisado por validar-tipo, tambien en una lista.
+                     ; Ejemplo: (10); si fuera int a = "hola"; aqui saldria el error.
+                     (list (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
+
+                     ; Debajo queda el ambiente con las declaraciones anteriores.
+                     ; Ejemplo: el ambiente vacio, si es la primera declaracion.
+                     amb)
+
+                    )
+
+      ; Constante: por ahora se guarda igual que una variable, con su tipo validado.
+      ; Ejemplo: const float pi = 3.1415;  da un ambiente nuevo con pi = 3.1415.
+      (dec-constante (tipo-declarado nombre exp)
+
+                     ; Igual que la variable: nombre, valor validado y ambiente anterior.
+                     ; Ejemplo: (extendido '(pi) '(3.1415) amb).
+                     (extendido (list nombre)
+                                (list (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
+                                amb)
+
+                     )
+
+      ; Procedimiento: se evalua el lambda, que da una closure, y se agrega al ambiente.
+      ; Ejemplo: proc doble = lambda (int x) {...}  da un ambiente nuevo con doble = closure.
+      (dec-procedimiento (nombre exp)
+
+                         ; let guarda el valor que dio la expresion despues de proc.
+                         ; Ejemplo: valor = (closure '(x) <cuerpo> amb).
+                         (let ((valor (evaluar-expresion exp amb)))
+
+                           ; Revisamos que de verdad sea un procedimiento.
+                           ; Ejemplo: una closure si lo es; el numero 5 no.
+                           (if (procval? valor)
+
+                               ; Si lo es, lo agregamos al ambiente con su nombre.
+                               ; Ejemplo: (extendido '(doble) (list closure) amb).
+                               (extendido (list nombre) (list valor) amb)
+
+                               ; Si no, lanzamos un error.
+                               ; Ejemplo: proc p = 5  da "p se declaro con proc pero no es un procedimiento".
+                               (eopl:error 'evaluar-declaracion
+                                           "~s se declaro con proc pero no es un procedimiento: ~s" nombre valor)
+
+                               )
+
+                           )
+
+                         )
+
+      )
+
+    )
+
+  )
+
+
+; Evalua todas las declaraciones de GLOBALS en orden y devuelve el ambiente final.
+; Ejemplo: GLOBALS { int a = 10; int b = (a * 2); }  da un ambiente con a = 10 y b = 20.
+(define evaluar-declaraciones
+
+  ; Recibe la lista de declaraciones y el ambiente que se va armando.
+  ; Ejemplo: declaraciones = (int a = 10; int b = (a * 2);) y amb = (vacio).
+  (lambda (declaraciones amb)
+
+    ; Si ya no quedan declaraciones, el ambiente esta completo.
+    ; Ejemplo: GLOBALS { } devuelve el mismo ambiente vacio.
+    (if (null? declaraciones)
+
+        ; Devolvemos el ambiente con todas las variables.
+        ; Ejemplo: el ambiente con a = 10 y b = 20.
+        amb
+
+        ; Si quedan, evaluamos la primera y seguimos con el resto en el ambiente nuevo.
+        ; Ejemplo: despues de int a = 10;  sigue int b = (a * 2);  que ya puede ver a.
+        (evaluar-declaraciones (cdr declaraciones)
+                               (evaluar-declaracion (car declaraciones) amb))
+
+        )
+
+    )
+
+  )
+
+
+; Punto de entrada: arma el ambiente de GLOBALS y evalua el cuerpo de PROGRAM.
+; Ejemplo: GLOBALS { int a = 2; } PROGRAM { (a + 3) }  da 5.
+(define evaluar-programa
+
+  ; Recibe el arbol completo que armo scan&parse.
+  ; Ejemplo: (un-programa (lista de declaraciones) (cuerpo)).
+  (lambda (pgm)
+
+    ; cases abre el programa; solo existe la variante un-programa.
+    ; Ejemplo: declaraciones = (int a = 2;) y cuerpo = (a + 3).
+    (cases programa pgm
+
+      ; Sacamos las declaraciones de GLOBALS y la expresion de PROGRAM.
+      ; Ejemplo: en GLOBALS { int a = 2; } PROGRAM { (a + 3) }.
+      (un-programa (declaraciones cuerpo)
+
+                   ; Evaluamos el cuerpo en el ambiente que dejaron las declaraciones.
+                   ; Ejemplo: (a + 3) con a = 2 da 5.
+                   (evaluar-expresion cuerpo
+                                      (evaluar-declaraciones declaraciones ambiente-inicial))
+
+                   )
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 3 de <declaracion>, 5 de <tipo>, 10 de <expresion>, 11 de
@@ -614,7 +1274,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ---------------------------------------------------------------------------
-;; 5.1) Produccion <programa>
+;;  Produccion <programa>
 ;; ---------------------------------------------------------------------------
 
 ; E01 - <programa> -> un-programa
@@ -855,3 +1515,35 @@ PROGRAM {
   (saludo concat print(evaluar mayor (a, b) finEval))
 }"))
 (display "\n")
+
+
+
+
+
+;; ============================================================================
+;; INTERPRETADOR
+;; ============================================================================
+
+; El ciclo que lee un programa, lo evalua y muestra el resultado, una y otra vez.
+; Ejemplo: se escribe (interpretador) y luego  GLOBALS { int a = 2; } PROGRAM { (a + 3) }
+(define interpretador
+
+  ; make-rep-loop arma el ciclo leer-evaluar-imprimir (read-eval-print loop).
+  ; Ejemplo: muestra el prompt, espera un programa, lo evalua y vuelve a empezar.
+  (sllgen:make-rep-loop
+
+   ; El texto que aparece cuando el interpretador espera un programa.
+   ; Ejemplo: LogicFusion --> GLOBALS { } PROGRAM { 42 }
+   "LogicFusion --> "
+
+   ; La funcion que recibe el arbol de cada programa y lo evalua.
+   ; Ejemplo: el arbol de  GLOBALS { } PROGRAM { 42 }  da 42.
+   (lambda (pgm) (evaluar-programa pgm))
+
+   ; El lector: parte en tokens lo que se escribe y arma el arbol con la gramatica.
+   ; Ejemplo: convierte el texto escrito en (un-programa () (exp-numero 42)).
+   (sllgen:make-stream-parser lexica gramatica)
+
+   )
+
+  )
