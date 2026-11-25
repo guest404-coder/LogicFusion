@@ -14,8 +14,9 @@ gramática acepta hoy: ambientes, valor de verdad, primitivas binarias y
 unarias, closures, aplicación de procedimientos, evaluación de expresiones,
 validación de tipos, evaluación de programas completos y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
-`evaluar-programa` o escribiéndolo directamente en el `interpretador`. Lo que
-sigue son las características más avanzadas del enunciado.
+`evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
+esa semántica está comprobada con **32 pruebas** y **10 casos de error**. Lo
+que sigue son las características más avanzadas del enunciado.
 
 ## Integrantes
 
@@ -155,6 +156,19 @@ Semántica de las primitivas unarias:
     usarlo dentro de otra expresión; los booleanos se muestran como `True` y
     `False`
 
+Pruebas de la semántica:
+
+- 32 pruebas, de `P01` a `P32`, que ejecutan programas completos de
+  LogicFusion con `evaluar-programa` y muestran su resultado al presionar
+  **Run**; encima de cada una está el resultado que debe salir
+- las pruebas recorren toda la semántica: valores, variables, constantes y
+  tipos, primitivas binarias y unarias, condicional, procedimientos,
+  closures con alcance estático y un programa completo
+- 10 casos de error, de `X01` a `X10`, dentro de `#| |#` para que no detengan
+  el archivo: tipo que no coincide, variable que no existe, cantidad de
+  argumentos equivocada, invocar algo que no es un procedimiento, `proc` sin
+  `lambda`, división entre cero y la falta de recursión
+
 ### Trabajo por repartir
 
 Los bloques que faltan del proyecto, para asignar entre los integrantes:
@@ -171,9 +185,10 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen los 44 ejemplos de la
-   sección 5, uno por cada producción de la gramática, ya procesados con
-   `scan&parse`. Para ver además los constructores que SLLGEN generó, escribir
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 44 ejemplos
+   de la sección 5, uno por cada producción de la gramática, ya procesados con
+   `scan&parse`, y después los resultados de las 32 pruebas de la semántica.
+   Para ver además los constructores que SLLGEN generó, escribir
    `(mostrar-los-tipos)` en esa misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
 
@@ -269,6 +284,42 @@ PROGRAM {
 Resultado: `20`. `mayor` devuelve `10`, el mayor entre `a` y `b`, y luego se
 multiplica por la constante `c`.
 
+## Pruebas de la semántica
+
+Están al final de `proyecto.rkt`, después del `interpretador`. Cada prueba
+ejecuta un programa completo con `evaluar-programa` y muestra el resultado;
+encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
+
+| Grupo | Pruebas | Qué comprueba |
+|---|---|---|
+| Valores | `P01`–`P03` | números, cadenas sin comillas y `True` |
+| Variables, constantes y tipos | `P04`–`P10` | los cinco tipos, `const`, y que cada declaración ve las anteriores |
+| Primitivas binarias | `P11`–`P16` | aritméticas anidadas, división con decimal, `==` entre entero y flotante, `!=` y relacionales |
+| Primitivas unarias | `P17`–`P20` | `add1` y `sub1` anidados, `longitud`, `neg` y `print` |
+| Condicional | `P21`–`P23` | rama verdadera, condición `0` que es falsa e `if` anidado |
+| Procedimientos | `P24`–`P28` | uno, dos y cero parámetros, `lambda` invocado en su lugar e `if` dentro del cuerpo |
+| Closures y alcance estático | `P29`–`P31` | la closure recuerda variables de `GLOBALS`, un procedimiento que devuelve otro y uno que recibe otro |
+| Programa completo | `P32` | el programa de ejemplo de este README, que da `20` |
+
+Al presionar **Run** salen 33 renglones, porque `P20` usa `print` y el texto
+aparece dos veces: una cuando `print` lo muestra y otra cuando la prueba
+muestra el valor que `print` devolvió.
+
+Los casos de error `X01`–`X10` están dentro de `#| |#`, porque un error detiene
+el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
+ventana de abajo después de presionar **Run**:
+
+| Caso | Qué provoca el error |
+|---|---|
+| `X01`–`X03` | el valor no coincide con el tipo: `int a = "hola"`, `int a = 3.5` y `bool activo = 1` |
+| `X04` | una variable que no existe |
+| `X05` | una declaración que usa una variable declarada después |
+| `X06` | invocar un procedimiento con más argumentos de los que espera |
+| `X07` | invocar algo que no es un procedimiento |
+| `X08` | declarar con `proc` algo que no es un `lambda` |
+| `X09` | dividir entre cero |
+| `X10` | un procedimiento recursivo, que todavía no se soporta |
+
 ## Estado actual
 
 ### Definido en la gramática
@@ -304,13 +355,14 @@ Lo que ya **funciona** del intérprete:
 | Validación de tipos | `validar-tipo` al declarar variables y constantes: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa `PROGRAM` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
+| Pruebas | 32 pruebas de programas completos y 10 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
 - **Todavía no hay recursión.** Un procedimiento que se llama a sí mismo, como
   `fact`, da `la variable no existe: fact`, porque la closure se crea antes de
   que su propio nombre exista en el ambiente. Se resuelve con
-  `extendido-recursivo`.
+  `extendido-recursivo`. La prueba `X10` muestra este error.
 - **`concat` solo acepta cadenas.** `("Total: " concat 10)` da error porque
   `10` es un número.
 - **Las constantes todavía no se protegen.** `const` valida el tipo al

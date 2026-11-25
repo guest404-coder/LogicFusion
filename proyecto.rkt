@@ -1547,3 +1547,272 @@ PROGRAM {
    )
 
   )
+
+
+
+;; ============================================================================
+;; PRUEBAS DE LA SEMANTICA
+;; ============================================================================
+;; Cada prueba ejecuta un programa completo con evaluar-programa y muestra el
+;; resultado. Encima de cada una esta el resultado que debe salir.
+
+
+;; ---------------------------------------------------------------------------
+;; Valores: numeros, cadenas y booleanos
+;; ---------------------------------------------------------------------------
+
+; P01 - Un numero se evalua a si mismo.
+; Resultado: 42
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { 42 }")))
+(display "\n")
+
+; P02 - Una cadena pierde las comillas que deja el escaner.
+; Resultado: hola mundo
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { \"hola mundo\" }")))
+(display "\n")
+
+; P03 - True se guarda como el booleano verdadero de Racket.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { True }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Variables, constantes y tipos
+;; ---------------------------------------------------------------------------
+
+; P04 - Variable int declarada en GLOBALS y usada en PROGRAM.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; } PROGRAM { a }")))
+(display "\n")
+
+; P05 - Una variable float puede guardar un entero.
+; Resultado: 2
+(display (evaluar-programa (scan&parse "GLOBALS { float r = 2; } PROGRAM { r }")))
+(display "\n")
+
+; P06 - Una constante se declara y se usa igual que una variable.
+; Resultado: 3.1415
+(display (evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { pi }")))
+(display "\n")
+
+; P07 - Variable string usada con concat.
+; Resultado: Hola Robinson
+(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { (\"Hola \" concat nombre) }")))
+(display "\n")
+
+; P08 - Variable bool usada como condicion del if.
+; Resultado: si
+(display (evaluar-programa (scan&parse "GLOBALS { bool docente = True; } PROGRAM { if (docente) { \"si\" } else { \"no\" } }")))
+(display "\n")
+
+; P09 - Una variable void acepta cualquier valor, aqui una cadena.
+; Resultado: cualquier cosa
+(display (evaluar-programa (scan&parse "GLOBALS { void x = \"cualquier cosa\"; } PROGRAM { x }")))
+(display "\n")
+
+; P10 - Cada declaracion ve las anteriores: b usa el valor de a.
+; Resultado: 20
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { b }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Primitivas binarias
+;; ---------------------------------------------------------------------------
+
+; P11 - Suma y multiplicacion anidadas: (2 + 3) * 4.
+; Resultado: 20
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { ((2 + 3) * 4) }")))
+(display "\n")
+
+; P12 - Resta con la virgulilla.
+; Resultado: 6
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { (10 ~ 4) }")))
+(display "\n")
+
+; P13 - Division que no da exacta: queda en decimal.
+; Resultado: 2.5
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { (10 / 4) }")))
+(display "\n")
+
+; P14 - == compara un entero y un flotante del mismo valor.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { (2 == 2.0) }")))
+(display "\n")
+
+; P15 - != entre dos cadenas distintas.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { (\"rojo\" != \"verde\") }")))
+(display "\n")
+
+; P16 - Relacional con variables: 18 >= 18.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 18; } PROGRAM { (edad >= 18) }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Primitivas unarias
+;; ---------------------------------------------------------------------------
+
+; P17 - add1 y sub1 anidados: sub1(5) da 4 y add1(4) da 5.
+; Resultado: 5
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { add1(sub1(5)) }")))
+(display "\n")
+
+; P18 - longitud de una variable string.
+; Resultado: 8
+(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { longitud(nombre) }")))
+(display "\n")
+
+; P19 - neg invierte False.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { neg(False) }")))
+(display "\n")
+
+; P20 - print muestra el valor y ademas lo devuelve, por eso sale dos veces.
+; Resultado: Bienvenidos a LogicFusion  (dos veces)
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { print(\"Bienvenidos a LogicFusion\") }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Condicional
+;; ---------------------------------------------------------------------------
+
+; P21 - Condicion verdadera: toma la rama del if.
+; Resultado: Mayor
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { if ((edad >= 18)) { \"Mayor\" } else { \"Menor\" } }")))
+(display "\n")
+
+; P22 - Condicion numerica en 0: es falsa y toma el else.
+; Resultado: 2
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { if ((4 ~ 4)) { 1 } else { 2 } }")))
+(display "\n")
+
+; P23 - if anidado dentro de otro if.
+; Resultado: Adolescente
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 15; } PROGRAM { if ((edad < 13)) { \"Nino\" } else { if ((edad < 18)) { \"Adolescente\" } else { \"Adulto\" } } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Procedimientos e invocacion
+;; ---------------------------------------------------------------------------
+
+; P24 - Procedimiento de un parametro declarado con proc.
+; Resultado: 42
+(display (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { evaluar doble (21) finEval }")))
+(display "\n")
+
+; P25 - Procedimiento de dos parametros con variables como argumentos.
+; Resultado: 14
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = 4; proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { evaluar suma (a, b) finEval }")))
+(display "\n")
+
+; P26 - Procedimiento sin parametros.
+; Resultado: 7
+(display (evaluar-programa (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { evaluar siete () finEval }")))
+(display "\n")
+
+; P27 - Lambda escrito e invocado en el mismo lugar.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { evaluar lambda (int x) { return add1(x); } (9) finEval }")))
+(display "\n")
+
+; P28 - El if dentro de un procedimiento: el mayor de dos numeros.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; } } PROGRAM { evaluar mayor (10, 4) finEval }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Closures y alcance estatico
+;; ---------------------------------------------------------------------------
+
+; P29 - La closure recuerda la variable n de GLOBALS.
+; Resultado: 15
+(display (evaluar-programa (scan&parse "GLOBALS { int n = 10; proc sumarN = lambda (int x) { return (x + n); } } PROGRAM { evaluar sumarN (5) finEval }")))
+(display "\n")
+
+; P30 - Un procedimiento que devuelve otro procedimiento: sumador recuerda n = 10.
+; Resultado: 15
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { evaluar evaluar sumador (10) finEval (5) finEval }")))
+(display "\n")
+
+; P31 - Un procedimiento que recibe otro procedimiento como argumento.
+; Resultado: 21
+(display (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (void f, int x) { return evaluar f (x) finEval; } proc triple = lambda (int m) { return (m * 3); } } PROGRAM { evaluar aplicar (triple, 7) finEval }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Programa completo
+;; ---------------------------------------------------------------------------
+
+; P32 - Variables, constante, procedimiento, if e invocacion juntos.
+; Resultado: 20
+(display (evaluar-programa (scan&parse "
+% Programa de ejemplo del README
+GLOBALS {
+  int a = 10;
+  int b = 4;
+  const int c = 2;
+  proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
+}
+PROGRAM {
+  (evaluar mayor (a, b) finEval * c)
+}")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;; Casos de error
+;; ---------------------------------------------------------------------------
+;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
+;; Para verlas, copiar cada una a la ventana de abajo despues de presionar Run.
+
+#|
+
+; X01 - El tipo no coincide con el declarado.
+; Resultado: validar-tipo: La variable a es int y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { int a = \"hola\"; } PROGRAM { a }"))
+
+; X02 - Un decimal no cabe en un int.
+; Resultado: validar-tipo: La variable a es int y no puede guardar 3.5
+(evaluar-programa (scan&parse "GLOBALS { int a = 3.5; } PROGRAM { a }"))
+
+; X03 - Un numero no cabe en un bool.
+; Resultado: validar-tipo: La variable activo es bool y no puede guardar 1
+(evaluar-programa (scan&parse "GLOBALS { bool activo = 1; } PROGRAM { activo }"))
+
+; X04 - Variable que no existe.
+; Resultado: apply-env: Error, la variable no existe: w
+(evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { w }"))
+
+; X05 - Una declaracion no ve las que vienen despues.
+; Resultado: apply-env: Error, la variable no existe: a
+(evaluar-programa (scan&parse "GLOBALS { int b = a; int a = 1; } PROGRAM { b }"))
+
+; X06 - Mas argumentos de los que espera el procedimiento.
+; Resultado: aplicar-procedimiento: El procedimiento espera 1 argumentos y recibio 2
+(evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { evaluar doble (1, 2) finEval }"))
+
+; X07 - Invocar algo que no es un procedimiento.
+; Resultado: evaluar-expresion: No se puede invocar porque no es un procedimiento: 5
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { evaluar 5 (2) finEval }"))
+
+; X08 - proc exige un lambda.
+; Resultado: evaluar-declaracion: p se declaro con proc pero no es un procedimiento: 5
+(evaluar-programa (scan&parse "GLOBALS { proc p = 5 } PROGRAM { p }"))
+
+; X09 - Division entre cero.
+; Resultado: /: division by zero
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { (5 / 0) }"))
+
+; X10 - Limitacion conocida: todavia no hay recursion.
+; Resultado: apply-env: Error, la variable no existe: fact
+(evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } PROGRAM { evaluar fact (5) finEval }"))
+
+|#
