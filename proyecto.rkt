@@ -1,5 +1,6 @@
 #lang eopl
 
+
 ;; Sergio Andre Sánchez Ortiz - 2178692-3743
 ;; Wilson Camilo Garces Zuñiga - 2310105-3743
 ;; Nicolas Felipe Mosorongo Duarte - 2610121-3743 
@@ -47,10 +48,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   VALORES DENOTADOS ............ referencia, deref, setref!, apply-env-ref,
 ;;                                  apply-env
 ;;   VARIABLES .................... gramatica, ambiente, extender-ambiente,
-;;                                  apply-env-ref, apply-env,
+;;                                  buscar-posicion, apply-env-ref, apply-env,
 ;;                                  evaluar-expresion, evaluar-declaracion
-;;   CONSTANTES ................... gramatica, evaluar-declaracion
-;;   TIPOS ........................ gramatica, validar-tipo
+;;   ASIGNACION ................... gramatica, evaluar-expresion (set con
+;;                                  apply-env-ref y setref!)
+;;   CONSTANTES ................... gramatica, ambiente, apply-env-constante?,
+;;                                  evaluar-declaracion
+;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
+;;                                  validar-tipo, procval (tipos de parametros)
 ;;   PRIMITIVAS BINARIAS .......... gramatica, aplicar-primitiva-binaria,
 ;;                                  evaluar-expresion
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
@@ -96,8 +101,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * vector       [1, 2, 3]
 ;;   * diccionario  {"Juan": 25, "Ana": 30}
 ;;
-;; Asignacion (los valores denotados ya son referencias; falta la sintaxis)
-;;   * a -> 9;        area -> (base * height);
+;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion). Falta validar el
+;;   tipo del valor nuevo y dar error al modificar una const.
 ;;
 ;; Secuenciacion
 ;;   * BLOCK { <exp>; <exp>; }         ejecuta varias en orden, devuelve la ultima
@@ -105,7 +110,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; Iteracion y control
 ;;   * while (<exp>) { <exps> }
-;;   * for (i->1; i <= num; i->i+1) { <exps> }
+;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }
 ;;   * switch, cuya sintaxis el enunciado no da y hay que proponer
 ;;
 ;; Instancias SAT
@@ -169,6 +174,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;     lista(1, 2, 3).
 ;;   * En el for, la inicializacion "i->1" y la condicion "i <= num" arrancan
 ;;     las dos con un identificador; se separan por posicion, no por token.
+;;     (Con la asignacion escrita como  set i -> 1  este choque ya no ocurre.)
 ;;
 ;; ============================================================================
 
@@ -216,6 +222,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-verdadero>
 ;;             ::= <exp-falso>
 ;;             ::= <exp-variable>
+;;             ::= <exp-asignacion>
 ;;             ::= <exp-primitiva-binaria>
 ;;             ::= <exp-primitiva-unaria>
 ;;             ::= <exp-condicional>
@@ -232,6 +239,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-falso> ::= False
 ;;
 ;; <exp-variable> ::= <identificador>
+;;
+;; <exp-asignacion> ::= set <identificador> -> <expresion>
 ;;
 ;; <exp-primitiva-binaria> ::= ( <expresion> <primitiva-binaria> <expresion> )
 ;;
@@ -478,6 +487,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Una expresion puede ser el nombre de una variable ya declarada.
     ; Ejemplo:  a  ->  #(struct:exp-variable a)
     (expresion (identificador) exp-variable)
+
+    ;; ------------------------------- ASIGNACION ------------------------------
+
+    ; Cambiar el valor de una variable que ya existe, con el operador -> del
+    ; enunciado. Va con la palabra set adelante, como el set de la clase 16
+    ; (set <identificador> = <expresion>): sin ella la asignacion empezaria con
+    ; un identificador, igual que exp-variable, y sllgen (LL(1)) no sabria con
+    ; el primer token cual de las dos es.
+    ; Ejemplo:  set a -> 9      set area -> ((b * h) / 2)
+    (expresion ("set" identificador "->" expresion)
+               exp-asignacion)
 
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -732,13 +752,25 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   (vacio)
 
   ; Variante 2: el ambiente extendido, pone variables encima de otro ambiente.
-  ; Ejemplo: (extendido '(a b) (vector 10 4) (vacio)) guarda a = 10 y b = 4.
+  ; Ademas del valor, guarda el tipo declarado de cada variable y si es const,
+  ; porque el enunciado pide validar con "el tipo de la variable registrada en
+  ; los ambientes" y que modificar una const de error.
+  ; Ejemplo: int a = 10;  const int b = 4;  queda como
+  ;   (extendido '(a b) (list (tipo-entero) (tipo-entero)) '(#f #t) (vector 10 4) (vacio)).
   ; Para crearlo se usa extender-ambiente, que recibe los valores en una lista.
   (extendido
 
    ; Los nombres de las variables de este nivel, en una lista de simbolos.
    ; Ejemplo: '(a b)
    (variables (list-of symbol?))
+
+   ; El tipo declarado de cada variable, en el mismo orden que los nombres.
+   ; Ejemplo: (list (tipo-entero) (tipo-entero)) porque a y b son int.
+   (tipos (list-of tipo?))
+
+   ; Si cada variable es const (#t) o se puede modificar (#f), en el mismo orden.
+   ; Ejemplo: '(#f #t) porque a es variable y b es const.
+   (constantes (list-of boolean?))
 
    ; Los valores de esas variables, en un VECTOR y en el mismo orden que los nombres.
    ; Va en un vector para que cada casilla se pueda cambiar con setref!.
@@ -755,17 +787,22 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ------------------------------- VARIABLES -------------------------------
 
 ; Crea un ambiente extendido: recibe los valores en una lista y los guarda en
-; un vector, como el extend-env de la clase 16.
-; Ejemplo: (extender-ambiente '(a b) '(10 4) (vacio)) guarda a = 10 y b = 4.
+; un vector, como el extend-env de la clase 16. Tambien guarda el tipo
+; declarado y si es const cada variable.
+; Ejemplo: (extender-ambiente '(a b) (list (tipo-entero) (tipo-entero)) '(#f #t) '(10 4) (vacio))
+;   guarda a = 10 (int, variable) y b = 4 (int, const).
 (define extender-ambiente
 
-  ; Recibe los nombres, sus valores en una lista y el ambiente de abajo.
-  ; Ejemplo: variables = (a b), valores = (10 4), amb = (vacio).
-  (lambda (variables valores amb)
+  ; Recibe los nombres, sus tipos, si son const, sus valores en una lista y el
+  ; ambiente de abajo.
+  ; Ejemplo: variables = (a b), tipos = ((tipo-entero) (tipo-entero)),
+  ;   constantes = (#f #t), valores = (10 4), amb = (vacio).
+  (lambda (variables tipos constantes valores amb)
 
-    ; list->vector pasa la lista de valores a un vector.
+    ; list->vector pasa la lista de valores a un vector; los tipos y las
+    ; marcas de const se guardan tal cual, porque no se modifican.
     ; Ejemplo: (list->vector '(10 4)) da (vector 10 4).
-    (extendido variables (list->vector valores) amb)
+    (extendido variables tipos constantes (list->vector valores) amb)
 
     )
 
@@ -778,33 +815,44 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; extend-env-recursively de la clase 16: un extendido cuyo vector guarda las
 ; closures, y cada closure guarda ESE MISMO ambiente, asi que cada
 ; procedimiento se ve a si mismo y a los demas (recursion y recursion mutua).
-; Ejemplo: (extender-ambiente-recursivo '(fact) '((n)) (list cuerpo) amb)
-;   da (extendido '(fact) (vector (closure '(n) cuerpo <este mismo ambiente>)) amb).
+; Los nombres de los procedimientos se guardan con tipo void, porque la
+; gramatica no tiene un tipo proc, y no son const, porque el enunciado solo
+; hace inmutables las declaraciones const.
+; Ejemplo: (extender-ambiente-recursivo '(fact) '(((tipo-entero))) '((n)) (list cuerpo) amb)
+;   da (extendido '(fact) (list (tipo-void)) '(#f)
+;                 (vector (closure (list (tipo-entero)) '(n) cuerpo <este mismo ambiente>)) amb).
 (define extender-ambiente-recursivo
 
-  ; Recibe los nombres, los parametros y los cuerpos de los procedimientos,
-  ; y el ambiente de abajo.
-  ; Ejemplo: nombres-procs = (par impar), parametros-procs = ((n) (n)).
-  (lambda (nombres-procs parametros-procs cuerpos-procs amb-anterior)
+  ; Recibe los nombres, los tipos de los parametros, los parametros y los
+  ; cuerpos de los procedimientos, y el ambiente de abajo.
+  ; Ejemplo: nombres-procs = (par impar), tipos-procs = (((tipo-entero)) ((tipo-entero))),
+  ;   parametros-procs = ((n) (n)).
+  (lambda (nombres-procs tipos-procs parametros-procs cuerpos-procs amb-anterior)
 
     ; Un vector con una casilla por procedimiento, todavia sin las closures.
     ; Ejemplo: para (par impar) un vector de 2 casillas.
     (let ((vec (make-vector (tamano-lista nombres-procs))))
 
-      ; El ambiente nuevo: los nombres de los procedimientos y ese vector.
-      ; Ejemplo: (extendido '(par impar) vec amb-anterior).
-      (let ((amb (extendido nombres-procs vec amb-anterior)))
+      ; El ambiente nuevo: los nombres de los procedimientos, su tipo void,
+      ; su marca de que no son const y ese vector.
+      ; map arma una lista del mismo tamano que nombres-procs.
+      ; Ejemplo: (extendido '(par impar) (list (tipo-void) (tipo-void)) '(#f #f) vec amb-anterior).
+      (let ((amb (extendido nombres-procs
+                            (map (lambda (nombre) (tipo-void)) nombres-procs)
+                            (map (lambda (nombre) #f) nombres-procs)
+                            vec
+                            amb-anterior)))
 
         ; Llenamos cada casilla con su closure, que guarda el ambiente amb.
-        ; Ejemplo: la casilla 0 recibe (closure '(n) cuerpo-par amb).
+        ; Ejemplo: la casilla 0 recibe (closure (list (tipo-entero)) '(n) cuerpo-par amb).
         (for-each
 
-         (lambda (posicion parametros cuerpo)
-           (vector-set! vec posicion (closure parametros cuerpo amb)))
+         (lambda (posicion tipos parametros cuerpo)
+           (vector-set! vec posicion (closure tipos parametros cuerpo amb)))
 
-         ; Las posiciones 0, 1, 2, ... y las listas de parametros y cuerpos.
+         ; Las posiciones 0, 1, 2, ... y las listas de tipos, parametros y cuerpos.
          ; Ejemplo: (iota 2) da (0 1).
-         (iota (tamano-lista nombres-procs)) parametros-procs cuerpos-procs)
+         (iota (tamano-lista nombres-procs)) tipos-procs parametros-procs cuerpos-procs)
 
         ; Devolvemos el ambiente, ya con las closures adentro.
         amb
@@ -856,96 +904,88 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ;; ------------------ VARIABLES Y PROCEDIMIENTOS RECURSIVOS ------------------
 
+; Funcion auxiliar: dice en que posicion esta el simbolo en la lista.
+; La usan apply-env-ref, apply-env-tipo y apply-env-constante?, por eso
+; esta afuera de ellas y no dentro de un letrec.
+; Ejemplo: (buscar-posicion 'c '(a b c d e) 0) da 2, se cuenta desde 0.
+(define buscar-posicion
+
+  ; Recibe el simbolo, la lista y la posicion por la que va contando.
+  ; Ejemplo: simbolo = c, lst_simbolos = (a b c d e), posicion = 0.
+  (lambda (simbolo lst_simbolos posicion)
+
+    ; Revisamos los casos uno por uno.
+    (cond
+
+      ; Si la lista se acabo, el simbolo no esta y se devuelve #f.
+      ; Ejemplo: (buscar-posicion 'w '(a b c d e) 0) da #f.
+      [(null? lst_simbolos) #f]
+
+      ; Si la lista todavia tiene elementos, revisamos el primero.
+      ; Ejemplo: en (a b c d e) el primero es a.
+      [else
+
+       ; Preguntamos si el primero de la lista es el simbolo buscado.
+       ; Ejemplo: buscando a en (a b c d e), el primero es a: si es.
+       (if (eqv? (car lst_simbolos) simbolo)
+
+           ; Si lo es, devolvemos la posicion que llevamos contada.
+           ; Ejemplo: buscando a con posicion 0, da 0.
+           posicion
+
+           ; Si no, seguimos en el resto de la lista y sumamos 1.
+           ; Ejemplo: buscando c en (a b c d e) pasa a (b c d e) con posicion 1.
+           (buscar-posicion simbolo (cdr lst_simbolos) (+ posicion 1))
+
+           )
+
+       ]
+
+      )
+
+    )
+
+  )
+
+
 ; Busca una variable recorriendo el ambiente de arriba hacia abajo y devuelve
 ; su REFERENCIA, es decir, donde esta guardado su valor (apply-env-ref de la clase 16).
-; Ejemplo: (apply-env-ref (extender-ambiente '(a b) '(10 4) (vacio)) 'b)
-;   da (a-ref 1 (vector 10 4)).
+; Ejemplo: con amb = (extender-ambiente '(a b) (list (tipo-entero) (tipo-entero)) '(#f #f) '(10 4) (vacio)),
+;   (apply-env-ref amb 'b) da (a-ref 1 (vector 10 4)).
 (define apply-env-ref
 
   ; Recibe el ambiente donde buscar y el nombre de la variable.
-  ; Ejemplo: amb = (extender-ambiente '(a b) '(10 4) (vacio)), simbolo = b.
+  ; Ejemplo: amb = el ambiente con a = 10 y b = 4, simbolo = b.
   (lambda (amb simbolo)
 
-    ; letrec nos deja definir la funcion auxiliar aqui adentro.
-    ; Ejemplo: igual que en el Taller III, solo la usa apply-env-ref.
-    (letrec
+    ; cases mira si el ambiente es vacio o extendido.
+    ; Ejemplo: (vacio) entra al primer caso y (extendido ...) al segundo.
+    (cases ambiente amb
 
-        (
+      ; Si llegamos al vacio, la variable no existe en ninguna parte: error.
+      ; Ejemplo: buscar w cuando solo existen a y b da el error.
+      (vacio ()
+             (eopl:error 'apply-env "Error, la variable no existe: ~s" simbolo))
 
-         ; Funcion auxiliar: dice en que posicion esta el simbolo en la lista.
-         ; Ejemplo: (buscar-posicion 'c '(a b c d e) 0) da 2, se cuenta desde 0.
-         (buscar-posicion
+      ; Si es extendido, sacamos sus cinco campos para revisarlos.
+      ; Ejemplo: variables = (a b), valores = (vector 10 4), ambiente-anterior = (vacio).
+      (extendido (variables tipos constantes valores ambiente-anterior)
 
-          ; Recibe el simbolo, la lista y la posicion por la que va contando.
-          ; Ejemplo: simbolo = c, lst_simbolos = (a b c d e), posicion = 0.
-          (lambda (simbolo lst_simbolos posicion)
+                 ; Si buscar-posicion da un numero, la variable esta en este nivel.
+                 ; Ejemplo: b en (a b) da 1, que es un numero; w da #f, que no lo es.
+                 (if (number? (buscar-posicion simbolo variables 0))
 
-            ; Revisamos los casos uno por uno.
-            (cond
+                     ; Devolvemos la referencia: esa posicion de este vector.
+                     ; Ejemplo: b esta en la posicion 1, asi que da (a-ref 1 (vector 10 4)).
+                     (a-ref (buscar-posicion simbolo variables 0) valores)
 
-              ; Si la lista se acabo, el simbolo no esta y se devuelve #f.
-              ; Ejemplo: (buscar-posicion 'w '(a b c d e) 0) da #f.
-              [(null? lst_simbolos) #f]
+                     ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
+                     ; Ejemplo: buscar x en (a b) pasa a buscar en ambiente-anterior.
+                     (apply-env-ref ambiente-anterior simbolo)
 
-              ; Si la lista todavia tiene elementos, revisamos el primero.
-              ; Ejemplo: en (a b c d e) el primero es a.
-              [else
+                     )
 
-               ; Preguntamos si el primero de la lista es el simbolo buscado.
-               ; Ejemplo: buscando a en (a b c d e), el primero es a: si es.
-               (if (eqv? (car lst_simbolos) simbolo)
-
-                   ; Si lo es, devolvemos la posicion que llevamos contada.
-                   ; Ejemplo: buscando a con posicion 0, da 0.
-                   posicion
-
-                   ; Si no, seguimos en el resto de la lista y sumamos 1.
-                   ; Ejemplo: buscando c en (a b c d e) pasa a (b c d e) con posicion 1.
-                   (buscar-posicion simbolo (cdr lst_simbolos) (+ posicion 1))
-
-                   )
-
-               ]
-
-              )
-
-            )
-
-          )
-
-         )
-
-
-      ; cases mira si el ambiente es vacio o extendido.
-      ; Ejemplo: (vacio) entra al primer caso y (extendido ...) al segundo.
-      (cases ambiente amb
-
-        ; Si llegamos al vacio, la variable no existe en ninguna parte: error.
-        ; Ejemplo: buscar w cuando solo existen a y b da el error.
-        (vacio ()
-               (eopl:error 'apply-env "Error, la variable no existe: ~s" simbolo))
-
-        ; Si es extendido, sacamos sus tres campos para revisarlos.
-        ; Ejemplo: variables = (a b), valores = (vector 10 4), ambiente-anterior = (vacio).
-        (extendido (variables valores ambiente-anterior)
-
-                   ; Si buscar-posicion da un numero, la variable esta en este nivel.
-                   ; Ejemplo: b en (a b) da 1, que es un numero; w da #f, que no lo es.
-                   (if (number? (buscar-posicion simbolo variables 0))
-
-                       ; Devolvemos la referencia: esa posicion de este vector.
-                       ; Ejemplo: b esta en la posicion 1, asi que da (a-ref 1 (vector 10 4)).
-                       (a-ref (buscar-posicion simbolo variables 0) valores)
-
-                       ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
-                       ; Ejemplo: buscar x en (a b) pasa a buscar en ambiente-anterior.
-                       (apply-env-ref ambiente-anterior simbolo)
-
-                       )
-
-                   )
-
-        )
+                 )
 
       )
 
@@ -956,16 +996,107 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; Busca el VALOR de una variable: primero saca su referencia con apply-env-ref
 ; y despues lee lo que hay guardado ahi con deref (apply-env de la clase 16).
-; Ejemplo: (apply-env (extender-ambiente '(a b) '(10 4) (vacio)) 'b) da 4.
+; Ejemplo: con el ambiente de a = 10 y b = 4, (apply-env amb 'b) da 4.
 (define apply-env
 
   ; Recibe el ambiente donde buscar y el nombre de la variable.
-  ; Ejemplo: amb = (extender-ambiente '(a b) '(10 4) (vacio)), simbolo = b.
+  ; Ejemplo: amb = el ambiente con a = 10 y b = 4, simbolo = b.
   (lambda (amb simbolo)
 
     ; deref lee el valor que esta donde apunta la referencia.
     ; Ejemplo: (deref (a-ref 1 (vector 10 4))) da 4.
     (deref (apply-env-ref amb simbolo))
+
+    )
+
+  )
+
+
+; Busca el TIPO DECLARADO de una variable, recorriendo el ambiente igual que
+; apply-env-ref. Lo va a usar la asignacion -> para validar el tipo del valor
+; nuevo con "el tipo de la variable registrada en los ambientes".
+; Ejemplo: con int a = 10;  (apply-env-tipo amb 'a) da (tipo-entero).
+(define apply-env-tipo
+
+  ; Recibe el ambiente donde buscar y el nombre de la variable.
+  ; Ejemplo: amb = el ambiente con a = 10, simbolo = a.
+  (lambda (amb simbolo)
+
+    ; cases mira si el ambiente es vacio o extendido.
+    (cases ambiente amb
+
+      ; Si llegamos al vacio, la variable no existe en ninguna parte: error.
+      ; Ejemplo: buscar el tipo de w cuando solo existe a da el error.
+      (vacio ()
+             (eopl:error 'apply-env "Error, la variable no existe: ~s" simbolo))
+
+      ; Si es extendido, sacamos sus cinco campos para revisarlos.
+      ; Ejemplo: variables = (a), tipos = ((tipo-entero)).
+      (extendido (variables tipos constantes valores ambiente-anterior)
+
+                 ; Si la variable esta en este nivel, su tipo esta en la misma posicion.
+                 ; Ejemplo: a esta en la posicion 0 de (a).
+                 (if (number? (buscar-posicion simbolo variables 0))
+
+                     ; list-ref saca el elemento de esa posicion, como en el
+                     ; apply-env del interpretador de chequeo de tipos de clase.
+                     ; Ejemplo: (list-ref (list (tipo-entero)) 0) da (tipo-entero).
+                     (list-ref tipos (buscar-posicion simbolo variables 0))
+
+                     ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
+                     ; Ejemplo: buscar a en un LOCALS pasa a buscarla en GLOBALS.
+                     (apply-env-tipo ambiente-anterior simbolo)
+
+                     )
+
+                 )
+
+      )
+
+    )
+
+  )
+
+
+; Dice si una variable es const (#t) o se puede modificar (#f), recorriendo el
+; ambiente igual que apply-env-ref. Lo va a usar la asignacion -> para dar
+; error al modificar una const.
+; Ejemplo: con const float pi = 3.1415;  (apply-env-constante? amb 'pi) da #t.
+(define apply-env-constante?
+
+  ; Recibe el ambiente donde buscar y el nombre de la variable.
+  ; Ejemplo: amb = el ambiente con pi = 3.1415, simbolo = pi.
+  (lambda (amb simbolo)
+
+    ; cases mira si el ambiente es vacio o extendido.
+    (cases ambiente amb
+
+      ; Si llegamos al vacio, la variable no existe en ninguna parte: error.
+      ; Ejemplo: preguntar por w cuando solo existe pi da el error.
+      (vacio ()
+             (eopl:error 'apply-env "Error, la variable no existe: ~s" simbolo))
+
+      ; Si es extendido, sacamos sus cinco campos para revisarlos.
+      ; Ejemplo: variables = (pi), constantes = (#t).
+      (extendido (variables tipos constantes valores ambiente-anterior)
+
+                 ; Si la variable esta en este nivel, su marca esta en la misma posicion.
+                 ; Ejemplo: pi esta en la posicion 0 de (pi).
+                 (if (number? (buscar-posicion simbolo variables 0))
+
+                     ; list-ref saca la marca de esa posicion.
+                     ; Ejemplo: (list-ref '(#t) 0) da #t.
+                     (list-ref constantes (buscar-posicion simbolo variables 0))
+
+                     ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
+                     ; Ejemplo: preguntar por pi en un LOCALS pasa a GLOBALS.
+                     (apply-env-constante? ambiente-anterior simbolo)
+
+                     )
+
+                 )
+
+      )
 
     )
 
@@ -1221,19 +1352,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Ejemplo: proc doble = lambda (int x) { return (x * 2); }  guarda una closure en doble.
 (define-datatype procval procval?
 
-  ; Unica variante: la closure, una caja con tres casillas.
-  ; Ejemplo: (closure '(x) <cuerpo> amb) es el procedimiento doble ya creado.
+  ; Unica variante: la closure, una caja con cuatro casillas.
+  ; Ejemplo: (closure (list (tipo-entero)) '(x) <cuerpo> amb) es el procedimiento doble ya creado.
   (closure
 
-   ; Casilla 1: los nombres de los parametros, en una lista de simbolos.
+   ; Casilla 1: los tipos declarados de los parametros, en el mismo orden.
+   ; Se guardan para que, al invocar, cada parametro quede en el ambiente con su tipo.
+   ; Ejemplo: en lambda (int x, float y) {...} los tipos son (list (tipo-entero) (tipo-flotante)).
+   (tipos (list-of tipo?))
+
+   ; Casilla 2: los nombres de los parametros, en una lista de simbolos.
    ; Ejemplo: en lambda (int x, int y) {...} los parametros son '(x y).
    (parametros (list-of symbol?))
 
-   ; Casilla 2: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
+   ; Casilla 3: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
    ; Ejemplo: en return (x + y); el cuerpo es (exp-primitiva-binaria ...).
    (cuerpo expresion?)
 
-   ; Casilla 3: el ambiente que existia cuando se creo el lambda.
+   ; Casilla 4: el ambiente que existia cuando se creo el lambda.
    ; Ejemplo: si el lambda se crea en GLOBALS, aqui queda guardada la memoria de GLOBALS.
    (amb ambiente?)))
 
@@ -1250,7 +1386,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (define evaluar-expresion
 
   ; Recibe la expresion a evaluar y el ambiente donde buscar las variables.
-  ; Ejemplo: exp = (a + b) y amb = (extender-ambiente '(a b) '(10 4) (vacio)).
+  ; Ejemplo: exp = (a + b) y amb = el ambiente con a = 10 y b = 4.
   (lambda (exp amb)
 
     ; cases mira cual de las diez variantes de expresion llego.
@@ -1280,6 +1416,30 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Una variable se busca en el ambiente con apply-env.
       ; Ejemplo: a con a = 10 da 10.
       (exp-variable (identificador) (apply-env amb identificador))
+
+      ;; ------------------------------- ASIGNACION ------------------------------
+
+      ; Asignacion: set <variable> -> <expresion>, como el set-exp de la clase 16.
+      ; Se evalua la expresion de la derecha y con setref! se cambia el valor
+      ; guardado en la referencia de la variable, que da apply-env-ref. Como se
+      ; cambia la casilla y no se crea una variable nueva, el cambio lo ve todo
+      ; el que use esa variable (por ejemplo, un procedimiento que la recuerda).
+      ; La asignacion solo causa un efecto, asi que devuelve 1, como en clase
+      ; ("cualquier valor simbolico").
+      ; Ejemplo: set a -> 9  con a = 5 deja a = 9 y da 1.
+      (exp-asignacion (identificador exp-derecha)
+
+                      ; let evalua primero lo que va entre sus parentesis: aqui
+                      ; setref! cambia el valor y despues el cuerpo devuelve 1.
+                      ; Ejemplo: setref! sobre la referencia de a con el valor 9.
+                      (let ((cambio (setref! (apply-env-ref amb identificador)
+                                             (evaluar-expresion exp-derecha amb))))
+
+                        1
+
+                        )
+
+                      )
 
       ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -1348,12 +1508,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ;; ----------------------------- PROCEDIMIENTOS ----------------------------
 
       ; Lambda: no se ejecuta nada, solo se arma la closure con el ambiente actual.
-      ; Ejemplo: lambda (int x) { return (x * 2); } da (closure '(x) <cuerpo> amb).
+      ; Ejemplo: lambda (int x) { return (x * 2); } da (closure (list (tipo-entero)) '(x) <cuerpo> amb).
       (exp-procedimiento (tipos parametros cuerpo)
 
-                         ; Los tipos no se guardan; la closure lleva parametros, cuerpo y amb.
-                         ; Ejemplo: tipos = (int), parametros = (x).
-                         (closure parametros cuerpo amb)
+                         ; La closure lleva los tipos, los parametros, el cuerpo y amb.
+                         ; Ejemplo: tipos = ((tipo-entero)), parametros = (x).
+                         (closure tipos parametros cuerpo amb)
 
                          )
 
@@ -1432,7 +1592,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                        ; y ven las variables de afuera (alcance estatico).
                        ; Ejemplo: LOCALS { proc fact = lambda (int n) {...} } { ... }
                        ;   puede llamar a fact dentro de fact.
-                       (ambiente-de-declaraciones declaraciones nombres-procs
+                       (ambiente-de-declaraciones declaraciones nombres-procs tipos-procs
                                                   parametros-procs cuerpos-procs amb)
 
                        ;; >>>>>>>>>>>>>>>> FIN: PROCEDIMIENTOS RECURSIVOS <<<<<<<<<<<<<<<<<<<
@@ -1457,25 +1617,33 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (define aplicar-procedimiento
 
   ; Recibe la closure y la lista de argumentos ya evaluados.
-  ; Ejemplo: proc = (closure '(x) <cuerpo> amb) y args = (21).
+  ; Ejemplo: proc = (closure (list (tipo-entero)) '(x) <cuerpo> amb) y args = (21).
   (lambda (proc args)
 
-    ; cases abre la closure para sacar sus tres casillas.
-    ; Ejemplo: parametros = (x), cuerpo = (x * 2) y amb = el ambiente guardado.
+    ; cases abre la closure para sacar sus cuatro casillas.
+    ; Ejemplo: tipos = ((tipo-entero)), parametros = (x), cuerpo = (x * 2)
+    ;   y amb = el ambiente guardado.
     (cases procval proc
 
       ; La unica variante es la closure.
-      ; Ejemplo: (closure '(x) <cuerpo> amb).
-      (closure (parametros cuerpo amb)
+      ; Ejemplo: (closure (list (tipo-entero)) '(x) <cuerpo> amb).
+      (closure (tipos parametros cuerpo amb)
 
                ; tamano-lista cuenta elementos: debe haber tantos argumentos como parametros.
                ; Ejemplo: (x) tiene 1 parametro y (21) tiene 1 argumento: esta bien.
                (if (= (tamano-lista parametros) (tamano-lista args))
 
                    ; Se evalua el cuerpo en el ambiente GUARDADO en la closure,
-                   ; extendido con cada parametro ligado a su argumento.
-                   ; Ejemplo: (x * 2) se evalua con x = 21 y da 42.
-                   (evaluar-expresion cuerpo (extender-ambiente parametros args amb))
+                   ; extendido con cada parametro ligado a su argumento. Cada
+                   ; parametro queda con su tipo declarado y no es const (#f),
+                   ; asi que se podra modificar dentro del procedimiento.
+                   ; Ejemplo: (x * 2) se evalua con x = 21 (int) y da 42.
+                   (evaluar-expresion cuerpo
+                                      (extender-ambiente parametros
+                                                         tipos
+                                                         (map (lambda (parametro) #f) parametros)
+                                                         args
+                                                         amb))
 
                    ; Si no coinciden, lanzamos un error, como en el Taller III.
                    ; Ejemplo: doble con (1, 2) da "espera 1 argumentos y recibio 2".
@@ -1662,17 +1830,26 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ;; ------------------------------- VARIABLES -------------------------------
 
-      ; Variable: se evalua su valor, se valida el tipo y se agrega al ambiente.
-      ; Ejemplo: int a = 10;  da un ambiente nuevo con a = 10.
+      ; Variable: se evalua su valor, se valida el tipo y se agrega al ambiente
+      ; junto con su tipo declarado y la marca de que no es const.
+      ; Ejemplo: int a = 10;  da un ambiente nuevo con a = 10 (int, variable).
       (dec-variable (tipo-declarado nombre exp)
 
                     ; extender-ambiente pone la nueva variable encima del ambiente anterior.
-                    ; Ejemplo: (extender-ambiente '(a) '(10) amb).
+                    ; Ejemplo: (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) amb).
                     (extender-ambiente
 
                      ; El nombre de la variable, en una lista de un solo elemento.
                      ; Ejemplo: (a).
                      (list nombre)
+
+                     ; Su tipo declarado, en una lista, para revisarlo cuando se modifique.
+                     ; Ejemplo: ((tipo-entero)).
+                     (list tipo-declarado)
+
+                     ; #f porque una variable si se puede modificar.
+                     ; Ejemplo: (#f).
+                     (list #f)
 
                      ; Su valor ya evaluado y revisado por validar-tipo, tambien en una lista.
                      ; Ejemplo: (10); si fuera int a = "hola"; aqui saldria el error.
@@ -1686,13 +1863,16 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ;; ------------------------------- CONSTANTES ------------------------------
 
-      ; Constante: por ahora se guarda igual que una variable, con su tipo validado.
-      ; Ejemplo: const float pi = 3.1415;  da un ambiente nuevo con pi = 3.1415.
+      ; Constante: se guarda igual que una variable, con su tipo validado, pero
+      ; con la marca #t, que dice que es const y no se puede modificar.
+      ; Ejemplo: const float pi = 3.1415;  da un ambiente nuevo con pi = 3.1415 (float, const).
       (dec-constante (tipo-declarado nombre exp)
 
-                     ; Igual que la variable: nombre, valor validado y ambiente anterior.
-                     ; Ejemplo: (extender-ambiente '(pi) '(3.1415) amb).
+                     ; Igual que la variable: nombre, tipo, marca, valor validado y ambiente anterior.
+                     ; Ejemplo: (extender-ambiente '(pi) (list (tipo-flotante)) '(#t) '(3.1415) amb).
                      (extender-ambiente (list nombre)
+                                        (list tipo-declarado)
+                                        (list #t)
                                         (list (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
                                         amb)
 
@@ -1747,18 +1927,20 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; ambiente, asi que cada procedimiento se ve a si mismo y a todos los demas:
 ; recursion y recursion mutua sin programar nada mas.
 ; Ejemplo: con int n = 10;  y  proc par = ...  proc impar = ...  da
-;   (extender-ambiente-recursivo '(par impar) '((n) (n)) (list cuerpo-par cuerpo-impar)
-;                                (extender-ambiente '(n) '(10) amb)).
+;   (extender-ambiente-recursivo '(par impar) (list (list (tipo-entero)) (list (tipo-entero)))
+;                                '((n) (n)) (list cuerpo-par cuerpo-impar)
+;                                (extender-ambiente '(n) (list (tipo-entero)) '(#f) '(10) amb)).
 (define ambiente-de-declaraciones
 
-  ; Recibe las variables, los nombres, parametros y cuerpos de los procedimientos
-  ; y el ambiente sobre el que se pone el bloque.
+  ; Recibe las variables, los nombres, los tipos de los parametros, los
+  ; parametros y los cuerpos de los procedimientos, y el ambiente sobre el que
+  ; se pone el bloque.
   ; Ejemplo: para GLOBALS, amb es el ambiente-inicial; para LOCALS, el ambiente actual.
-  (lambda (declaraciones nombres-procs parametros-procs cuerpos-procs amb)
+  (lambda (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs amb)
 
     ; Los procedimientos van encima de las variables, para que puedan usarlas.
     ; Ejemplo: con int n = 10;  el procedimiento sumarN ve a n.
-    (extender-ambiente-recursivo nombres-procs parametros-procs cuerpos-procs
+    (extender-ambiente-recursivo nombres-procs tipos-procs parametros-procs cuerpos-procs
                                  (evaluar-declaraciones declaraciones amb))
 
     )
@@ -1821,9 +2003,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Sacamos las variables de GLOBALS, las cuatro listas de los procedimientos
       ; y la expresion del return de main.
       ; Ejemplo: con  proc par = ...  y  proc impar = ...  llegan
-      ;   nombres-procs = (par impar), parametros-procs = ((n) (n)),
-      ;   cuerpos-procs = (cuerpo-par cuerpo-impar).
-      ; tipos-procs no se usa todavia: los tipos de los parametros no se validan.
+      ;   nombres-procs = (par impar), tipos-procs = (((tipo-entero)) ((tipo-entero))),
+      ;   parametros-procs = ((n) (n)), cuerpos-procs = (cuerpo-par cuerpo-impar).
+      ; tipos-procs se guarda en cada closure, para que los parametros queden en el
+      ; ambiente con su tipo declarado.
       (un-programa (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo)
 
                    ; Evaluamos el cuerpo de main en el ambiente final de GLOBALS.
@@ -1833,7 +2016,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                       ; El ambiente de GLOBALS: las variables y encima el letrec
                                       ; con todos los procedimientos, sobre el ambiente vacio.
                                       ; Ejemplo: GLOBALS { int a = 2; }  da un ambiente con a = 2.
-                                      (ambiente-de-declaraciones declaraciones nombres-procs
+                                      (ambiente-de-declaraciones declaraciones nombres-procs tipos-procs
                                                                  parametros-procs cuerpos-procs
                                                                  ambiente-inicial)
 
@@ -1853,7 +2036,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 11 de <expresion> (exp-locals en E45 y E46), 11 de
+;; <programa>), 5 de <tipo>, 12 de <expresion> (exp-locals en E45 y E46,
+;; exp-asignacion en E47), 11 de
 ;; <primitiva-binaria> y 5 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -2119,6 +2303,17 @@ PROGRAM {
 ; E46 - <expresion> -> exp-locals, con un procedimiento recursivo   [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
 ; Los proc de LOCALS salen en las mismas cuatro listas paralelas que en GLOBALS.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } { evaluar fact (5) finEval; }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  ASIGNACION: produccion <expresion> -> exp-asignacion
+;; ---------------------------------------------------------------------------
+
+; E47 - <expresion> -> exp-asignacion                              [ASIGNACION]
+; En el arbol salen el nombre de la variable y la expresion de la derecha;
+; las palabras set y -> no se guardan.
+(display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return LOCALS { int b = 2; } { set a -> (a + b); a; }; } }"))
 (display "\n")
 
 
@@ -2506,6 +2701,38 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  ASIGNACION
+;; ---------------------------------------------------------------------------
+
+; P52 - Asignacion dentro de LOCALS, como el ejemplo triangle del enunciado:
+; area empieza en 0 y despues se le asigna (b * h) / 2.
+; Resultado: 33.6
+(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { set area -> ((b * h) / 2); area; }; } } PROGRAM { proc main () { return evaluar triangulo (base, 6.4) finEval; } }")))
+(display "\n")
+
+; P53 - Un procedimiento cambia una variable de GLOBALS: como set cambia la
+; casilla de la referencia, el cambio se ve despues de cada invocacion.
+; Resultado: 3
+(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return set contador -> (contador + 1); } } PROGRAM { proc main () { return LOCALS { int x = 0; } { evaluar incrementar () finEval; evaluar incrementar () finEval; evaluar incrementar () finEval; contador; }; } }")))
+(display "\n")
+
+; P54 - Desde un LOCALS se asigna a una variable de afuera (GLOBALS) y a una local.
+; Resultado: 3
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int b = 2; } { set a -> (a + b); set b -> 100; a; }; } }")))
+(display "\n")
+
+; P55 - La asignacion solo causa un efecto y devuelve 1, como el set de clase.
+; Resultado: 1
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return set a -> 9; } }")))
+(display "\n")
+
+; P56 - Una variable void puede cambiar de tipo de dato, como dice el enunciado.
+; Resultado: hola
+(display (evaluar-programa (scan&parse "GLOBALS { void dato = 5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { set dato -> \"hola\"; dato; }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -2573,5 +2800,8 @@ PROGRAM {
 ; Resultado: validar-tipo: La variable x es int y no puede guardar "hola"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = \"hola\"; } { x; }; } }"))
 
-|#
+; X15 - Asignar a una variable que no existe.                      [ASIGNACION]
+; Resultado: apply-env: Error, la variable no existe: w
+(evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return set w -> 3; } }"))
 
+|#

@@ -14,11 +14,12 @@ gramática acepta hoy: ambientes con **valores denotados por referencia**
 (`Ref(valores expresados)`), valor de verdad, primitivas binarias y
 unarias, closures, aplicación de procedimientos, **procedimientos recursivos y
 recursión mutua**, la secuencia **`LOCALS`** (también con procedimientos
-recursivos adentro), evaluación de expresiones, validación de tipos, evaluación
+recursivos adentro), la **asignación** `set a -> 9`, evaluación de
+expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **51 pruebas** y **14 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **56 pruebas** y **15 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -239,6 +240,62 @@ Interpretador:
   - lo ejecuta con `evaluar-programa`, muestra el resultado y vuelve a esperar
     otro programa
 
+Tipo declarado y `const` guardados en el ambiente, como pide el enunciado
+(validar con *"el tipo de la variable registrada en los ambientes"* y dar
+error al *"modificar una variable inmutable (const)"*). Es la base que
+necesita la asignación `->`:
+
+- la variante `extendido` del ambiente tiene dos campos nuevos, en el mismo
+  orden que los nombres: `tipos`, con el tipo declarado de cada variable, y
+  `constantes`, con `#t` si la variable es `const` y `#f` si se puede
+  modificar. Por ejemplo, `int a = 10; const int b = 4;` queda como
+  `(extendido '(a b) (list (tipo-entero) (tipo-entero)) '(#f #t) (vector 10 4) (vacio))`
+- `extender-ambiente` recibe también los tipos y las marcas de `const`
+- `evaluar-declaracion` guarda el tipo de cada declaración, con `#f` para las
+  variables y `#t` para las constantes
+- `apply-env-tipo` y `apply-env-constante?`, que recorren el ambiente igual
+  que `apply-env-ref` y devuelven el tipo registrado de una variable y si es
+  `const`; usan `list-ref`, como el `apply-env` del intérprete de chequeo de
+  tipos de clase. Los va a usar la asignación `->`
+- `buscar-posicion` salió del `letrec` de `apply-env-ref` y quedó como
+  función propia, porque ahora la usan las tres búsquedas
+- los parámetros también quedan con su tipo: la `closure` tiene una casilla
+  nueva, `tipos`, con los tipos declarados en el `lambda`, y
+  `aplicar-procedimiento` liga cada parámetro con su tipo y con `#f`, porque
+  un parámetro se puede modificar. Para eso `tipos-procs` llega desde
+  `evaluar-programa` y `LOCALS` hasta `ambiente-de-declaraciones` y
+  `extender-ambiente-recursivo`
+- los nombres de los procedimientos (`proc`) se guardan con tipo `void`,
+  porque la gramática no tiene un tipo `proc`, y con `#f`, porque el enunciado
+  solo hace inmutables las declaraciones `const`
+- las 51 pruebas y los 14 casos de error dan lo mismo que antes del cambio
+
+Asignación de variables con el operador `->` del enunciado (*"Permiten cambiar
+valores a variables existentes"*), como el `set-exp` del intérprete de
+asignación de la clase 16:
+
+- la producción `set <identificador> -> <expresion>`, constructor
+  `exp-asignacion`. Lleva la palabra `set` adelante, como el
+  `set <identificador> = <expresion>` de clase: sin ella la asignación
+  empezaría con un identificador, igual que `exp-variable`, y SLLGEN, que es
+  LL(1), no sabría con el primer token cuál de las dos es. El enunciado permite
+  estos *"leves ajustes"* de sintaxis
+- su caso en `evaluar-expresion`: evalúa la expresión de la derecha y con
+  `setref!` cambia el valor guardado en la referencia que da `apply-env-ref`.
+  Como se cambia la casilla y no se crea una variable nueva, el cambio lo ve
+  todo el que use esa variable, por ejemplo un procedimiento que la recuerda
+  en su closure
+- la asignación solo causa un efecto, así que devuelve `1`, como el `set` de
+  clase (*"cualquier valor simbólico"*); se usa `let` en vez de `begin`, como
+  en `print`
+- el ejemplo `E47` de `scan&parse`, las pruebas `P52`–`P56` (el ejemplo
+  `triangle` del enunciado con `area`, un procedimiento que cambia una
+  variable de `GLOBALS`, asignar desde `LOCALS` a una variable de afuera, el
+  `1` que devuelve la asignación y una variable `void` que cambia de tipo) y
+  el caso de error `X15` (asignar a una variable que no existe)
+- todavía no se valida el tipo del valor nuevo ni se protegen las `const`;
+  eso sigue en los ítems 4 y 5, con `apply-env-tipo` y `apply-env-constante?`
+
 ### Nicolas Felipe Mosorongo Duarte
 
 Semántica de las primitivas unarias:
@@ -273,7 +330,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Asignación | el operador `->` (los valores denotados como `Ref` ya están hechos), validación de tipo al modificar y error al modificar una `const` |
+| Asignación | validación de tipo al modificar y error al modificar una `const` (ya están hechos los valores denotados como `Ref`, el tipo y la marca de `const` en el ambiente y la asignación `set a -> 9`) |
 | Bloques y control | `BLOCK`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
 | SAT | el tipo `sat`, la forma normal conjuntiva `FNC` y `solve` |
@@ -282,17 +339,22 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 46 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 47 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 51 pruebas de la semántica. Para ver además los
+   resultados de las 56 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
 
    ```racket
-   (apply-env (extender-ambiente '(a b) '(10 4) (vacio)) 'b)            ; da 4
-   (apply-env (extender-ambiente '(a b) '(10 4) (vacio)) 'w)            ; error: la variable no existe
-   (apply-env-ref (extender-ambiente '(a b) '(10 4) (vacio)) 'b)        ; da la referencia (a-ref 1 #(10 4))
+   ; a es int y b es const float
+   (define amb (extender-ambiente '(a b) (list (tipo-entero) (tipo-flotante)) '(#f #t) '(10 4.5) (vacio)))
+   (apply-env amb 'b)                                                   ; da 4.5
+   (apply-env amb 'w)                                                   ; error: la variable no existe
+   (apply-env-ref amb 'b)                                               ; da la referencia (a-ref 1 #(10 4.5))
+   (apply-env-tipo amb 'a)                                              ; da (tipo-entero)
+   (apply-env-constante? amb 'a)                                        ; da #f
+   (apply-env-constante? amb 'b)                                        ; da #t
    (deref (a-ref 1 (vector 10 4)))                                      ; da 4
    (valor-verdadero? 0)                                                 ; da #f
    (valor-verdadero? #t)                                                ; da #t
@@ -305,7 +367,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (aplicar-primitiva-unaria (primitiva-longitud) "hola")               ; da 4
    (aplicar-primitiva-unaria (primitiva-negacion) #t)                   ; da #f
    (aplicar-primitiva-unaria (primitiva-print) #t)                      ; escribe True y devuelve #t
-   (procval? (closure '(x) (exp-variable 'x) (vacio)))                  ; da #t
+   (procval? (closure (list (tipo-entero)) '(x) (exp-variable 'x) (vacio)))  ; da #t
    (procval? 5)                                                         ; da #f
    (validar-tipo (tipo-flotante) 20 'valor2)                            ; da 20
    (validar-tipo (tipo-entero) "hola" 'a)                               ; error: a es int
@@ -318,7 +380,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (evaluar-expresion (exp-primitiva-binaria (exp-numero 2) (primitiva-suma) (exp-numero 3)) (vacio))
 
    ; la variable a, con a = 10, da 10
-   (evaluar-expresion (exp-variable 'a) (extender-ambiente '(a) '(10) (vacio)))
+   (evaluar-expresion (exp-variable 'a) (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) (vacio)))
 
    ; la cadena "hola" llega sin comillas
    (evaluar-expresion (exp-cadena "\"hola\"") (vacio))
@@ -443,12 +505,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Función principal | `P43` | `main` escrito en varias líneas, con un `if` en su `return` |
 | `LOCALS` | `P44`–`P47` | variables locales en `main`, cuerpo de varias expresiones que devuelve la última, `LOCALS` dentro de una función y alcance de `LOCALS` anidados |
 | Procedimientos recursivos dentro de `LOCALS` | `P48`–`P51` | factorial local, `par`/`impar` locales, un `proc` local que usa uno de `GLOBALS` y una función global que se vuelve a llamar desde un `proc` local |
+| Asignación | `P52`–`P56` | `set area -> ...` como en el ejemplo `triangle` del enunciado, un procedimiento que cambia una variable de `GLOBALS`, asignar desde `LOCALS` a una variable de afuera, el `1` que devuelve la asignación y una variable `void` que cambia de tipo |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 55 renglones de pruebas, porque `P20`, `P45` y `P46` usan
+Al presionar **Run** salen 60 renglones de pruebas, porque `P20`, `P45` y `P46` usan
 `print` y ese texto también aparece en pantalla.
 
-Los casos de error `X01`–`X14` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X15` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -466,6 +529,7 @@ ventana de abajo después de presionar **Run**:
 | `X12` | un `LOCALS` sin ninguna declaración local |
 | `X13` | usar una variable de `LOCALS` afuera de su `LOCALS` |
 | `X14` | una variable de `LOCALS` cuyo valor no coincide con su tipo |
+| `X15` | asignar con `set` a una variable que no existe |
 
 ## Estado actual
 
@@ -483,8 +547,9 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` `print` |
 | Control | condicional `if ... else` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
+| Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 35 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 36 producciones |
 
 ### Semántica implementada
 
@@ -494,11 +559,13 @@ Lo que ya **funciona** del intérprete:
 |---|---|
 | Ambientes | tipo de dato `ambiente` con `vacio` y `extendido` (los valores en un vector), `extender-ambiente` para crearlo y `apply-env` para buscar el valor de una variable |
 | Valores denotados | cada variable está ligada a una `Ref(valor expresado)`: tipo `referencia` con `a-ref`, `deref`, `setref!` y `apply-env-ref`, como en la clase 16 |
+| Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
 | Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
 | Primitivas unarias | `aplicar-primitiva-unaria` con las cinco primitivas: `add1`, `sub1`, `longitud`, `neg` y `print` |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las once variantes: números, cadenas, booleanos, variables, primitivas, condicional, `lambda`, invocación y `LOCALS` |
+| Evaluación de expresiones | `evaluar-expresion` con las doce variantes: números, cadenas, booleanos, variables, asignación, primitivas, condicional, `lambda`, invocación y `LOCALS` |
+| Asignación | `set a -> 9` evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1` |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
 | Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático |
 | Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
@@ -507,7 +574,7 @@ Lo que ya **funciona** del intérprete:
 | Validación de tipos | `validar-tipo` al declarar variables y constantes: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 51 pruebas de programas completos y 14 casos de error que cubren toda la semántica anterior |
+| Pruebas | 56 pruebas de programas completos y 15 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -523,9 +590,15 @@ Lo que ya **funciona** del intérprete:
   `evaluar evaluar sumador (10) finEval (5) finEval`.
 - **`concat` solo acepta cadenas.** `("Total: " concat 10)` da error porque
   `10` es un número.
-- **Las constantes todavía no se protegen.** `const` valida el tipo al
-  declarar, pero como aún no existe la asignación `->`, no hay forma de
-  intentar modificarlas.
+- **La asignación todavía no valida el tipo ni protege las constantes.**
+  `set a -> "hola"` con `int a` y `set pi -> 3` con `const float pi` se
+  aceptan por ahora. El ambiente ya guarda el tipo y la marca de `const`, así
+  que falta revisarlos antes del `setref!` (ítems 4 y 5).
+- **La asignación lleva `set` adelante:** se escribe `set a -> 9` y no
+  `a -> 9`, porque SLLGEN es LL(1) y `a` sola ya es una variable.
+- **Los argumentos todavía no se validan contra el tipo del parámetro.** El
+  tipo de cada parámetro ya queda guardado en el ambiente, pero al invocar no
+  se revisa que el argumento coincida.
 - **El interpretador muestra los booleanos como `#t` y `#f`**, porque escribe
   el valor tal como lo guarda Racket. Para verlos como `True` y `False` se usa
   `print(...)`.
@@ -552,7 +625,6 @@ Dejar el `~` abarata la implementación del SAT.
 |---|---|
 | Tipos | `sat`, `list<T>`, `vector<T>`, `dict<T,U>` |
 | Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
-| Asignación | `a -> 9;` y `area -> (base * height);` |
 | Secuenciación | `BLOCK { <exp>; <exp>; }` (`LOCALS` ya está hecho) |
 | Iteración y control | `while`, `for` y `switch` |
 | Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
@@ -591,14 +663,14 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 - La lista `(1, 2, 3)` arranca con el mismo token que la primitiva binaria
   `(a + b)`. Habrá que darle a la lista un arranque propio, como `lista(1,2,3)`.
 - En el `for`, la inicialización `i->1` y la condición `i <= num` arrancan las
-  dos con un identificador; se separan por posición, no por token.
+  dos con un identificador; se separan por posición, no por token. Con la
+  asignación escrita como `set i -> 1` este choque ya no ocurre.
 
 ### Además, pendiente
 
-- La asignación `->`, que usará `setref!` sobre la referencia que da `apply-env-ref`
-- Guardar en el ambiente el tipo declarado de cada variable y si es `const`,
-  para la validación de tipos al modificar una variable y el error al
-  modificar una `const`
+- Dentro de la asignación `set`, antes del `setref!`: la validación de tipos
+  al modificar una variable, con `apply-env-tipo` y `validar-tipo`, y el error
+  al modificar una `const`, con `apply-env-constante?`
 
 ## Ajustes de sintaxis frente al enunciado
 
@@ -609,6 +681,7 @@ los requerimientos». Estos son los ajustes hechos y la razón de cada uno:
 |---|---|---|
 | `a - b` | `(a ~ b)` | el `-` ya lo usa la léxica para los números negativos, como `-5` |
 | `square(a)` | `evaluar square (a) finEval` | con `nombre(...)` el parser no puede distinguir, mirando un solo token, entre una variable y una invocación |
+| `a -> 9;` | `set a -> 9` | igual que en la invocación: `a` sola ya es una variable, así que la asignación necesita una palabra al inicio; se usó `set`, como en el intérprete de asignación de la clase 16 |
 
-Los dos salen de la misma causa: SLLGEN es **LL(1)**, así que debe decidir en
+Los tres salen de la misma causa: SLLGEN es **LL(1)**, así que debe decidir en
 cuál producción está parado viendo únicamente el primer token.
