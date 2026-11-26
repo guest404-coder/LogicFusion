@@ -9,12 +9,17 @@ SLLGEN para el escáner y el parser.
 
 **Estado del repositorio:** contiene la **especificación léxica y gramatical**
 del lenguaje, es decir, cómo se escribe un programa de LogicFusion y qué árbol
-de sintaxis abstracta se arma con él, y buena parte de la **semántica**: los
-ambientes, el valor de verdad de las condiciones, las primitivas binarias y
-unarias, las closures, la aplicación de procedimientos y la evaluación de todas
-las expresiones, incluido el condicional. Lo que falta para ejecutar un programa
-completo —convertir las declaraciones de `GLOBALS` en variables, validar sus
-tipos y el ciclo `interpretador`— entra en los siguientes commits.
+de sintaxis abstracta se arma con él, y la **semántica** de todo lo que la
+gramática acepta hoy: ambientes con **valores denotados por referencia**
+(`Ref(valores expresados)`), valor de verdad, primitivas binarias y
+unarias, closures, aplicación de procedimientos, **procedimientos recursivos y
+recursión mutua**, la secuencia **`LOCALS`** (también con procedimientos
+recursivos adentro), evaluación de expresiones, validación de tipos, evaluación
+de programas completos con la **función principal `main`** y el ciclo
+`interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
+`evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
+esa semántica está comprobada con **51 pruebas** y **14 casos de error**. Lo que sigue son las características
+más avanzadas del enunciado.
 
 ## Integrantes
 
@@ -49,6 +54,95 @@ Semántica de las primitivas binarias:
   - relacionales `== != > < >= <=`, que devuelven `True` o `False`; `==` y `!=`
     tratan como iguales un entero y un flotante del mismo valor, por ejemplo
     `(2 == 2.0)` da `True`
+
+Validación de tipos y evaluación de programas:
+
+- `validar-tipo`, que revisa al declarar que el valor coincida con el tipo
+  declarado y da error si no; devuelve el mismo valor cuando todo está bien:
+  - `int` exige un entero exacto, sin punto: `int a = 3.5;` da error
+  - `float` acepta cualquier número, también enteros, como en
+    `const float valor2 = 20;` del enunciado
+  - `string` exige una cadena y `bool` exige `True` o `False`
+  - `void` no valida nada y acepta cualquier valor
+- `ambiente-inicial`, el ambiente vacío con el que arranca todo programa
+- `evaluar-declaracion`, que evalúa una declaración de `GLOBALS` y devuelve el
+  ambiente con esa variable agregada:
+  - variables y constantes: evalúa el valor, lo valida con `validar-tipo` y lo
+    guarda
+  - procedimientos: los guarda con su nombre para poder invocarlos
+- `evaluar-declaraciones`, que recorre las declaraciones de `GLOBALS` en orden,
+  de modo que cada una puede usar las anteriores: en
+  `int a = 10; int b = (a * 2);` la variable `b` ya ve a `a`
+- `evaluar-programa`, el punto de entrada: arma el ambiente de `GLOBALS` y
+  evalúa en él lo que devuelve la función principal `main`
+
+Función principal `main`, como en todos los ejemplos del enunciado
+(*"PROGRAM contiene la función principal y el código ejecutable"*):
+
+- la producción de `<programa>` pasó a ser
+  `GLOBALS { ... } PROGRAM { proc main () { return <expresion>; } }`; las
+  palabras fijas no se guardan en el árbol, así que el constructor sigue siendo
+  `un-programa (declaraciones cuerpo)` y `evaluar-programa` no tuvo que cambiar
+- todos los ejemplos de `scan&parse`, las pruebas, los casos de error, el
+  archivo `lenguaje.txt` y este README se reescribieron con `main`
+- la prueba `P43`, con `main` escrito en varias líneas, y el caso de error
+  `X11`, un programa sin `main`
+
+Procedimientos recursivos y recursión mutua, siguiendo el `letrec` de los
+ejemplos del docente (`extend-env-recursively`). Con los valores denotados por
+referencia, `extendido-recursivo` se cambió después por
+`extender-ambiente-recursivo` (ver la sección de Sergio):
+
+- la variante `extendido-recursivo` del ambiente, que guarda los nombres de
+  los procedimientos, sus parámetros y sus cuerpos sin evaluar
+- su caso en `apply-env`: cuando se busca un procedimiento recursivo, arma la
+  `closure` en ese momento con el mismo ambiente recursivo, así que el
+  procedimiento se ve a sí mismo y puede llamarse las veces que necesite
+- los procedimientos como un `letrec` en la gramática: el programador los
+  escribe como pide el enunciado, `proc nombre = lambda (...) { return ...; }`,
+  pero la producción de `<programa>` junta **todos** los `proc` de `GLOBALS`
+  en un solo grupo, con cuatro listas paralelas (nombres, tipos, parámetros y
+  cuerpos), igual que `letrec {<id> ({<id>}*(,)) = <exp>}* in <exp>`
+- en `evaluar-programa`, un solo `extendido-recursivo` con todo el grupo,
+  encima de las variables de `GLOBALS`. Así **todo `proc` es recursivo por
+  defecto**, como pide el enunciado, y la **recursión mutua sale sola**, sin
+  programarla aparte: `par` puede llamar a `impar` e `impar` a `par`, y un
+  procedimiento puede usar a cualquier otro, declarado antes o después
+- con esto se quitaron el caso `proc` de `evaluar-declaracion` y las seis
+  funciones auxiliares de la versión anterior (`es-proc-lambda?`,
+  `procs-seguidos`, `despues-de-procs`, `nombre-proc`, `parametros-proc` y
+  `cuerpo-proc`)
+- las pruebas `P33`–`P42` (factorial, Fibonacci, sumatoria, potencia,
+  recursión con cadenas, combinaciones, máximo común divisor, `par`/`impar` y
+  un procedimiento que usa a otro declarado después) y los casos de error
+  `X08` y `X10`
+- la sección de recursión y de recursión mutua del archivo de ejemplos
+  `lenguaje.txt`
+- comentarios del código organizados por característica del lenguaje, con
+  un índice al inicio del archivo
+
+La secuencia `LOCALS` y los procedimientos recursivos dentro de ella, como pide
+el enunciado (*"Contiene un espacio para creación de cualquier cantidad de
+variables locales (también funciones)"*):
+
+- la producción `LOCALS { {<declaracion>}* {<procedimiento>}* } { <exp>; {<exp>;}* }`,
+  que es una expresión, así que sirve dentro de `main` y dentro de funciones
+- `ambiente-de-declaraciones`, la misma función para `GLOBALS` y `LOCALS`: las
+  variables en orden y encima un solo `extendido-recursivo` con todos los
+  procedimientos, como el `letrec` de clase. Así los `proc` de `LOCALS`
+  también son recursivos por defecto, con recursión mutua, y ven las
+  variables de afuera
+- `evaluar-secuencia`, que evalúa el cuerpo en orden y devuelve la última
+  expresión
+- el error cuando `LOCALS` no tiene ninguna declaración local, porque el
+  enunciado dice que *"debe contener por lo menos una declaración local"*
+- los ejemplos `E45`–`E46`, las pruebas `P44`–`P51`, los casos de error
+  `X12`–`X14` y las secciones 13 y 14 de `lenguaje.txt`
+
+Revisión de lo usado en el intérprete: todo es lo visto en clase o funciones
+de Racket por defecto. Además, `print` usa `let` en vez de `begin` y
+`(display "\n")` en vez de `newline`, y el número de argumentos se cuenta con
+`tamano-lista` (como el `tamano_lista` del Taller III) en vez de `length`.
 
 ### Sergio Andre Sánchez Ortiz
 
@@ -90,6 +184,34 @@ Semántica de los procedimientos, de las expresiones y del condicional:
   a la de parámetros y evalúa el cuerpo en el ambiente guardado en la
   `closure`, extendido con cada parámetro ligado a su argumento
 
+Valores denotados por referencia, como pide el enunciado
+(*"Valores denotados: Ref(valores expresados)"*) y como el intérprete de
+asignación de la clase 16 (`interpretador_asign`):
+
+- el tipo de dato `referencia`, con su única variante `a-ref (posicion vec)`:
+  una caja que dice en qué casilla de qué vector está guardado un valor
+- `deref`, que lee el valor guardado donde apunta la referencia, y `setref!`,
+  que lo cambia con `vector-set!`; `setref!` es la que va a usar la
+  asignación `->`
+- la variante `extendido` del ambiente ahora guarda los valores en un
+  **vector** en vez de una lista, para que cada casilla se pueda cambiar, y
+  `extender-ambiente` (el `extend-env` de clase) lo crea pasando la lista de
+  valores a vector con `list->vector`; la usan `evaluar-declaracion` y
+  `aplicar-procedimiento`
+- `apply-env-ref`, que recorre el ambiente igual que antes pero devuelve la
+  **referencia** de la variable, y `apply-env`, que ahora es
+  `(deref (apply-env-ref amb simbolo))`; `evaluar-expresion` no cambió. Con
+  esto `obtener_valor_posicion` ya no hizo falta y se quitó
+- los procedimientos recursivos pasaron a hacerse como el
+  `extend-env-recursively` de la clase 16: `extender-ambiente-recursivo` crea
+  un `extendido` cuyo vector guarda las closures, y cada closure guarda ese
+  mismo ambiente, así que la recursión y la recursión mutua siguen saliendo
+  solas. Se quitó la variante `extendido-recursivo` y su caso en `apply-env`,
+  y se agregó `iota`, como en clase
+- el paso de parámetros sigue siendo **por valor**: cada invocación crea un
+  vector nuevo para sus parámetros con `extender-ambiente`
+- las 51 pruebas y los 14 casos de error dan lo mismo que antes del cambio
+
 ### Wilson Camilo Garces Zuñiga
 
 Ambientes y valor de verdad, el inicio de la semántica del lenguaje:
@@ -104,6 +226,18 @@ Ambientes y valor de verdad, el inicio de la semántica del lenguaje:
   auxiliares `buscar-posicion` y `obtener_valor_posicion`
 - `valor-verdadero?`, que decide si el valor de una condición cuenta como
   verdadero: `False` y el número `0` son falsos y todo lo demás es verdadero
+
+Interpretador:
+
+- `interpretador`, el ciclo leer-evaluar-imprimir hecho con
+  `sllgen:make-rep-loop`, como el de los ejemplos del docente y el del
+  Taller III:
+  - muestra el prompt `LogicFusion -->` y espera un programa escrito en la
+    consola
+  - lo convierte en árbol con `sllgen:make-stream-parser`, usando la misma
+    léxica y la misma gramática del lenguaje
+  - lo ejecuta con `evaluar-programa`, muestra el resultado y vuelve a esperar
+    otro programa
 
 ### Nicolas Felipe Mosorongo Duarte
 
@@ -120,33 +254,46 @@ Semántica de las primitivas unarias:
     usarlo dentro de otra expresión; los booleanos se muestran como `True` y
     `False`
 
+Pruebas de la semántica:
+
+- 32 pruebas, de `P01` a `P32`, que ejecutan programas completos de
+  LogicFusion con `evaluar-programa` y muestran su resultado al presionar
+  **Run**; encima de cada una está el resultado que debe salir
+- las pruebas recorren la semántica: valores, variables, constantes y tipos,
+  primitivas binarias y unarias, condicional, procedimientos, closures con
+  alcance estático y un programa completo
+- 9 casos de error, de `X01` a `X09`, dentro de `#| |#` para que no detengan
+  el archivo: tipo que no coincide, variable que no existe, cantidad de
+  argumentos equivocada, invocar algo que no es un procedimiento, `proc` sin
+  `lambda` y división entre cero
+
 ### Trabajo por repartir
 
 Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Intérprete | `evaluar-programa`, la evaluación de las declaraciones de `GLOBALS` y el ciclo `interpretador` (las expresiones ya se evalúan) |
-| Validación de tipos | revisar al declarar que el valor coincida con el tipo `int`, `float`, `string` o `bool`; `void` acepta cualquier valor |
-| Referencias y asignación | valores denotados como `Ref`, el operador `->` y validación al modificar |
-| Bloques y control | `BLOCK`, `LOCALS`, `while`, `for` y `switch` |
+| Asignación | el operador `->` (los valores denotados como `Ref` ya están hechos), validación de tipo al modificar y error al modificar una `const` |
+| Bloques y control | `BLOCK`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
-| Recursión | procedimientos que se llaman a sí mismos |
 | SAT | el tipo `sat`, la forma normal conjuntiva `FNC` y `solve` |
 
 ## Cómo abrirlo
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen los 44 ejemplos de la
-   sección 5, uno por cada producción de la gramática, ya procesados con
-   `scan&parse`. Para ver además los constructores que SLLGEN generó, escribir
-   `(mostrar-los-tipos)` en esa misma ventana.
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 46 ejemplos
+   de `scan&parse`, uno por cada producción de la gramática, y después los
+   resultados de las 51 pruebas de la semántica. Para ver además los
+   constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
+   misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
 
    ```racket
-   (apply-env (extendido '(a b) '(10 4) (vacio)) 'b)                    ; da 4
-   (apply-env (extendido '(a b) '(10 4) (vacio)) 'w)                    ; error: la variable no existe
+   (apply-env (extender-ambiente '(a b) '(10 4) (vacio)) 'b)            ; da 4
+   (apply-env (extender-ambiente '(a b) '(10 4) (vacio)) 'w)            ; error: la variable no existe
+   (apply-env-ref (extender-ambiente '(a b) '(10 4) (vacio)) 'b)        ; da la referencia (a-ref 1 #(10 4))
+   (deref (a-ref 1 (vector 10 4)))                                      ; da 4
    (valor-verdadero? 0)                                                 ; da #f
    (valor-verdadero? #t)                                                ; da #t
    (aplicar-primitiva-binaria (primitiva-suma) 4 5)                     ; da 9
@@ -160,6 +307,8 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (aplicar-primitiva-unaria (primitiva-print) #t)                      ; escribe True y devuelve #t
    (procval? (closure '(x) (exp-variable 'x) (vacio)))                  ; da #t
    (procval? 5)                                                         ; da #f
+   (validar-tipo (tipo-flotante) 20 'valor2)                            ; da 20
+   (validar-tipo (tipo-entero) "hola" 'a)                               ; error: a es int
    ```
 
 5. Para probar `evaluar-expresion`, en esa misma ventana:
@@ -169,7 +318,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (evaluar-expresion (exp-primitiva-binaria (exp-numero 2) (primitiva-suma) (exp-numero 3)) (vacio))
 
    ; la variable a, con a = 10, da 10
-   (evaluar-expresion (exp-variable 'a) (extendido '(a) '(10) (vacio)))
+   (evaluar-expresion (exp-variable 'a) (extender-ambiente '(a) '(10) (vacio)))
 
    ; la cadena "hola" llega sin comillas
    (evaluar-expresion (exp-cadena "\"hola\"") (vacio))
@@ -186,24 +335,137 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
     (vacio))
    ```
 
+6. Para ejecutar programas completos con `evaluar-programa`, en esa misma
+   ventana:
+
+   ```racket
+   (evaluar-programa (scan&parse "GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }"))                          ; da 5
+   (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { proc main () { return b; } }"))              ; da 20
+   (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return (\"Hola \" concat nombre); } }"))  ; da "Hola Robinson"
+   (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return evaluar doble (21) finEval; } }"))  ; da 42
+   (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } PROGRAM { proc main () { return evaluar fact (5) finEval; } }"))  ; da 120
+   (evaluar-programa (scan&parse "GLOBALS { int a = \"hola\"; } PROGRAM { proc main () { return a; } }"))                         ; error: a es int
+   ```
+
+7. Para usar el interpretador, escribir `(interpretador)` en esa misma ventana.
+   Aparece `LogicFusion -->`; ahí se escribe un programa completo, con comillas
+   normales, y se presiona Enter. El programa puede ir en una línea o en
+   varias: el interpretador espera hasta la última `}` de `PROGRAM`. En el
+   archivo `lenguaje.txt` hay programas de ejemplo listos para copiar.
+
+   ```
+   LogicFusion --> GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }
+   5
+   LogicFusion --> GLOBALS { string nombre = "Ana"; } PROGRAM { proc main () { return ("Hola " concat nombre); } }
+   "Hola Ana"
+   LogicFusion --> GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } PROGRAM { proc main () { return evaluar fact (5) finEval; } }
+   120
+   ```
+
+   Para salir, presionar el botón **Stop** de DrRacket.
+
 ## Cómo se escribe un programa en LogicFusion
 
 Todo programa tiene dos bloques: `GLOBALS`, con las declaraciones, y `PROGRAM`,
-con el cuerpo. La gramática ya acepta este programa; ejecutarlo será posible
-cuando esté el intérprete.
+con la función principal `main`, que no recibe parámetros; lo que devuelve su
+`return` es el resultado del programa. Este programa se puede ejecutar con
+`evaluar-programa` o escribiéndolo en el `interpretador`:
 
 ```
 % Un programa de ejemplo
 GLOBALS {
   int a = 10;
   int b = 4;
-  const string saludo = "El mayor es: ";
+  const int c = 2;
   proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
 }
 PROGRAM {
-  (saludo concat print(evaluar mayor (a, b) finEval))
+  proc main () {
+    return (evaluar mayor (a, b) finEval * c);
+  }
 }
 ```
+
+Resultado: `20`. `mayor` devuelve `10`, el mayor entre `a` y `b`, y luego se
+multiplica por la constante `c`.
+
+Un procedimiento también puede llamarse a sí mismo:
+
+```
+GLOBALS {
+  proc fact = lambda (int n) {
+    return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) };
+  }
+}
+PROGRAM {
+  proc main () {
+    return evaluar fact (5) finEval;
+  }
+}
+```
+
+Resultado: `120`, es decir 5 * 4 * 3 * 2 * 1.
+
+Y dos procedimientos pueden llamarse entre sí (recursión mutua):
+
+```
+GLOBALS {
+  proc par   = lambda (int n) { return if ((n == 0)) { True }  else { evaluar impar ((n ~ 1)) finEval }; }
+  proc impar = lambda (int n) { return if ((n == 0)) { False } else { evaluar par ((n ~ 1)) finEval }; }
+}
+PROGRAM {
+  proc main () {
+    return evaluar par (4) finEval;
+  }
+}
+```
+
+Resultado: `True`, porque 4 es par.
+
+## Pruebas de la semántica
+
+Están al final de `proyecto.rkt`, después del `interpretador`. Cada prueba
+ejecuta un programa completo con `evaluar-programa` y muestra el resultado;
+encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
+
+| Grupo | Pruebas | Qué comprueba |
+|---|---|---|
+| Valores | `P01`–`P03` | números, cadenas sin comillas y `True` |
+| Variables, constantes y tipos | `P04`–`P10` | los cinco tipos, `const`, y que cada declaración ve las anteriores |
+| Primitivas binarias | `P11`–`P16` | aritméticas anidadas, división con decimal, `==` entre entero y flotante, `!=` y relacionales |
+| Primitivas unarias | `P17`–`P20` | `add1` y `sub1` anidados, `longitud`, `neg` y `print` |
+| Condicional | `P21`–`P23` | rama verdadera, condición `0` que es falsa e `if` anidado |
+| Procedimientos | `P24`–`P28` | uno, dos y cero parámetros, `lambda` invocado en su lugar e `if` dentro del cuerpo |
+| Closures y alcance estático | `P29`–`P31` | la closure recuerda variables de `GLOBALS`, un procedimiento que devuelve otro y uno que recibe otro |
+| Programa completo | `P32` | el programa de ejemplo de este README, que da `20` |
+| Procedimientos recursivos | `P33`–`P39` | factorial, Fibonacci, sumatoria, potencia, recursión con cadenas, combinaciones y máximo común divisor |
+| Recursión mutua | `P40`–`P42` | `par` e `impar` que se llaman entre sí, y un procedimiento que usa a otro declarado después |
+| Función principal | `P43` | `main` escrito en varias líneas, con un `if` en su `return` |
+| `LOCALS` | `P44`–`P47` | variables locales en `main`, cuerpo de varias expresiones que devuelve la última, `LOCALS` dentro de una función y alcance de `LOCALS` anidados |
+| Procedimientos recursivos dentro de `LOCALS` | `P48`–`P51` | factorial local, `par`/`impar` locales, un `proc` local que usa uno de `GLOBALS` y una función global que se vuelve a llamar desde un `proc` local |
+
+Todos los programas de las pruebas usan `proc main () { return ...; }`.
+Al presionar **Run** salen 55 renglones de pruebas, porque `P20`, `P45` y `P46` usan
+`print` y ese texto también aparece en pantalla.
+
+Los casos de error `X01`–`X14` están dentro de `#| |#`, porque un error detiene
+el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
+ventana de abajo después de presionar **Run**:
+
+| Caso | Qué provoca el error |
+|---|---|
+| `X01`–`X03` | el valor no coincide con el tipo: `int a = "hola"`, `int a = 3.5` y `bool activo = 1` |
+| `X04` | una variable que no existe |
+| `X05` | una declaración que usa una variable declarada después |
+| `X06` | invocar un procedimiento con más argumentos de los que espera |
+| `X07` | invocar algo que no es un procedimiento |
+| `X08` | declarar con `proc` algo que no es un `lambda`: error de sintaxis de SLLGEN |
+| `X09` | dividir entre cero |
+| `X10` | una variable declarada después de un `proc`: error de sintaxis de SLLGEN |
+| `X11` | un programa sin la función principal `main`: error de sintaxis de SLLGEN |
+| `X12` | un `LOCALS` sin ninguna declaración local |
+| `X13` | usar una variable de `LOCALS` afuera de su `LOCALS` |
+| `X14` | una variable de `LOCALS` cuyo valor no coincide con su tipo |
 
 ## Estado actual
 
@@ -214,13 +476,14 @@ Lo que ya se puede **escribir** en LogicFusion:
 | | |
 |---|---|
 | Especificación léxica | identificadores, enteros, flotantes, cadenas y comentarios con `%` |
-| Especificación gramatical | los bloques `GLOBALS` y `PROGRAM` |
-| Declaraciones | variables, constantes con `const` y procedimientos con `proc` |
+| Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp>; }` |
+| Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void` |
 | Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` `print` |
 | Control | condicional `if ... else` |
-| Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, sin recursión |
+| Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
+| Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` |
 | Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 35 producciones |
 
 ### Semántica implementada
@@ -229,19 +492,48 @@ Lo que ya **funciona** del intérprete:
 
 | | |
 |---|---|
-| Ambientes | tipo de dato `ambiente` con `vacio` y `extendido`, y `apply-env` para buscar el valor de una variable |
+| Ambientes | tipo de dato `ambiente` con `vacio` y `extendido` (los valores en un vector), `extender-ambiente` para crearlo y `apply-env` para buscar el valor de una variable |
+| Valores denotados | cada variable está ligada a una `Ref(valor expresado)`: tipo `referencia` con `a-ref`, `deref`, `setref!` y `apply-env-ref`, como en la clase 16 |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
 | Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
 | Primitivas unarias | `aplicar-primitiva-unaria` con las cinco primitivas: `add1`, `sub1`, `longitud`, `neg` y `print` |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las diez variantes: números, cadenas, booleanos, variables, primitivas, condicional, `lambda` e invocación |
+| Evaluación de expresiones | `evaluar-expresion` con las once variantes: números, cadenas, booleanos, variables, primitivas, condicional, `lambda`, invocación y `LOCALS` |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
 | Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático |
+| Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
+| Recursión mutua | sale sola del `letrec`: como todos los `proc` de un bloque están en el mismo grupo, cada uno ve a todos los demás |
+| `LOCALS` | ambiente local con `ambiente-de-declaraciones` sobre el ambiente actual y cuerpo evaluado en orden con `evaluar-secuencia`; error si no tiene declaraciones |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
+| Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
+| Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
+| Pruebas | 51 pruebas de programas completos y 14 casos de error que cubren toda la semántica anterior |
+
+### Limitaciones conocidas
+
+- **En `GLOBALS` y en `LOCALS` las variables van antes que los `proc`.**
+  Todos los `proc` de un bloque forman un solo grupo, como un `letrec`, y
+  SLLGEN es LL(1): si se pudieran mezclar, al leer un `proc` no sabría si
+  sigue el grupo o empieza otra declaración. Por eso una variable no puede
+  usar un `proc` del mismo bloque en su valor inicial. La prueba `X10`
+  muestra el error.
+- **Después de `proc` siempre va un `lambda`**, como en el enunciado. Ya no
+  se puede escribir `proc sumar10 = evaluar sumador (10) finEval`; el
+  procedimiento que devuelve `sumador` se invoca directamente:
+  `evaluar evaluar sumador (10) finEval (5) finEval`.
+- **`concat` solo acepta cadenas.** `("Total: " concat 10)` da error porque
+  `10` es un número.
+- **Las constantes todavía no se protegen.** `const` valida el tipo al
+  declarar, pero como aún no existe la asignación `->`, no hay forma de
+  intentar modificarlas.
+- **El interpretador muestra los booleanos como `#t` y `#f`**, porque escribe
+  el valor tal como lo guarda Racket. Para verlos como `True` y `False` se usa
+  `print(...)`.
 
 ### Lo que falta en la especificación léxica
 
 Casi nada. Las palabras reservadas que vienen después —`sat`, `FNC`, `and`,
-`or`, `solve`, `while`, `for`, `switch`, `BLOCK`, `LOCALS`, `list`, `vector`,
+`or`, `solve`, `while`, `for`, `switch`, `BLOCK`, `list`, `vector`,
 `dict`— y el símbolo `->` **no se escriben en la léxica**: SLLGEN las convierte
 en tokens con solo verlas entre comillas dentro de la gramática.
 
@@ -258,32 +550,41 @@ Dejar el `~` abarata la implementación del SAT.
 
 | Bloque | Qué hay que agregar |
 |---|---|
-| Estructura del programa | `PROGRAM { proc main () { return <exp>; } }` — hoy `PROGRAM` recibe una expresión suelta |
 | Tipos | `sat`, `list<T>`, `vector<T>`, `dict<T,U>` |
 | Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
 | Asignación | `a -> 9;` y `area -> (base * height);` |
-| Secuenciación | `BLOCK { <exp>; <exp>; }` y `LOCALS { <decls> } { <exps> }` |
+| Secuenciación | `BLOCK { <exp>; <exp>; }` (`LOCALS` ya está hecho) |
 | Iteración y control | `while`, `for` y `switch` |
 | Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
 | Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores, de diccionarios, y `print` con varios argumentos |
 
-La secuenciación es el cambio más grande, porque hoy el cuerpo de un `lambda`
-es **una sola** expresión.
+El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
+`return` de `main`, pero esa expresión puede ser un `LOCALS` con varias
+instrucciones. `BLOCK` puede usar la misma `evaluar-secuencia` de `LOCALS`.
 
-### La recursión no le falta a la gramática
+### Cómo se hicieron los procedimientos recursivos
 
-La gramática actual ya acepta un procedimiento recursivo:
+Igual que el `letrec` de clase:
 
 ```
-proc fact = lambda (int n) {
-  return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) };
-}
+letrec {<identificador> ({<identificador>}*(,)) = <expresion>}* in <expresion>
 ```
 
-`fact` dentro del cuerpo es apenas un identificador, y la gramática no revisa
-si ese nombre existe. Lo que falta es **semántico**: al evaluar la declaración
-hay que meter `fact` en el ambiente *antes* de evaluar su cuerpo, con el
-constructor `extendido-recursivo`.
+El programador escribe los procedimientos como pide el enunciado, sin la
+palabra `letrec`, pero la gramática los junta todos en un solo grupo, como los
+procedimientos de un `letrec`. Así el bloque `GLOBALS` funciona como "las
+variables, y encima un `letrec` con todos los procedimientos":
+
+| Parte | Qué hace |
+|---|---|
+| Producción de `<programa>` | después de las variables, `{proc <id> = lambda ( {<tipo> <id>}*(,) ) { return <exp> ; }}*` arma cuatro listas paralelas: nombres, tipos, parámetros y cuerpos |
+| `extender-ambiente-recursivo` | es el `extend-env-recursively` de la clase 16: crea un `extendido` con los nombres de los procedimientos y un vector, y llena cada casilla con `vector-set!` con su `closure`, que guarda ese mismo ambiente |
+| Búsqueda con `apply-env` | cuando alguien busca `fact`, encuentra su referencia en ese vector y `deref` devuelve la `closure`, cuyo ambiente contiene a `fact` y a todos los demás procedimientos |
+| `ambiente-de-declaraciones` | pone un solo `extender-ambiente-recursivo` con todo el grupo encima de las variables del bloque; la usan `evaluar-programa` (para `GLOBALS`) y el caso `exp-locals` de `evaluar-expresion` (para `LOCALS`) |
+
+La recursión mutua no se programó aparte: como dijo el docente, es la
+naturaleza del `letrec`. En el código, todas las partes se encuentran
+buscando `PROCEDIMIENTOS RECURSIVOS`.
 
 ### Dos choques de LL(1) previstos
 
@@ -294,11 +595,10 @@ constructor `extendido-recursivo`.
 
 ### Además, pendiente
 
-- **Ejecutar programas completos**: convertir las declaraciones de `GLOBALS`
-  en variables, validar sus tipos, `evaluar-programa` y el ciclo
-  `interpretador`
-- Valores denotados como `Ref(valores expresados)`
-- Validación de tipos al modificar una variable, y error al modificar una `const`
+- La asignación `->`, que usará `setref!` sobre la referencia que da `apply-env-ref`
+- Guardar en el ambiente el tipo declarado de cada variable y si es `const`,
+  para la validación de tipos al modificar una variable y el error al
+  modificar una `const`
 
 ## Ajustes de sintaxis frente al enunciado
 
