@@ -72,6 +72,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  (LOCALS) (recursion mutua incluida)
 ;;   LOCALS ....................... gramatica, evaluar-expresion,
 ;;                                  ambiente-de-declaraciones, evaluar-secuencia
+;;   BLOCK ........................ gramatica, evaluar-expresion, evaluar-secuencia
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -105,9 +106,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion), con validacion
 ;;   del tipo del valor nuevo y error al modificar una const.
 ;;
-;; Secuenciacion
-;;   * BLOCK { <exp>; <exp>; }         ejecuta varias en orden, devuelve la ultima
-;;     (LOCALS ya esta hecho; BLOCK puede usar la misma evaluar-secuencia)
+;; Secuenciacion: YA HECHA. LOCALS y BLOCK { <exp>; <exp>; } (exp-block),
+;;   los dos con la misma evaluar-secuencia.
 ;;
 ;; Iteracion y control
 ;;   * while (<exp>) { <exps> }
@@ -230,6 +230,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-procedimiento>
 ;;             ::= <exp-aplicacion>
 ;;             ::= <exp-locals>
+;;             ::= <exp-block>
 ;;
 ;; <exp-numero> ::= <numero>
 ;;
@@ -254,6 +255,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-aplicacion> ::= evaluar <expresion> ( {<expresion>}*(,) ) finEval
 ;;
 ;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <expresion> ; {<expresion> ;}* "}"
+;;
+;; <exp-block> ::= BLOCK "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -562,6 +565,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                 "}"
                 "{" expresion ";" (arbno expresion ";") "}")
                exp-locals)
+
+    ;; -------------------------------- BLOCK ----------------------------------
+
+    ; Secuencia BLOCK, como pide el enunciado: "Permite ejecutar una secuencia
+    ; de expresiones en orden y retornar el resultado de la ultima (debe tener
+    ; minimo una expresion)". Es el begin de la clase 16
+    ; (begin <expresion> {; <expresion>}* end): la primera expresion es
+    ; obligatoria y el "(arbno expresion ";")" junta las demas. A diferencia de
+    ; LOCALS, no tiene declaraciones: usa el mismo ambiente donde se escribe.
+    ; Como es una expresion, sirve dentro de funciones y dentro de main.
+    ; Ejemplo:  BLOCK { print("Funcion square"); (x * x); }
+    (expresion ("BLOCK" "{" expresion ";" (arbno expresion ";") "}")
+               exp-block)
 
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -1626,6 +1642,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                   )
 
+      ;; -------------------------------- BLOCK ----------------------------------
+
+      ; BLOCK { <exp>; <exp>; ... }, como el begin-exp de la clase 16: se
+      ; evaluan las expresiones en orden y se devuelve el valor de la ultima.
+      ; Llega la primera expresion y la lista con las demas, igual que en el
+      ; cuerpo de LOCALS, asi que se usa la misma evaluar-secuencia. No crea un
+      ; ambiente nuevo: todo se evalua en el ambiente donde esta escrito el BLOCK.
+      ; Ejemplo: BLOCK { print("Funcion square"); (x * x); }  con x = 10
+      ;   escribe Funcion square y da 100.
+      (exp-block (primera-exp resto-exps)
+
+                 ; cons junta la primera expresion con las demas en una sola
+                 ; lista, y evaluar-secuencia las evalua en orden en el mismo amb.
+                 ; Ejemplo: (print("Funcion square") (x * x)).
+                 (evaluar-secuencia (cons primera-exp resto-exps) amb)
+
+                 )
+
       )
 
     )
@@ -1979,7 +2013,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; Evalua una lista de expresiones en orden y devuelve el valor de la ultima,
 ; como pide el enunciado: "al final se retorna la ejecucion de la ultima
-; instruccion".
+; instruccion". La usan el cuerpo de LOCALS y BLOCK, como el begin-exp de
+; la clase 16.
 ; Ejemplo: (print("hola") (2 + 3)) escribe hola y da 5.
 (define evaluar-secuencia
 
@@ -2061,8 +2096,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 12 de <expresion> (exp-locals en E45 y E46,
-;; exp-asignacion en E47), 11 de
+;; <programa>), 5 de <tipo>, 13 de <expresion> (exp-locals en E45 y E46,
+;; exp-asignacion en E47, exp-block en E48), 11 de
 ;; <primitiva-binaria> y 5 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -2339,6 +2374,17 @@ PROGRAM {
 ; En el arbol salen el nombre de la variable y la expresion de la derecha;
 ; las palabras set y -> no se guardan.
 (display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return LOCALS { int b = 2; } { set a -> (a + b); a; }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  BLOCK: produccion <expresion> -> exp-block
+;; ---------------------------------------------------------------------------
+
+; E48 - <expresion> -> exp-block                                   [BLOCK]
+; En el arbol salen la primera expresion y la lista con las demas; la palabra
+; BLOCK, las llaves y los ";" no se guardan.
+(display (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); (a * a); }; } }"))
 (display "\n")
 
 
@@ -2791,6 +2837,27 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  BLOCK
+;; ---------------------------------------------------------------------------
+
+; P61 - El ejemplo BLOCK del enunciado: un BLOCK dentro de square y otro en main.
+; Resultado: Bienvenidos a LogicFusion, Funcion square y despues 100
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); (x * x); }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); evaluar square (a) finEval; }; } }")))
+(display "\n")
+
+; P62 - BLOCK no crea un ambiente nuevo: sus asignaciones cambian la variable
+; de GLOBALS y se ejecutan en orden: (1 + 1) * 10.
+; Resultado: 20
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { set a -> (a + 1); set a -> (a * 10); a; }; } }")))
+(display "\n")
+
+; P63 - Un BLOCK con una sola expresion, el minimo que pide el enunciado.
+; Resultado: 5
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { (2 + 3); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -2877,5 +2944,10 @@ PROGRAM {
 ; X19 - Un parametro tambien valida su tipo al modificarlo.          [ASIGNACION] [TIPOS] [PROCEDIMIENTOS]
 ; Resultado: validar-tipo: La variable x es int y no puede guardar "hola"
 (evaluar-programa (scan&parse "GLOBALS { proc p = lambda (int x) { return set x -> \"hola\"; } } PROGRAM { proc main () { return evaluar p (1) finEval; } }"))
+
+; X20 - BLOCK sin ninguna expresion: el enunciado pide minimo una.  [BLOCK]
+; La gramatica exige una expresion despues de BLOCK {, asi que lo revisa el parser.
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "}"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { }; } }"))
 
 |#

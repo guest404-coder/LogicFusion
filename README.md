@@ -13,13 +13,13 @@ de sintaxis abstracta se arma con él, y la **semántica** de todo lo que la
 gramática acepta hoy: ambientes con **valores denotados por referencia**
 (`Ref(valores expresados)`), valor de verdad, primitivas binarias y
 unarias, closures, aplicación de procedimientos, **procedimientos recursivos y
-recursión mutua**, la secuencia **`LOCALS`** (también con procedimientos
-recursivos adentro), la **asignación** `set a -> 9`, evaluación de
+recursión mutua**, las secuencias **`LOCALS`** (también con procedimientos
+recursivos adentro) y **`BLOCK`**, la **asignación** `set a -> 9`, evaluación de
 expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **60 pruebas** y **19 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **63 pruebas** y **20 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -139,6 +139,29 @@ variables locales (también funciones)"*):
   enunciado dice que *"debe contener por lo menos una declaración local"*
 - los ejemplos `E45`–`E46`, las pruebas `P44`–`P51`, los casos de error
   `X12`–`X14` y las secciones 13 y 14 de `lenguaje.txt`
+
+La secuencia `BLOCK`, como pide el enunciado (*"Permite ejecutar una
+secuencia de expresiones en orden y retornar el resultado de la última (debe
+tener mínimo una expresión)"*) y como el `begin` del intérprete de asignación
+de la clase 16 (`begin <expresion> {; <expresion>}* end`):
+
+- la producción `BLOCK { <expresion> ; {<expresion> ;}* }`, constructor
+  `exp-block`: la primera expresión es obligatoria y el `arbno` junta las
+  demás, igual que el cuerpo de `LOCALS`. Así el mínimo de una expresión lo
+  revisa el parser
+- su caso en `evaluar-expresion`: junta la primera expresión con las demás
+  con `cons` y las evalúa en orden con la misma `evaluar-secuencia` de
+  `LOCALS`, que devuelve el valor de la última (el `begin-exp` de clase). A
+  diferencia de `LOCALS`, no tiene declaraciones ni crea un ambiente nuevo:
+  todo se evalúa en el ambiente donde está escrito el `BLOCK`, así que sus
+  asignaciones cambian las variables de afuera
+- como es una expresión, sirve dentro de funciones y dentro de `main`, como en
+  el ejemplo del enunciado
+- el ejemplo `E48` de `scan&parse`, las pruebas `P61`–`P63` (el ejemplo
+  `square` del enunciado con un `BLOCK` en la función y otro en `main`,
+  asignaciones en orden que cambian una variable de `GLOBALS`, y un `BLOCK`
+  de una sola expresión) y el caso de error `X20` (un `BLOCK` vacío)
+- no se usó nada nuevo: solo `cons` y la `evaluar-secuencia` que ya existía
 
 Revisión de lo usado en el intérprete: todo es lo visto en clase o funciones
 de Racket por defecto. Además, `print` usa `let` en vez de `begin` y
@@ -361,7 +384,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 | Bloque | Qué incluye |
 |---|---|
 | Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `set a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
-| Bloques y control | `BLOCK`, `while`, `for` y `switch` |
+| Bloques y control | `while`, `for` y `switch` (`BLOCK` ya está hecho) |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
 | SAT | el tipo `sat`, la forma normal conjuntiva `FNC` y `solve` |
 
@@ -369,9 +392,9 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 47 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 48 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 60 pruebas de la semántica. Para ver además los
+   resultados de las 63 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -538,12 +561,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Asignación | `P52`–`P56` | `set area -> ...` como en el ejemplo `triangle` del enunciado, un procedimiento que cambia una variable de `GLOBALS`, asignar desde `LOCALS` a una variable de afuera, el `1` que devuelve la asignación y una variable `void` que cambia de tipo |
 | Validación de tipos al modificar | `P57`–`P58` | un `float` que recibe un entero con `set` y un `string` de `LOCALS` que se modifica con otro `string` |
 | Paso de parámetros por valor | `P59`–`P60` | un procedimiento cambia su parámetro a `4`, pero la variable que se le pasó sigue en `3` |
+| `BLOCK` | `P61`–`P63` | el ejemplo `square` del enunciado (un `BLOCK` en la función y otro en `main`), asignaciones en orden que cambian una variable de `GLOBALS` y un `BLOCK` de una sola expresión |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 64 renglones de pruebas, porque `P20`, `P45` y `P46` usan
+Al presionar **Run** salen 69 renglones de pruebas, porque `P20`, `P45`, `P46` y `P61` usan
 `print` y ese texto también aparece en pantalla.
 
-Los casos de error `X01`–`X19` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X20` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -566,6 +590,7 @@ ventana de abajo después de presionar **Run**:
 | `X17` | modificar una `const` de `GLOBALS` |
 | `X18` | modificar una `const` de `LOCALS` |
 | `X19` | darle una cadena con `set` a un parámetro `int` |
+| `X20` | un `BLOCK` sin ninguna expresión: error de sintaxis de SLLGEN |
 
 ## Estado actual
 
@@ -584,8 +609,8 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Control | condicional `if ... else` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
 | Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
-| Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 36 producciones |
+| Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 37 producciones |
 
 ### Semántica implementada
 
@@ -600,7 +625,7 @@ Lo que ya **funciona** del intérprete:
 | Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
 | Primitivas unarias | `aplicar-primitiva-unaria` con las cinco primitivas: `add1`, `sub1`, `longitud`, `neg` y `print` |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las doce variantes: números, cadenas, booleanos, variables, asignación, primitivas, condicional, `lambda`, invocación y `LOCALS` |
+| Evaluación de expresiones | `evaluar-expresion` con las trece variantes: números, cadenas, booleanos, variables, asignación, primitivas, condicional, `lambda`, invocación, `LOCALS` y `BLOCK` |
 | Asignación | `set a -> 9` evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que un `set` a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
@@ -608,11 +633,12 @@ Lo que ya **funciona** del intérprete:
 | Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
 | Recursión mutua | sale sola del `letrec`: como todos los `proc` de un bloque están en el mismo grupo, cada uno ve a todos los demás |
 | `LOCALS` | ambiente local con `ambiente-de-declaraciones` sobre el ambiente actual y cuerpo evaluado en orden con `evaluar-secuencia`; error si no tiene declaraciones |
+| `BLOCK` | evalúa sus expresiones en orden con `evaluar-secuencia`, en el mismo ambiente donde está escrito, y devuelve la última, como el `begin` de la clase 16 |
 | Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 60 pruebas de programas completos y 19 casos de error que cubren toda la semántica anterior |
+| Pruebas | 63 pruebas de programas completos y 20 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -662,14 +688,13 @@ Dejar el `~` abarata la implementación del SAT.
 |---|---|
 | Tipos | `sat`, `list<T>`, `vector<T>`, `dict<T,U>` |
 | Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
-| Secuenciación | `BLOCK { <exp>; <exp>; }` (`LOCALS` ya está hecho) |
 | Iteración y control | `while`, `for` y `switch` |
 | Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
 | Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores, de diccionarios, y `print` con varios argumentos |
 
 El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
-`return` de `main`, pero esa expresión puede ser un `LOCALS` con varias
-instrucciones. `BLOCK` puede usar la misma `evaluar-secuencia` de `LOCALS`.
+`return` de `main`, pero esa expresión puede ser un `LOCALS` o un `BLOCK` con
+varias instrucciones.
 
 ### Cómo se hicieron los procedimientos recursivos
 
@@ -706,9 +731,9 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 ### Además, pendiente
 
 - La FASE 1 (valores denotados, asignación, validación al modificar,
-  constantes y paso por valor) quedó completa. Sigue la FASE 2: `BLOCK`,
-  `print` con varios argumentos, relacionales con `bool`, `while`, `for` y
-  `switch`.
+  constantes y paso por valor) quedó completa. De la FASE 2 ya está `BLOCK`;
+  siguen `print` con varios argumentos, relacionales con `bool`, `while`,
+  `for` y `switch`.
 
 ## Ajustes de sintaxis frente al enunciado
 
