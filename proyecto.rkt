@@ -75,6 +75,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   LOCALS ....................... gramatica, evaluar-expresion,
 ;;                                  ambiente-de-declaraciones, evaluar-secuencia
 ;;   BLOCK ........................ gramatica, evaluar-expresion, evaluar-secuencia
+;;   WHILE ........................ gramatica, evaluar-expresion, evaluar-while
+;;   FOR .......................... gramatica, evaluar-expresion, evaluar-for
+;;   SWITCH ....................... gramatica, evaluar-expresion, evaluar-switch
+;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula y tipo sat),
+;;                                  instancia-sat, clausula->literales,
+;;                                  evaluar-expresion, validar-tipo
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -97,7 +103,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ----------------------------------------------------------------------------
 ;;
 ;; Tipos
-;;   * sat
+;;   * sat   YA HECHO (tipo-sat)
 ;;   * list<T>, vector<T>, dict<T,U>
 ;;
 ;; Literales de datos compuestos
@@ -112,13 +118,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   los dos con la misma evaluar-secuencia.
 ;;
 ;; Iteracion y control
-;;   * while (<exp>) { <exps> }
-;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }
-;;   * switch, cuya sintaxis el enunciado no da y hay que proponer
+;;   * while (<exp>) { <exps> }   YA HECHO (exp-while, evaluar-while)
+;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }   YA HECHO
+;;     (exp-for, evaluar-for)
+;;   * switch con case y default, con la sintaxis del adendo 8.0.2   YA HECHO
+;;     (exp-switch, evaluar-switch)
 ;;
 ;; Instancias SAT
-;;   * FNC <entero> ( <clausula> (and <clausula>)* )
-;;   * <clausula> ::= ( <literal> (or <literal>)* )
+;;   * FNC <entero> ( <clausula> (and <clausula>)* )   YA EN LA GRAMATICA (exp-fnc)
+;;   * <clausula> ::= ( <literal> (or <literal>)* )   YA EN LA GRAMATICA (una-clausula)
+;;   * estructura propia (instancia-sat) y tipo sat   YA HECHOS
+;;   * faltan las validaciones (n positivo, literales entre 1 y n)
 ;;   * solve(<exp>)
 ;;
 ;; Primitivas nuevas
@@ -208,6 +218,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;        ::= <tipo-cadena>
 ;;        ::= <tipo-booleano>
 ;;        ::= <tipo-void>
+;;        ::= <tipo-sat>
 ;;
 ;; <tipo-entero> ::= int
 ;;
@@ -218,6 +229,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <tipo-booleano> ::= bool
 ;;
 ;; <tipo-void> ::= void
+;;
+;; <tipo-sat> ::= sat
 ;;
 ;;
 ;; <expresion> ::= <exp-numero>
@@ -234,6 +247,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-locals>
 ;;             ::= <exp-block>
 ;;             ::= <exp-print>
+;;             ::= <exp-while>
+;;             ::= <exp-for>
+;;             ::= <exp-switch>
+;;             ::= <exp-fnc>
 ;;
 ;; <exp-numero> ::= <numero>
 ;;
@@ -262,6 +279,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-block> ::= BLOCK "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;; <exp-print> ::= print ( <expresion> {, <expresion>}* )
+;;
+;; <exp-while> ::= while ( <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
+;;
+;; <exp-for> ::= for ( <expresion> ; <expresion> ; <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
+;;
+;; <exp-switch> ::= switch <expresion> "{" {case <expresion> : "{" <expresion> "}"}* default : "{" <expresion> "}" "}"
+;;
+;; <exp-fnc> ::= FNC <numero> ( <clausula> {and <clausula>}* )
+;;
+;;
+;; <clausula> ::= <una-clausula>
+;;
+;; <una-clausula> ::= ( <numero> {or <numero>}* )
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -472,6 +502,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; y puede guardar cualquier cosa. Ejemplo: void sinTipo = 5;
     (tipo ("void") tipo-void)
 
+    ; La palabra sat marca una instancia del problema SAT, como pide el
+    ; enunciado. Ejemplo: sat problema = FNC 3 ((1 or -2) and (2));
+    (tipo ("sat") tipo-sat)
+
     ;; -------------------------------- VALORES --------------------------------
 
     ; Una expresion puede ser un numero suelto, entero o flotante.
@@ -592,6 +626,76 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  BLOCK { print("Funcion square"); (x * x); }
     (expresion ("BLOCK" "{" expresion ";" (arbno expresion ";") "}")
                exp-block)
+
+    ;; -------------------------------- WHILE ----------------------------------
+
+    ; Ciclo while, como pide el enunciado: "Ejecuta repetidamente un bloque de
+    ; expresiones mientras la condicion especificada sea verdadera. La
+    ; condicion se escribe entre parentesis y el cuerpo del ciclo se delimita
+    ; mediante llaves". El cuerpo se escribe como el de BLOCK: una o mas
+    ; expresiones, cada una terminada en ";".
+    ; La condicion va entre parentesis, como en el if; si es una primitiva
+    ; binaria lleva sus propios parentesis: while ((count <= max_num)) { ... }
+    ; Ejemplo:  while ((count <= 5)) { print("Cuenta : ", count); set count -> (count + 1); }
+    (expresion ("while" "(" expresion ")" "{" expresion ";" (arbno expresion ";") "}")
+               exp-while)
+
+    ;; --------------------------------- FOR -----------------------------------
+
+    ; Ciclo for, como pide el enunciado: "Los tres componentes se escriben
+    ; entre parentesis y se separan mediante punto y coma. Las asignaciones
+    ; utilizan el operador -> de LogicFusion". Los tres componentes son
+    ; expresiones: la inicializacion, la condicion y la actualizacion. El
+    ; cuerpo se escribe como el de BLOCK y el de while.
+    ; Como la asignacion lleva set, el for del enunciado
+    ;   for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }
+    ; se escribe asi en LogicFusion:
+    ; Ejemplo:  for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }
+    (expresion ("for" "(" expresion ";" expresion ";" expresion ")"
+                "{" expresion ";" (arbno expresion ";") "}")
+               exp-for)
+
+    ;; -------------------------------- SWITCH ---------------------------------
+
+    ; Estructura de control switch, con la sintaxis del adendo del enunciado:
+    ; "Permite seleccionar una alternativa entre varias opciones, comparando el
+    ; resultado de una expresion con los valores especificados en las
+    ; clausulas case. Debe incluir una clausula default".
+    ; El "(arbno "case" ...)" junta todos los case en dos listas paralelas: la
+    ; de los valores y la de los cuerpos. Cada rama tiene un cuerpo entre
+    ; llaves, como las ramas del if; si se necesitan varias instrucciones se
+    ; puede escribir un BLOCK. El default es obligatorio y va al final.
+    ; Ejemplo:  switch color { case "rojo": { "Detente" } case "verde": { "Sigue" } default: { "Color desconocido" } }
+    (expresion ("switch" expresion "{"
+                (arbno "case" expresion ":" "{" expresion "}")
+                "default" ":" "{" expresion "}"
+                "}")
+               exp-switch)
+
+    ;; ---------------------------- INSTANCIAS SAT -----------------------------
+
+    ; Una instancia SAT en forma normal conjuntiva (FNC), con la gramatica que
+    ; propone el enunciado:
+    ;   <instancia-sat> ::= FNC <entero> ( <clausula-sat> (and <clausula-sat>)* )
+    ; Despues de FNC va el numero de variables y, entre parentesis, las
+    ; clausulas unidas con and. El "(arbno "and" clausula)" junta en una lista
+    ; las clausulas que vienen despues de la primera, que es obligatoria.
+    ; Como es una expresion, se puede usar donde vaya cualquier expresion: como
+    ; valor inicial de una variable, argumento o valor de retorno, como pide el
+    ; enunciado.
+    ; Ejemplo:  FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2))
+    (expresion ("FNC" numero "(" clausula (arbno "and" clausula) ")")
+               exp-fnc)
+
+    ; Una clausula: entre parentesis, uno o mas literales unidos con or, como
+    ;   <clausula-sat> ::= ( <literal-sat> (or <literal-sat>)* )
+    ; Cada literal es un numero: positivo para la variable y negativo para su
+    ; negacion. No hace falta una regla nueva en la lexica: los enteros
+    ; negativos como -2 ya los reconoce la regla de numero negativo (por eso
+    ; la resta se escribe con ~).
+    ; Ejemplo:  (1 or -2 or 3)      (2)
+    (clausula ("(" numero (arbno "or" numero) ")")
+              una-clausula)
 
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -1460,6 +1564,61 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
+;;  INSTANCIAS SAT: ESTRUCTURA DE DATOS
+;; ============================================================================
+;; El enunciado pide que "Las instancias SAT deberan representarse mediante
+;; una estructura de datos propia dentro del interpretador. No deberan
+;; tratarse simplemente como cadenas de caracteres". Por eso, igual que
+;; procval para los procedimientos, las instancias SAT tienen su propio
+;; define-datatype: es el valor expresado que queda cuando se evalua un FNC.
+
+; Tipo de dato instancia-sat: el numero de variables y las clausulas, cada
+; clausula como una lista de literales (enteros: positivo es la variable y
+; negativo su negacion).
+; Ejemplo: FNC 2 ((1 or 2) and (-1) and (-2))  queda como
+;   (una-instancia-sat 2 '((1 2) (-1) (-2))).
+(define-datatype instancia-sat instancia-sat?
+
+  ; Unica variante: una caja con dos casillas.
+  ; Ejemplo: (una-instancia-sat 2 '((1 2) (-1) (-2))).
+  (una-instancia-sat
+
+   ; Casilla 1: cuantas variables booleanas tiene la instancia.
+   ; Ejemplo: 2, que son x = 1 y y = 2.
+   (num-variables number?)
+
+   ; Casilla 2: las clausulas, una lista por clausula con sus literales.
+   ; Ejemplo: '((1 2) (-1) (-2)) es (x or y) and (no x) and (no y).
+   (clausulas (list-of (list-of number?)))))
+
+
+; Convierte una clausula del arbol de sintaxis abstracta (lo que arma
+; scan&parse) en la lista de sus literales.
+; Ejemplo: (clausula->literales (una-clausula 1 '(-2 3))) da (1 -2 3).
+(define clausula->literales
+
+  ; Recibe la clausula del arbol.
+  ; Ejemplo: c = (una-clausula 1 (-2 3)), que viene de (1 or -2 or 3).
+  (lambda (c)
+
+    ; cases abre la clausula para sacar su primer literal y los demas.
+    (cases clausula c
+
+      ; cons pone el primer literal adelante de los demas.
+      ; Ejemplo: 1 y (-2 3) dan (1 -2 3).
+      (una-clausula (primer-literal resto-literales)
+                    (cons primer-literal resto-literales))
+
+      )
+
+    )
+
+  )
+
+
+
+
+;; ============================================================================
 ;;  EVALUAR EXPRESIONES
 ;; ============================================================================
 
@@ -1742,6 +1901,222 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                  )
 
+      ;; -------------------------------- WHILE ----------------------------------
+
+      ; while (<condicion>) { <exp>; <exp>; ... }: llega la condicion, la primera
+      ; expresion del cuerpo y la lista con las demas. evaluar-while hace el
+      ; ciclo en el mismo ambiente, asi que el cuerpo puede cambiar con set las
+      ; variables de la condicion.
+      ; Ejemplo: while ((count <= 3)) { set count -> (count + 1); }  con count = 1
+      ;   repite el cuerpo 3 veces y deja count = 4.
+      (exp-while (condicion primera-exp resto-exps)
+
+                 ; cons junta el cuerpo en una sola lista, como en BLOCK.
+                 ; Ejemplo: (print("Cuenta : ", count) set count -> (count + 1)).
+                 (evaluar-while condicion (cons primera-exp resto-exps) amb)
+
+                 )
+
+      ;; --------------------------------- FOR -----------------------------------
+
+      ; for (<inicializacion>; <condicion>; <actualizacion>) { <exp>; ... }:
+      ; llegan los tres componentes, la primera expresion del cuerpo y la lista
+      ; con las demas. Todo se evalua en el mismo ambiente donde esta el for.
+      ; Ejemplo: for (set i -> 1; (i <= 3); set i -> (i + 1)) { print(i); }
+      ;   escribe 1, 2 y 3 y deja i = 4.
+      (exp-for (inicializacion condicion actualizacion primera-exp resto-exps)
+
+               ; Paso 1 del enunciado: "Se ejecuta la inicializacion una sola
+               ; vez, antes de comenzar el ciclo". let la evalua primero y
+               ; despues su cuerpo hace el ciclo con evaluar-for.
+               ; Ejemplo: set i -> 1 deja i = 1.
+               (let ((inicio (evaluar-expresion inicializacion amb)))
+
+                 ; cons junta el cuerpo en una sola lista, como en BLOCK y while.
+                 ; Ejemplo: (set result -> (result * i)).
+                 (evaluar-for condicion actualizacion (cons primera-exp resto-exps) amb)
+
+                 )
+
+               )
+
+      ;; -------------------------------- SWITCH ---------------------------------
+
+      ; switch <exp> { case <valor>: { <cuerpo> } ... default: { <cuerpo> } }:
+      ; llegan la expresion a comparar, la lista de valores de los case, la
+      ; lista de sus cuerpos y el cuerpo del default. La expresion se evalua
+      ; una sola vez y evaluar-switch busca el primer case que coincida.
+      ; Ejemplo: switch color { case "rojo": { "Detente" } default: { "?" } }
+      ;   con color = "rojo" da "Detente".
+      (exp-switch (exp valores-case cuerpos-case cuerpo-default)
+
+                  ; Se evalua la expresion y se recorren los case con su valor.
+                  ; Ejemplo: color da "rojo".
+                  (evaluar-switch (evaluar-expresion exp amb)
+                                  valores-case cuerpos-case cuerpo-default amb)
+
+                  )
+
+      ;; ---------------------------- INSTANCIAS SAT -----------------------------
+
+      ; FNC <numero> ( <clausula> and ... ): una instancia SAT es un valor
+      ; expresado, asi que evaluarla da la estructura de datos propia
+      ; instancia-sat, con el numero de variables y la lista de clausulas.
+      ; Ejemplo: FNC 2 ((1 or 2) and (-1))  llega como
+      ;   num-variables = 2, primera-clausula = (una-clausula 1 (2)),
+      ;   resto-clausulas = ((una-clausula -1 ()))
+      ; y da (una-instancia-sat 2 '((1 2) (-1))).
+      (exp-fnc (num-variables primera-clausula resto-clausulas)
+
+               ; cons junta la primera clausula con las demas y map convierte
+               ; cada una en su lista de literales.
+               ; Ejemplo: ((una-clausula 1 (2)) (una-clausula -1 ())) da ((1 2) (-1)).
+               (una-instancia-sat num-variables
+                                  (map clausula->literales
+                                       (cons primera-clausula resto-clausulas)))
+
+               )
+
+      )
+
+    )
+
+  )
+
+
+;; -------------------------------- WHILE ----------------------------------
+
+; Hace el ciclo while con recursion, en el orden que explica el enunciado:
+; "La condicion se evalua antes de cada iteracion. Si el resultado de la
+; condicion es diferente de cero (i.e., True), se ejecuta el bloque; si es
+; igual a cero (i.e., False), el ciclo termina". Para saber si la condicion es
+; verdadera usa valor-verdadero?, la misma regla del if (False y 0 son falsos).
+; Despues de cada vuelta se llama a si misma, como el loop del begin-exp y del
+; iota de la clase 16. La llamada recursiva es lo ultimo que hace, asi que un
+; ciclo largo no llena la memoria.
+; El while solo causa efectos (cambia variables, muestra en pantalla), asi que
+; al terminar devuelve 1, como la asignacion set ("cualquier valor simbolico").
+; Ejemplo: con count = 1, (evaluar-while (count <= 3) (set count -> (count + 1)) amb)
+;   hace 3 vueltas, deja count = 4 y da 1.
+(define evaluar-while
+
+  ; Recibe la condicion (sin evaluar), el cuerpo como lista de expresiones y
+  ; el ambiente.
+  ; Ejemplo: condicion = (count <= 3), cuerpo = (set count -> (count + 1)).
+  (lambda (condicion cuerpo amb)
+
+    ; Se evalua la condicion antes de cada vuelta.
+    ; Ejemplo: con count = 1, (count <= 3) da #t.
+    (if (valor-verdadero? (evaluar-expresion condicion amb))
+
+        ; Si es verdadera, let ejecuta primero el cuerpo en orden con
+        ; evaluar-secuencia y despues se vuelve a empezar.
+        ; Ejemplo: set count -> (count + 1) deja count = 2 y se vuelve a preguntar.
+        (let ((vuelta (evaluar-secuencia cuerpo amb)))
+
+          (evaluar-while condicion cuerpo amb)
+
+          )
+
+        ; Si es falsa, el ciclo termina y devuelve 1. Si es falsa desde el
+        ; principio, el cuerpo no se ejecuta ni una vez.
+        ; Ejemplo: con count = 4, (count <= 3) da #f y el while da 1.
+        1
+
+        )
+
+    )
+
+  )
+
+
+;; --------------------------------- FOR -----------------------------------
+
+; Hace el ciclo for con recursion, igual que evaluar-while pero con la
+; actualizacion despues del cuerpo, en el orden que da el enunciado (la
+; inicializacion, el paso 1, ya la hizo exp-for):
+;   2. Se evalua la condicion. Si es verdadera se ejecuta el cuerpo; si es
+;      falsa, el ciclo termina.
+;   3. Se ejecuta la actualizacion de la variable de control.
+;   4. Se vuelve al paso de evaluacion de la condicion.
+; Para la condicion usa valor-verdadero?, la misma regla del if y del while.
+; Como el while, solo causa efectos y al terminar devuelve 1.
+; Ejemplo: con i = 1, (evaluar-for (i <= 3) (set i -> (i + 1)) cuerpo amb)
+;   ejecuta el cuerpo con i = 1, 2 y 3, deja i = 4 y da 1.
+(define evaluar-for
+
+  ; Recibe la condicion y la actualizacion (sin evaluar), el cuerpo como
+  ; lista de expresiones y el ambiente.
+  ; Ejemplo: condicion = (i <= 3), actualizacion = set i -> (i + 1).
+  (lambda (condicion actualizacion cuerpo amb)
+
+    ; Paso 2: se evalua la condicion antes de cada vuelta.
+    ; Ejemplo: con i = 1, (i <= 3) da #t.
+    (if (valor-verdadero? (evaluar-expresion condicion amb))
+
+        ; Si es verdadera, let ejecuta primero el cuerpo en orden con
+        ; evaluar-secuencia.
+        ; Ejemplo: set result -> (result * i).
+        (let ((vuelta (evaluar-secuencia cuerpo amb)))
+
+          ; Paso 3: despues del cuerpo se ejecuta la actualizacion.
+          ; Ejemplo: set i -> (i + 1) deja i = 2.
+          (let ((paso (evaluar-expresion actualizacion amb)))
+
+            ; Paso 4: se vuelve a evaluar la condicion.
+            ; Ejemplo: se pregunta otra vez (i <= 3) con i = 2.
+            (evaluar-for condicion actualizacion cuerpo amb)
+
+            )
+
+          )
+
+        ; Si es falsa, el ciclo termina y devuelve 1. "Si la condicion es
+        ; falsa desde la primera evaluacion, el cuerpo del ciclo no se ejecuta".
+        ; Ejemplo: con i = 4, (i <= 3) da #f y el for da 1.
+        1
+
+        )
+
+    )
+
+  )
+
+
+;; -------------------------------- SWITCH ---------------------------------
+
+; Busca el case que corresponde, como dice el enunciado: "La expresion
+; evaluada se compara con los valores de cada clausula case. Se ejecuta
+; unicamente el bloque correspondiente a la primera coincidencia; si no existe
+; ninguna, se ejecuta el bloque default". Recorre las dos listas paralelas
+; (valores y cuerpos) con null?, car y cdr, como las funciones recursivas
+; sobre listas de clase. Para comparar usa la misma primitiva == del lenguaje,
+; asi que 2 y 2.0 coinciden y las cadenas se comparan por su contenido.
+; Ejemplo: con valor = "verde", valores = ("rojo" "verde") y cuerpos =
+;   ("Detente" "Sigue"), el primer case no coincide, el segundo si y da "Sigue".
+(define evaluar-switch
+
+  ; Recibe el valor ya evaluado, la lista de valores de los case (sin
+  ; evaluar), la lista de sus cuerpos, el cuerpo del default y el ambiente.
+  ; Ejemplo: valor = "verde", valores = ("rojo" "verde").
+  (lambda (valor valores cuerpos cuerpo-default amb)
+
+    ; Revisamos los casos uno por uno.
+    (cond
+
+      ; Si ya no quedan case, ninguno coincidio: se ejecuta el default.
+      ; Ejemplo: con "azul" y ningun case "azul" da "Color desconocido".
+      [(null? valores) (evaluar-expresion cuerpo-default amb)]
+
+      ; Si el primer case coincide, se ejecuta SOLO su cuerpo.
+      ; Ejemplo: "verde" == "verde" da #t y se evalua "Sigue".
+      [(aplicar-primitiva-binaria (primitiva-igual) valor (evaluar-expresion (car valores) amb))
+       (evaluar-expresion (car cuerpos) amb)]
+
+      ; Si no, se sigue buscando en los demas case.
+      ; Ejemplo: "verde" con "rojo" no coincide y se pasa a ("verde").
+      [else (evaluar-switch valor (cdr valores) (cdr cuerpos) cuerpo-default amb)]
+
       )
 
     )
@@ -1843,7 +2218,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en int a = 10;  tipo-declarado = (tipo-entero), valor = 10, nombre = a.
   (lambda (tipo-declarado valor nombre)
 
-    ; cases mira cual de los cinco tipos se declaro.
+    ; cases mira cual de los seis tipos se declaro.
     ; Ejemplo: en string nombre = "Ana";  llega (tipo-cadena).
     (cases tipo tipo-declarado
 
@@ -1940,6 +2315,28 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; void: no se valida nada, acepta cualquier valor, como dice el enunciado.
       ; Ejemplo: void sinTipo = 5;  y  void sinTipo = "hola";  pasan los dos.
       (tipo-void () valor)
+
+      ;; ---------------------------------- sat ---------------------------------
+
+      ; sat: el valor debe ser una instancia SAT, es decir, la estructura que
+      ; da un FNC al evaluarse.
+      ; Ejemplo: sat x = FNC 2 ((1 or 2));  pasa, pero  sat x = 5;  no pasa.
+      (tipo-sat ()
+
+                ; instancia-sat? es el predicado que crea define-datatype.
+                ; Ejemplo: (instancia-sat? (una-instancia-sat 2 '((1 2)))) da #t.
+                (if (instancia-sat? valor)
+
+                    ; Si es una instancia SAT, devolvemos el valor tal cual.
+                    valor
+
+                    ; Si no, lanzamos el error con el nombre de la variable.
+                    ; Ejemplo: sat x = 5;  da "La variable x es sat y no puede guardar 5".
+                    (eopl:error 'validar-tipo "La variable ~s es sat y no puede guardar ~s" nombre valor)
+
+                    )
+
+                )
 
       )
 
@@ -2178,8 +2575,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 14 de <expresion> (exp-print en E41,
-;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48), 11 de
+;; <programa>), 6 de <tipo> (tipo-sat en E54), 18 de <expresion> (exp-print en E41,
+;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
+;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
+;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
 ;; <primitiva-binaria> y 4 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -2469,6 +2868,62 @@ PROGRAM {
 ; En el arbol salen la primera expresion y la lista con las demas; la palabra
 ; BLOCK, las llaves y los ";" no se guardan.
 (display (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); (a * a); }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  WHILE: produccion <expresion> -> exp-while
+;; ---------------------------------------------------------------------------
+
+; E49 - <expresion> -> exp-while                                   [WHILE]
+; En el arbol salen la condicion, la primera expresion del cuerpo y la lista
+; con las demas; la palabra while, los parentesis, las llaves y los ";" no se guardan.
+(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return while ((count <= 5)) { print(\"Cuenta : \", count); set count -> (count + 1); }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  FOR: produccion <expresion> -> exp-for
+;; ---------------------------------------------------------------------------
+
+; E50 - <expresion> -> exp-for                                     [FOR]
+; En el arbol salen la inicializacion, la condicion, la actualizacion, la
+; primera expresion del cuerpo y la lista con las demas.
+(display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  SWITCH: produccion <expresion> -> exp-switch
+;; ---------------------------------------------------------------------------
+
+; E51 - <expresion> -> exp-switch                                  [SWITCH]
+; En el arbol salen la expresion, la lista de valores de los case, la lista
+; de sus cuerpos y el cuerpo del default.
+(display (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  INSTANCIAS SAT: producciones <expresion> -> exp-fnc y <clausula> -> una-clausula
+;; ---------------------------------------------------------------------------
+
+; E52 - <expresion> -> exp-fnc y <clausula> -> una-clausula        [INSTANCIAS SAT]
+; La instancia satisfactible del enunciado, con 4 variables y 5 clausulas.
+; En el arbol salen el numero de variables, la primera clausula y la lista
+; con las demas; cada clausula sale con su primer literal y la lista de los
+; demas. Las palabras FNC, and, or y los parentesis no se guardan.
+(display (scan&parse "GLOBALS { void x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E53 - <expresion> -> exp-fnc, con clausulas de un solo literal   [INSTANCIAS SAT]
+; La instancia insatisfactible del enunciado: (x or y) and (no x) and (no y).
+(display (scan&parse "GLOBALS { void x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E54 - <tipo> -> tipo-sat                                         [TIPOS] [INSTANCIAS SAT]
+; El ejemplo del tipo sat del enunciado: sat problema = FNC 3 ((1 or -2) and (2));
+(display (scan&parse "GLOBALS { sat problema = FNC 3 ((1 or -2) and (2)); } PROGRAM { proc main () { return problema; } }"))
 (display "\n")
 
 
@@ -2990,6 +3445,127 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  WHILE
+;; ---------------------------------------------------------------------------
+
+; P71 - El ejemplo while del enunciado: cuenta de 1 hasta max_num mostrando
+; cada valor; al salir, count quedo en 6.
+; Resultado: Cuenta : 1 ... Cuenta : 5  y despues 6
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; } PROGRAM { proc main () { return LOCALS { int count = 1; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; count; }; } }")))
+(display "\n")
+
+; P72 - Factorial con while dentro de un procedimiento, con LOCALS.
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while ((i <= num)) { set result -> (result * i); set i -> (i + 1); }; result; }; } } PROGRAM { proc main () { return evaluar factorial (5) finEval; } }")))
+(display "\n")
+
+; P73 - Si la condicion es falsa desde el principio, el cuerpo no se ejecuta.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 10; } { while ((x < 5)) { set x -> 0; }; x; }; } }")))
+(display "\n")
+
+; P74 - La condicion puede ser una variable bool que el cuerpo cambia.
+; Resultado: 3
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { set vueltas -> (vueltas + 1); set seguir -> (vueltas < 3); }; vueltas; }; } }")))
+(display "\n")
+
+; P75 - Como set, el while solo causa efectos y devuelve 1.
+; Resultado: 1
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return while (False) { 5; }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  FOR
+;; ---------------------------------------------------------------------------
+
+; P76 - El programa de iteracion completo del enunciado: un while que cuenta
+; hasta max_num y un factorial hecho con for.
+; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120 y despues 120
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; set fact -> evaluar factorial (5) finEval; print(\"El factorial de 5 es: \", fact); }; } }")))
+(display "\n")
+
+; P77 - El ejemplo for del adendo: resultado = 1 * 2 * 3 * 4 * 5.
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; resultado; }; } }")))
+(display "\n")
+
+; P78 - Orden del for: el cuerpo se ejecuta antes de la actualizacion, asi
+; que muestra i = 1, 2 y 3, y al salir i quedo en 4.
+; Resultado: i = 1, i = 2, i = 3 y despues 4
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; } { for (set i -> 1; (i <= 3); set i -> (i + 1)) { print(\"i = \", i); }; i; }; } }")))
+(display "\n")
+
+; P79 - Si la condicion es falsa desde la primera evaluacion, el cuerpo no se
+; ejecuta, pero la inicializacion si (una vez): i = 10 y x sigue en 0.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; int x = 0; } { for (set i -> 10; (i < 5); set i -> (i + 1)) { set x -> 99; }; (i + x); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  SWITCH
+;; ---------------------------------------------------------------------------
+
+; P80 - El ejemplo switch del enunciado con color = "rojo".
+; Resultado: Detente
+(display (evaluar-programa (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
+(display "\n")
+
+; P81 - Si ningun case coincide, se ejecuta el default.
+; Resultado: Color desconocido
+(display (evaluar-programa (scan&parse "GLOBALS { string color = \"azul\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
+(display "\n")
+
+; P82 - switch con numeros: compara igual que ==, asi que 2.0 coincide con el case 2.
+; Resultado: dos
+(display (evaluar-programa (scan&parse "GLOBALS { float opcion = 2.0; } PROGRAM { proc main () { return switch opcion { case 1: { \"uno\" } case 2: { \"dos\" } default: { \"otro\" } }; } }")))
+(display "\n")
+
+; P83 - Solo se ejecuta el bloque de la primera coincidencia: hay dos case 2,
+; pero solo sale el print del primero.
+; Resultado: primero  y despues primero
+(display (evaluar-programa (scan&parse "GLOBALS { int x = 2; } PROGRAM { proc main () { return switch x { case 1: { print(\"uno\") } case 2: { print(\"primero\") } case 2: { print(\"segundo\") } default: { print(\"otro\") } }; } }")))
+(display "\n")
+
+; P84 - switch dentro de un procedimiento, con un BLOCK en un case para
+; ejecutar varias instrucciones.
+; Resultado: Avance  y despues 1
+(display (evaluar-programa (scan&parse "GLOBALS { proc semaforo = lambda (string c) { return switch c { case \"verde\": { BLOCK { print(\"Avance\"); 1; } } default: { 0 } }; } } PROGRAM { proc main () { return evaluar semaforo (\"verde\") finEval; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  INSTANCIAS SAT: ESTRUCTURA DE DATOS Y TIPO sat
+;; ---------------------------------------------------------------------------
+
+; P85 - La instancia satisfactible del enunciado, guardada en una variable sat:
+; al evaluarla queda la estructura instancia-sat, con el numero de variables
+; y una lista de literales por clausula.
+; Resultado: #(struct:una-instancia-sat 4 ((1 -2 3 4) (-2 3) (-1 -2 -3) (3 4) (2)))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return x; } }")))
+(display "\n")
+
+; P86 - Es una estructura de datos, no una cadena: instancia-sat? la reconoce.
+; Resultado: #(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }")))
+(display "\n")
+(display (instancia-sat? (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }"))))
+(display "\n")
+
+; P87 - Como valor expresado, una instancia sirve de argumento y de valor de
+; retorno de un procedimiento con un parametro sat.
+; Resultado: #(struct:una-instancia-sat 1 ((1) (-1)))
+(display (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return evaluar identidad (FNC 1 ((1) and (-1))) finEval; } }")))
+(display "\n")
+
+; P88 - Una variable sat se puede modificar con otra instancia SAT.
+; Resultado: #(struct:una-instancia-sat 3 ((1 2 3)))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { set x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3091,5 +3667,34 @@ PROGRAM {
 ; dice el enunciado: una cadena no se puede comparar con >.   [PRIMITIVAS BINARIAS]
 ; Resultado: >: contract violation ... "hola"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"hola\" > 1); } }"))
+
+; X23 - while con el cuerpo vacio: debe tener por lo menos una expresion.   [WHILE]
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "}"
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while ((x < 3)) { }; } }"))
+
+; X24 - for sin uno de sus tres componentes: los tres son obligatorios.   [FOR]
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ";"
+(evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return for (set i -> 1; ; set i -> (i + 1)) { i; }; } }"))
+
+; X25 - switch sin default: el enunciado dice que "Debe incluir una clausula default".   [SWITCH]
+; El parser esperaba otro case o la palabra default antes de la "}".
+; Resultado: parsing: at line 1: nonterminal <arbno...> can't begin with ... "}"
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return switch x { case 1: { \"uno\" } }; } }"))
+
+; X26 - Una instancia SAT sin clausulas: debe tener por lo menos una.   [INSTANCIAS SAT]
+; Resultado: parsing: at line 1: nonterminal <clausula> can't begin with ... ")"
+(scan&parse "GLOBALS { void x = FNC 2 (); } PROGRAM { proc main () { return 0; } }")
+
+; X27 - Una clausula sin literales: "Una clausula contiene uno o mas literales".   [INSTANCIAS SAT]
+; Resultado: parsing: at line 1: looking for numero, found ... ")" in production ...
+(scan&parse "GLOBALS { void x = FNC 2 ((1 or 2) and ()); } PROGRAM { proc main () { return 0; } }")
+
+; X28 - Una variable sat solo acepta instancias SAT.                [TIPOS] [INSTANCIAS SAT]
+; Resultado: validar-tipo: La variable x es sat y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { sat x = 5; } PROGRAM { proc main () { return x; } }"))
+
+; X29 - Al modificar una variable sat tambien se valida el tipo.    [TIPOS] [INSTANCIAS SAT] [ASIGNACION]
+; Resultado: validar-tipo: La variable x es sat y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return set x -> \"hola\"; } }"))
 
 |#
