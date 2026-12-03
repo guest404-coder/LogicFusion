@@ -1821,7 +1821,7 @@
                            (resolver-sat valor)
 
                            (eopl:error 'solve
-                                       "solve debe recibir una instancia SAT y recibio ~s" valor)
+                                       "solve debe recibir una instancia SAT y recibio ~a" (valor->texto valor))
 
                            )
 
@@ -1860,8 +1860,8 @@
                              (if (and (integer? valor) (exact? valor) (>= valor 0))
                                  (crear-vector-de-racket (make-vector valor 'sin-inicializar))
                                  (eopl:error 'make-vector
-                                             "El tamano debe ser un entero mayor o igual que 0 y recibio ~s"
-                                             valor)))
+                                             "El tamano debe ser un entero mayor o igual que 0 y recibio ~a"
+                                             (valor->texto valor))))
 
       ;; ------------------------------ DICCIONARIOS -----------------------------
 
@@ -1897,7 +1897,7 @@
 
     (if (diccionario? valor)
         valor
-        (eopl:error primitiva "Debe recibir un diccionario y recibio ~s" valor))
+        (eopl:error primitiva "Debe recibir un diccionario y recibio ~a" (valor->texto valor)))
 
     )
 
@@ -1986,7 +1986,7 @@
 
       ; La clave ya estaba: damos error por repetida.
       [(not (eqv? (buscar-par (car claves) pares) #f))
-       (eopl:error 'diccionario "Las claves deben ser unicas y ~s esta repetida" (car claves))]
+       (eopl:error 'diccionario "Las claves deben ser unicas y ~a esta repetida" (valor->texto (car claves)))]
 
       ; Si no, agregamos el par al final y seguimos.
       [else (armar-pares (cdr claves) (cdr valores)
@@ -2015,15 +2015,15 @@
 
       ; La clave no es de tipo T: damos error.
       [(not (tipo-coincide? (tipo-de-diccionario d 1) clave))
-       (eopl:error primitiva "El diccionario es dict<~a,~a> y la clave ~s no es de tipo ~a"
+       (eopl:error primitiva "El diccionario es dict<~a,~a> y la clave ~a no es de tipo ~a"
                    (nombre-tipo (tipo-de-diccionario d 1)) (nombre-tipo (tipo-de-diccionario d 2))
-                   clave (nombre-tipo (tipo-de-diccionario d 1)))]
+                   (valor->texto clave) (nombre-tipo (tipo-de-diccionario d 1)))]
 
       ; El valor no es de tipo U: damos error.
       [(not (tipo-coincide? (tipo-de-diccionario d 2) valor))
-       (eopl:error primitiva "El diccionario es dict<~a,~a> y el valor ~s no es de tipo ~a"
+       (eopl:error primitiva "El diccionario es dict<~a,~a> y el valor ~a no es de tipo ~a"
                    (nombre-tipo (tipo-de-diccionario d 1)) (nombre-tipo (tipo-de-diccionario d 2))
-                   valor (nombre-tipo (tipo-de-diccionario d 2)))]
+                   (valor->texto valor) (nombre-tipo (tipo-de-diccionario d 2)))]
 
       ; Los dos coinciden: lo aceptamos.
       [else #t]
@@ -2051,7 +2051,7 @@
 
     (if (vector-lf? valor)
         valor
-        (eopl:error primitiva "Debe recibir un vector y recibio ~s" valor))
+        (eopl:error primitiva "Debe recibir un vector y recibio ~a" (valor->texto valor)))
 
     )
 
@@ -2094,8 +2094,8 @@
       [(tipo-coincide? (tipo-de-vector v) valor) valor]
 
       ; Si no, damos error con el tipo del vector.
-      [else (eopl:error primitiva "El vector es vector<~a> y no puede guardar ~s"
-                        (nombre-tipo (tipo-de-vector v)) valor)]
+      [else (eopl:error primitiva "El vector es vector<~a> y no puede guardar ~a"
+                        (nombre-tipo (tipo-de-vector v)) (valor->texto valor))]
 
       )
 
@@ -2226,8 +2226,8 @@
                                                   (poner-par valor2 valor3 (pares-diccionario valor1)))))
                                      valor1)
                                    (eopl:error 'append-dict
-                                               "La clave ~s ya existe; para cambiar su valor se usa set-dict"
-                                               valor2))))
+                                               "La clave ~a ya existe; para cambiar su valor se usa set-dict"
+                                               (valor->texto valor2)))))
 
       )
 
@@ -2252,7 +2252,7 @@
 
     (if (list? valor)
         valor
-        (eopl:error primitiva "Debe recibir una lista y recibio ~s" valor))
+        (eopl:error primitiva "Debe recibir una lista y recibio ~a" (valor->texto valor)))
 
     )
 
@@ -2334,8 +2334,8 @@
 
           ; Con nombre-tipo escribimos el tipo como en el lenguaje.
           (eopl:error 'make-list
-                      "El elemento ~s no es de tipo ~a como los elementos de ~s"
-                      elem (nombre-tipo tipo-lista) lst)
+                      "El elemento ~a no es de tipo ~a como los elementos de ~a"
+                      (valor->texto elem) (nombre-tipo tipo-lista) (valor->texto lst))
 
           )
 
@@ -2366,8 +2366,8 @@
           lst1
 
           (eopl:error 'append
-                      "Las listas ~s y ~s no tienen el mismo tipo de elementos: ~a y ~a"
-                      lst1 lst2 (nombre-tipo tipo1) (nombre-tipo tipo2))
+                      "Las listas ~a y ~a no tienen el mismo tipo de elementos: ~a y ~a"
+                      (valor->texto lst1) (valor->texto lst2) (nombre-tipo tipo1) (nombre-tipo tipo2))
 
           )
 
@@ -2446,7 +2446,7 @@
       (primitiva-ref-dict ()
                           (let ((par (buscar-par valor2 (pares-diccionario (revisar-diccionario 'ref-dict valor1)))))
                             (if (eqv? par #f)
-                                (eopl:error 'ref-dict "La clave ~s no existe en el diccionario" valor2)
+                                (eopl:error 'ref-dict "La clave ~a no existe en el diccionario" (valor->texto valor2))
                                 (cadr par))))
 
       ; make-dict: armamos el diccionario con la lista de claves y la de valores (mismo tamano).
@@ -2475,79 +2475,77 @@
 
 ;; mostrar-valor :
 ;; Proposito:
-;; valor -> void : Escribimos un valor sin saltar de linea; los booleanos salen
-;; True/False, las listas (), los vectores [] y los diccionarios {}.
-;; Ejemplo: (mostrar-valor #t) escribe True.
+;; valor -> void : Escribimos un valor sin saltar de linea. Una cadena sola sale
+;; sin comillas, asi print("Hola") escribe Hola; los demas valores los
+;; escribimos con el texto que arma valor->texto.
+;; Ejemplo: (mostrar-valor #t) escribe True y (mostrar-valor "hola") escribe hola.
 (define mostrar-valor
+
+  (lambda (valor)
+
+    (if (string? valor)
+
+        ; Cadena sola: la escribimos tal cual, sin comillas.
+        (display valor)
+
+        ; Otro valor: con display escribimos su texto.
+        (display (valor->texto valor))
+
+        )
+
+    )
+
+  )
+
+
+;; valor->texto :
+;; Proposito:
+;; valor -> cadena : Armamos el texto de un valor como se escribe en LogicFusion:
+;; los booleanos True/False, las listas (), los vectores [], los diccionarios {}
+;; y las instancias SAT con FNC. Las cadenas van con comillas, asi un vector de
+;; cadenas vacias sale ["", ""] y no [, ]. Tambien lo usamos en los mensajes de
+;; error para no mostrar las estructuras de Racket.
+;; Ejemplo: (valor->texto (list "a" #t)) da "(\"a\" True)".
+(define valor->texto
 
   (lambda (valor)
 
     (cond
 
+      ; Cadena: entre comillas; con string-append pegamos cadenas.
+      [(string? valor) (string-append "\"" valor "\"")]
+
+      ; Numero: con number->string lo volvemos cadena.
+      [(number? valor) (number->string valor)]
+
       ; Booleano: True o False.
-      [(boolean? valor) (if valor (display "True") (display "False"))]
+      [(boolean? valor) (if valor "True" "False")]
+
+      ; Simbolo, como satisfactible en el resultado de solve: con symbol->string.
+      [(symbol? valor) (symbol->string valor)]
 
       ; Lista vacia: ().
-      [(null? valor) (display "()")]
+      [(null? valor) "()"]
 
-      ; Lista: entre parentesis y separada por espacios; con let hacemos todo en orden.
-      [(pair? valor)
-       (let ((abre (display "(")))
-         (let ((elementos (mostrar-elementos valor " ")))
-           (display ")")))]
+      ; Lista: entre parentesis y separada por espacios.
+      [(pair? valor) (string-append "(" (elementos->texto valor " ") ")")]
 
       ; Vector: entre corchetes y separado por comas.
       [(vector-lf? valor)
-       (let ((abre (display "[")))
-         (let ((elementos (if (= (tamano-vector valor) 0)
-                              #t
-                              (mostrar-elementos (lista-de-vector valor) ", "))))
-           (display "]")))]
+       (string-append "[" (elementos->texto (lista-de-vector valor) ", ") "]")]
 
       ; Diccionario: entre llaves, cada par como clave: valor.
       [(diccionario? valor)
-       (let ((abre (display "{")))
-         (let ((pares (if (null? (pares-diccionario valor))
-                          #t
-                          (mostrar-pares (pares-diccionario valor)))))
-           (display "}")))]
+       (string-append "{" (pares->texto (pares-diccionario valor)) "}")]
 
-      ; Otro valor: lo mostramos tal cual con display.
-      [else (display valor)]
+      ; Instancia SAT: como la escribimos con FNC.
+      [(instancia-sat? valor) (instancia->texto valor)]
 
-      )
+      ; Procedimiento: no mostramos la closure por dentro.
+      [(procval? valor) "<proc>"]
 
-    )
-
-  )
-
-
-;; mostrar-pares :
-;; Proposito:
-;; L -> bool : Escribimos los pares como clave: valor, separados por ", ".
-;; Ejemplo: (mostrar-pares '(("Juan" 25) ("Ana" 30))) escribe Juan: 25, Ana: 30
-(define mostrar-pares
-
-  (lambda (pares)
-
-    (let ((clave (mostrar-valor (car (car pares)))))
-      (let ((dos-puntos (display ": ")))
-        (let ((valor (mostrar-valor (cadr (car pares)))))
-
-          (if (null? (cdr pares))
-
-              ; Era el ultimo par: no escribimos mas.
-              #t
-
-              ; Quedan mas: ponemos coma y seguimos.
-              (let ((coma (display ", ")))
-                (mostrar-pares (cdr pares)))
-
-              )
-
-          )
-
-        )
+      ; Otro valor: no deberia pasar.
+      [else "<valor>"]
 
       )
 
@@ -2556,24 +2554,104 @@
   )
 
 
-;; mostrar-elementos :
+;; elementos->texto :
 ;; Proposito:
-;; L x cadena -> bool : Escribimos los elementos separados por el separador.
-;; Ejemplo: (mostrar-elementos (list #f #t) " ") escribe False True
-(define mostrar-elementos
+;; L x cadena -> cadena : Pegamos el texto de cada elemento con el separador
+;; entre ellos. Con una lista vacia damos "".
+;; Ejemplo: (elementos->texto (list #f #t) " ") da "False True".
+(define elementos->texto
 
   (lambda (lista separador)
 
-    (let ((primero (mostrar-valor (car lista))))
+    (cond
 
-      (if (null? (cdr lista))
+      ; No hay elementos.
+      [(null? lista) ""]
 
-          ; Era el ultimo: no escribimos mas.
-          #t
+      ; Es el ultimo: sin separador.
+      [(null? (cdr lista)) (valor->texto (car lista))]
 
-          ; Quedan mas: ponemos el separador y seguimos.
-          (let ((espacio (display separador)))
-            (mostrar-elementos (cdr lista) separador))
+      ; Quedan mas: el primero, el separador y el resto.
+      [else (string-append (valor->texto (car lista))
+                           separador
+                           (elementos->texto (cdr lista) separador))]
+
+      )
+
+    )
+
+  )
+
+
+;; pares->texto :
+;; Proposito:
+;; L -> cadena : Pegamos los pares como clave: valor, separados por ", ".
+;; Ejemplo: (pares->texto '(("Juan" 25) ("Ana" 30))) da "\"Juan\": 25, \"Ana\": 30".
+(define pares->texto
+
+  (lambda (pares)
+
+    (cond
+
+      ; No hay pares.
+      [(null? pares) ""]
+
+      ; Armamos el primer par y, si quedan mas, ponemos coma y seguimos.
+      [else (let ((par (string-append (valor->texto (car (car pares)))
+                                      ": "
+                                      (valor->texto (cadr (car pares))))))
+              (if (null? (cdr pares))
+                  par
+                  (string-append par ", " (pares->texto (cdr pares)))))]
+
+      )
+
+    )
+
+  )
+
+
+;; instancia->texto :
+;; Proposito:
+;; instancia -> cadena : Escribimos la instancia SAT como en el enunciado, con
+;; FNC, el numero de variables y las clausulas unidas con and.
+;; Ejemplo: (una-instancia-sat 2 '((1 -2) (2))) da "FNC 2 ((1 or -2) and (2))".
+(define instancia->texto
+
+  (lambda (instancia)
+
+    (cases instancia-sat instancia
+
+      (una-instancia-sat (num-variables clausulas)
+                         (string-append "FNC " (number->string num-variables)
+                                        " (" (clausulas->texto clausulas) ")"))
+
+      )
+
+    )
+
+  )
+
+
+;; clausulas->texto :
+;; Proposito:
+;; L -> cadena : Cada clausula va entre parentesis con sus literales unidos con
+;; or (usamos elementos->texto) y las clausulas van unidas con and.
+;; Ejemplo: (clausulas->texto '((1 -2) (2))) da "(1 or -2) and (2)".
+(define clausulas->texto
+
+  (lambda (clausulas)
+
+    ; La primera clausula entre parentesis.
+    (let ((primera (string-append "(" (elementos->texto (car clausulas) " or ") ")")))
+
+      (if (null? (cdr clausulas))
+
+          ; Era la ultima.
+          primera
+
+          ; Quedan mas: las unimos con and.
+          (string-append primera " and " (clausulas->texto (cdr clausulas)))
 
           )
 
@@ -3852,7 +3930,7 @@
                       (if (number? valor)
                           (- valor)
                           (eopl:error 'evaluar-expresion
-                                      "El menos unario solo se aplica a numeros y recibio ~s" valor))
+                                      "El menos unario solo se aplica a numeros y recibio ~a" (valor->texto valor)))
 
                       )
 
@@ -4338,7 +4416,7 @@
 
               ; Si no es procedimiento, damos error.
               (eopl:error 'evaluar-invocaciones
-                          "No se puede invocar porque no es un procedimiento: ~s" valor)
+                          "No se puede invocar porque no es un procedimiento: ~a" (valor->texto valor))
 
               )
 
@@ -4499,7 +4577,7 @@
 
                        valor
 
-                       (eopl:error 'validar-tipo "La variable ~s es int y no puede guardar ~s" nombre valor)
+                       (eopl:error 'validar-tipo "La variable ~s es int y no puede guardar ~a" nombre (valor->texto valor))
 
                        )
 
@@ -4515,7 +4593,7 @@
 
                          valor
 
-                         (eopl:error 'validar-tipo "La variable ~s es float y no puede guardar ~s" nombre valor)
+                         (eopl:error 'validar-tipo "La variable ~s es float y no puede guardar ~a" nombre (valor->texto valor))
 
                          )
 
@@ -4531,7 +4609,7 @@
 
                        valor
 
-                       (eopl:error 'validar-tipo "La variable ~s es string y no puede guardar ~s" nombre valor)
+                       (eopl:error 'validar-tipo "La variable ~s es string y no puede guardar ~a" nombre (valor->texto valor))
 
                        )
 
@@ -4547,7 +4625,7 @@
 
                          valor
 
-                         (eopl:error 'validar-tipo "La variable ~s es bool y no puede guardar ~s" nombre valor)
+                         (eopl:error 'validar-tipo "La variable ~s es bool y no puede guardar ~a" nombre (valor->texto valor))
 
                          )
 
@@ -4568,7 +4646,7 @@
 
                     valor
 
-                    (eopl:error 'validar-tipo "La variable ~s es sat y no puede guardar ~s" nombre valor)
+                    (eopl:error 'validar-tipo "La variable ~s es sat y no puede guardar ~a" nombre (valor->texto valor))
 
                     )
 
@@ -4584,7 +4662,7 @@
 
                      valor
 
-                     (eopl:error 'validar-tipo "La variable ~s es proc y no puede guardar ~s" nombre valor)
+                     (eopl:error 'validar-tipo "La variable ~s es proc y no puede guardar ~a" nombre (valor->texto valor))
 
                      )
 
@@ -4630,8 +4708,8 @@
             valor)
 
           ; Con ~a escribimos la cadena sin comillas, asi sale list<int>.
-          (eopl:error 'validar-tipo "La variable ~s es ~a y no puede guardar ~s"
-                      nombre (nombre-tipo tipo-declarado) valor)
+          (eopl:error 'validar-tipo "La variable ~s es ~a y no puede guardar ~a"
+                      nombre (nombre-tipo tipo-declarado) (valor->texto valor))
 
           )
 
@@ -5918,7 +5996,7 @@ PROGRAM {
 ;; ============================================================================
 ;; En cada prueba ejecutamos un programa completo con evaluar-programa y
 ;; mostramos el resultado con mostrar-valor, la misma funcion de print, para que
-;; salga como en el proyecto: True y False, [10, 20] y {Juan: 25}. Encima de
+;; salga como en el proyecto: True y False, [10, 20] y {"Juan": 25}. Encima de
 ;; cada una ponemos el resultado que debe salir.
 
 
@@ -6500,12 +6578,12 @@ PROGRAM {
 ; P85 - Guardamos la instancia satisfactible del proyecto en una variable sat:
 ; al evaluarla queda la estructura instancia-sat, con el numero de variables
 ; y una lista de literales por clausula.
-; Resultado: #(struct:una-instancia-sat 4 ((1 -2 3 4) (-2 3) (-1 -2 -3) (3 4) (2)))
+; Resultado: FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2))
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return x; } }")))
 (display "\n")
 
 ; P86 - Revisamos que es una estructura de datos, no una cadena: instancia-sat? la reconoce.
-; Resultado: #(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))  y despues True
+; Resultado: FNC 2 ((1 or 2) and (-1) and (-2))  y despues True
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }")))
 (display "\n")
 (mostrar-valor (instancia-sat? (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }"))))
@@ -6513,12 +6591,12 @@ PROGRAM {
 
 ; P87 - Como valor expresado, usamos una instancia de argumento y de valor de
 ; retorno de un procedimiento con un parametro sat.
-; Resultado: #(struct:una-instancia-sat 1 ((1) (-1)))
+; Resultado: FNC 1 ((1) and (-1))
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return identidad(FNC 1 ((1) and (-1))); } }")))
 (display "\n")
 
 ; P88 - Modificamos una variable sat con otra instancia SAT.
-; Resultado: #(struct:una-instancia-sat 3 ((1 2 3)))
+; Resultado: FNC 3 ((1 or 2 or 3))
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
 (display "\n")
 
@@ -6545,7 +6623,7 @@ PROGRAM {
 
 ; P92 - El resultado de solve es un valor void y lo podemos guardar en una
 ; variable; solve no modifica la instancia, que sigue igual.
-; Resultado: (satisfactible (True))  y despues #(struct:una-instancia-sat 1 ((1)))
+; Resultado: (satisfactible (True))  y despues FNC 1 ((1))
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { resultado -> solve(x); print(resultado); x; }; } }")))
 (display "\n")
 
@@ -6578,14 +6656,14 @@ PROGRAM {
 
 ; P96 - Probamos dict<string, int> con los pares del proyecto {"Juan": 25, "Ana": 30}.
 ; Al pasar la validacion, guardamos en el diccionario sus tipos (string e int).
-; Resultado: {Juan: 25, Ana: 30}
+; Resultado: {"Juan": 25, "Ana": 30}
 (mostrar-valor (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))
                              (crear-diccionario (list (list "Juan" 25) (list "Ana" 30))) 'edades))
 (display "\n")
 
 ; P97 - Revisamos que dict<string, void> acepta valores de cualquier tipo, como
 ; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del proyecto.
-; Resultado: {Nombre: Juan, Edad: 40, Casado: True}
+; Resultado: {"Nombre": "Juan", "Edad": 40, "Casado": True}
 (mostrar-valor (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-void))
                              (crear-diccionario (list (list "Nombre" "Juan") (list "Edad" 40) (list "Casado" #t))) 'datos))
 (display "\n")
@@ -6722,7 +6800,7 @@ PROGRAM {
 
 ; P119 - Revisamos que vector<void> acepta valores de cualquier tipo, como dice el proyecto
 ; ("excepto cuando se utiliza el tipo de dato void"); un vector puede empezar vacio.
-; Resultado: [1, hola, True]  y despues True
+; Resultado: [1, "hola", True]  y despues True
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<void> v = []; } PROGRAM { proc main () { return BLOCK { append-vector(v, 1); append-vector(v, \"hola\"); append-vector(v, True); print(v); ref-vector(v, 2); }; } }")))
 (display "\n")
 
@@ -6733,13 +6811,13 @@ PROGRAM {
 ;; Con print mostramos los diccionarios entre llaves, cada par como clave: valor.
 
 ; P120 - Probamos el literal del proyecto: dict<string, int> edades = {"Juan": 25, "Ana": 30};
-; Resultado: {Juan: 25, Ana: 30}  y despues 30
+; Resultado: {"Juan": 25, "Ana": 30}  y despues 30
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { print(edades); ref-dict(edades, \"Ana\"); }; } }")))
 (display "\n")
 
 ; P121 - Revisamos que dict<string, void> acepta valores de cualquier tipo, como
 ; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del proyecto.
-; Resultado: {Nombre: Juan, Edad: 40, Casado: True}  y despues 40
+; Resultado: {"Nombre": "Juan", "Edad": 40, "Casado": True}  y despues 40
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, void> datos = {\"Nombre\": \"Juan\", \"Edad\": 40, \"Casado\": True}; } PROGRAM { proc main () { return BLOCK { print(datos); ref-dict(datos, \"Edad\"); }; } }")))
 (display "\n")
 
@@ -6754,35 +6832,35 @@ PROGRAM {
 (display "\n")
 
 ; P124 - Probamos 6.0.4 set-dict: con 34 y despues 35, la clave queda con 35.
-; Resultado: {edad: 35}  y despues 35
+; Resultado: {"edad": 35}  y despues 35
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"edad\", 35); print(d); ref-dict(d, \"edad\"); }; } }")))
 (display "\n")
 
 ; P125 - Probamos 6.0.5 keys y 6.0.6 values: las claves y los valores, en el orden
 ; correspondiente; keys-dict y values-dict hacen lo mismo.
-; Resultado: ((Juan Ana) (25 30) (Juan Ana) (25 30))
+; Resultado: (("Juan" "Ana") (25 30) ("Juan" "Ana") (25 30))
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return (keys(d), values(d), keys-dict(d), values-dict(d)); } }")))
 (display "\n")
 
 ; P126 - Con append-dict agregamos un par nuevo al final.
-; Resultado: {Juan: 25, Ana: 30, Luis: 18}  y despues 18
+; Resultado: {"Juan": 25, "Ana": 30, "Luis": 18}  y despues 18
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { append-dict(d, \"Luis\", 18); print(d); ref-dict(d, \"Luis\"); }; } }")))
 (display "\n")
 
 ; P127 - Con make-dict creamos un diccionario "con claves y valores especificos".
-; Resultado: {Juan: 25, Ana: 30}  y despues 25
+; Resultado: {"Juan": 25, "Ana": 30}  y despues 25
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return BLOCK { print(d); ref-dict(d, \"Juan\"); }; } }")))
 (display "\n")
 
 ; P128 - Revisamos que los valores son mutables a traves de las claves: un procedimiento que
 ; recibe el diccionario y le hace set-dict cambia el mismo diccionario.
-; Resultado: {Juan: 26}  y despues 26
+; Resultado: {"Juan": 26}  y despues 26
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", ref-dict(e, \"Juan\") + 1); } } PROGRAM { proc main () { return BLOCK { cumplir(d); print(d); ref-dict(d, \"Juan\"); }; } }")))
 (display "\n")
 
 ; P129 - Probamos claves de tipo int, un diccionario adentro de un if y un diccionario
 ; vacio con {}: la "{" no choca con las llaves de los bloques.
-; Resultado: (dos 0)
+; Resultado: ("dos" 0)
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<int, string> numeros = {1: \"uno\", 2: \"dos\"}; } PROGRAM { proc main () { return (ref-dict(numeros, 2), length(keys(if (False) { {1: 1} } else { {} }))); } }")))
 (display "\n")
 
@@ -6799,7 +6877,7 @@ PROGRAM {
 (display "\n")
 
 ; P131 - Un parametro void no lo validamos: recibe un numero y despues una cadena.
-; Resultado: (5 hola)
+; Resultado: (5 "hola")
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc mismo = lambda (void x) { return x; } } PROGRAM { proc main () { return (mismo(5), mismo(\"hola\")); } }")))
 (display "\n")
 
@@ -6882,7 +6960,7 @@ PROGRAM {
 
 ; P144 - Usamos make-list con un elemento del mismo tipo que los de la lista, en
 ; cadenas y en booleanos.                                           [LISTAS]
-; Resultado: (z a b)  y despues (False True False)
+; Resultado: ("z" "a" "b")  y despues (False True False)
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<string> s = (\"a\", \"b\"); list<bool> b = (True, False); } PROGRAM { proc main () { return BLOCK { print(make-list(\"z\", s)); make-list(False, b); }; } }")))
 (display "\n")
 
@@ -6900,7 +6978,7 @@ PROGRAM {
 
 ; P147 - Una lista void puede mezclar tipos, asi que en make-list y append no la
 ; revisamos.                                                        [LISTAS] [TIPOS COMPUESTOS]
-; Resultado: (True 1 dos False False)
+; Resultado: (True 1 "dos" False False)
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, \"dos\"); } PROGRAM { proc main () { return append(make-list(True, l), (False, False)); } }")))
 (display "\n")
 
@@ -6908,7 +6986,7 @@ PROGRAM {
 ; mismo tipo: miramos el tipo con que se declaro la variable, no lo que
 ; tiene adentro. "a la variables de tipo void no se les debe hacer
 ; validacion de tipo alguna".                                      [LISTAS] [TIPOS COMPUESTOS]
-; Resultado: (a 1 2)  y despues (1 2 x y)
+; Resultado: ("a" 1 2)  y despues (1 2 "x" "y")
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", l)); append(l, (\"x\", \"y\")); }; } }")))
 (display "\n")
 
@@ -6920,13 +6998,13 @@ PROGRAM {
 
 ; P150 - Tambien lo probamos con el tipo de un parametro y con una variable de
 ; LOCALS que vamos cambiando con ->.                               [LISTAS] [PROCEDIMIENTOS] [LOCALS]
-; Resultado: (x 1 2)  y despues (a 1 2 True False)
+; Resultado: ("x" 1 2)  y despues ("a" 1 2 True False)
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc agregar = lambda (list<void> l) { return make-list(\"x\", l); } } PROGRAM { proc main () { return LOCALS { list<void> l = (1, 2); } { print(agregar((1, 2))); l -> make-list(\"a\", l); l -> append(l, (True, False)); l; }; } }")))
 (display "\n")
 
 ; P151 - Revisamos que un make-list o un append dentro de otro conserva el tipo de la
 ; list<void>, y una variable void que tiene una lista tampoco la revisamos. [LISTAS] [TIPOS COMPUESTOS]
-; Resultado: (a 1 1 2)  y despues (z True 3)
+; Resultado: ("a" 1 1 2)  y despues ("z" True 3)
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); void x = (True, 3); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", make-list(1, append(l, empty)))); make-list(\"z\", x); }; } }")))
 (display "\n")
 
@@ -7181,7 +7259,7 @@ PROGRAM {
 
 ; P177 - Revisamos que keys(d) y values(d) del adendo 6 siguen funcionando: con set-dict,
 ; dentro de un proc, y con values-dict cuando values es un vector.   [DICCIONARIOS]
-; Resultado: escribe (edad peso) y da (34 70),  (a b)  y despues (5)
+; Resultado: escribe ("edad" "peso") y da (34 70),  ("a" "b")  y despues (5)
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"peso\", 70); print(keys(d)); values(d); }; } }")))
 (display "\n")
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc claves = lambda (dict<string, int> d) { return keys(d); } } PROGRAM { proc main () { return claves({\"a\": 1, \"b\": 2}); } }")))
@@ -7258,7 +7336,7 @@ PROGRAM {
 ; P181 - Probamos main devolviendo un vector o un diccionario: los ejemplos del adendo 7
 ; (pag. 9) tal cual, un vector vacio y el diccionario edades de la pag. 2. [VECTORES] [DICCIONARIOS]
 ; Resultado: [10, 30, 40],  [10, -5, 20, 30, 40],  [10, 20, 30, 40],  [0, 0, 0],
-;            [],  {Juan: 25, Ana: 30}  y despues {}
+;            [],  {"Juan": 25, "Ana": 30}  y despues {}
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 1); } }")))
 (display "\n")
 (mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 1, -5); } }")))
@@ -7350,7 +7428,7 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return w -> 3; } }"))
 
 ; X16 - Asignamos un valor de otro tipo, el ejemplo del proyecto: a -> True.   [ASIGNACION] [TIPOS]
-; Resultado: validar-tipo: La variable a es int y no puede guardar #t
+; Resultado: validar-tipo: La variable a es int y no puede guardar True
 (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a -> True; } }"))
 
 ; X17 - Intentamos modificar una constante.                         [ASIGNACION] [CONSTANTES]
@@ -7428,7 +7506,7 @@ PROGRAM {
 
 ; X34 - Probamos list<int> con un elemento que no es int: el resultado de solve
 ; tiene la palabra satisfactible y una lista.                    [TIPOS COMPUESTOS]
-; Resultado: validar-tipo: La variable r es list<int> y no puede guardar (satisfactible (#t))
+; Resultado: validar-tipo: La variable r es list<int> y no puede guardar (satisfactible (True))
 (evaluar-programa (scan&parse "GLOBALS { list<int> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }"))
 
 ; X35 - Revisamos que un numero no sea una lista.                  [TIPOS COMPUESTOS]
@@ -7548,7 +7626,7 @@ PROGRAM {
 
 ; X63 - Tambien lo revisamos en una llamada recursiva: f(1) pasa, pero adentro
 ; f(True) le manda un booleano al parametro int.                    [PROCEDIMIENTOS RECURSIVOS] [TIPOS]
-; Resultado: validar-tipo: La variable n es int y no puede guardar #t
+; Resultado: validar-tipo: La variable n es int y no puede guardar True
 (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { return if (n == 0) { 0 } else { f(True) }; } } PROGRAM { proc main () { return f(1); } }"))
 
 ; X64 - Tambien lo revisamos en un procedimiento de LOCALS.       [LOCALS] [TIPOS]
@@ -7564,7 +7642,7 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } } PROGRAM { proc main () { return f(2) -> 5; } }"))
 
 ; X67 - Aplicamos el menos unario a algo que no es numero.         [VALORES]
-; Resultado: evaluar-expresion: El menos unario solo se aplica a numeros y recibio #t
+; Resultado: evaluar-expresion: El menos unario solo se aplica a numeros y recibio True
 (evaluar-programa (scan&parse "GLOBALS { bool activo = True; } PROGRAM { proc main () { return -activo; } }"))
 
 ; X68 - Pasamos un numero a concatenar, que solo recibe cadenas.   [PRIMITIVAS DE CADENAS]
@@ -7601,7 +7679,7 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return make-list(\"a\", nums); } }"))
 
 ; X75 - Probamos lo mismo con un parametro list<int>.               [LISTAS] [PROCEDIMIENTOS]
-; Resultado: append: Las listas (1 2) y (#t #t) no tienen el mismo tipo de elementos: int y bool
+; Resultado: append: Las listas (1 2) y (True True) no tienen el mismo tipo de elementos: int y bool
 (evaluar-programa (scan&parse "GLOBALS { proc unir = lambda (list<int> l) { return append(l, (True, True)); } } PROGRAM { proc main () { return unir((1, 2)); } }"))
 
 ; X76 - Ponemos dos ";" despues del return: es opcional, pero solo puede ir uno.   [RETURN]
