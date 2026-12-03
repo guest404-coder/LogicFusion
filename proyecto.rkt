@@ -61,6 +61,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-expresion
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-expresion
+;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
+;;                                  evaluar-expresion
 ;;   CONDICIONALES ................ gramatica, valor-verdadero?,
 ;;                                  evaluar-expresion
 ;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-expresion,
@@ -123,7 +125,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * de listas: empty?, empty, make-list, list?, head, tail, append,
 ;;     ref-list y length
 ;;   * de vectores y diccionarios: las que se propongan
-;;   * print con varios argumentos: print("Cuenta: ", count)
+;;   (print con varios argumentos YA ESTA HECHO: print("Cuenta : ", count))
 ;;
 ;; ----------------------------------------------------------------------------
 ;;  PROCEDIMIENTOS RECURSIVOS: YA IMPLEMENTADOS
@@ -231,6 +233,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-aplicacion>
 ;;             ::= <exp-locals>
 ;;             ::= <exp-block>
+;;             ::= <exp-print>
 ;;
 ;; <exp-numero> ::= <numero>
 ;;
@@ -257,6 +260,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;; <exp-block> ::= BLOCK "{" <expresion> ; {<expresion> ;}* "}"
+;;
+;; <exp-print> ::= print ( <expresion> {, <expresion>}* )
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -298,7 +303,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-sub1>
 ;;                    ::= <primitiva-longitud>
 ;;                    ::= <primitiva-negacion>
-;;                    ::= <primitiva-print>
 ;;
 ;; <primitiva-add1> ::= add1
 ;;
@@ -307,8 +311,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-longitud> ::= longitud
 ;;
 ;; <primitiva-negacion> ::= neg
-;;
-;; <primitiva-print> ::= print
 ;;
 ;;
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
@@ -514,9 +516,21 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
     ; Operacion de un operando, en notacion prefija: nombre y luego parentesis.
-    ; Ejemplos:  add1(x)    longitud(nombre)    print("Hola")
+    ; Ejemplos:  add1(x)    longitud(nombre)    neg(activo)
     (expresion (primitiva-unaria "(" expresion ")")
                exp-primitiva-unaria)
+
+    ;; --------------------------------- PRINT ---------------------------------
+
+    ; print con uno o varios argumentos separados por comas, como en los
+    ; ejemplos del enunciado: print("Cuenta : ", count). Antes print era una
+    ; primitiva unaria (un solo argumento); ahora tiene su propia produccion.
+    ; El primer argumento es obligatorio y el "(arbno "," expresion)" junta los
+    ; demas, igual que el begin de clase junta sus expresiones despues de la
+    ; primera.
+    ; Ejemplos:  print("Hola")    print("Cuenta : ", count)
+    (expresion ("print" "(" expresion (arbno "," expresion) ")")
+               exp-print)
 
     ;; ----------------------------- CONDICIONALES -----------------------------
 
@@ -628,10 +642,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; neg invierte un booleano: True pasa a False y al reves. Ejemplo: neg(activo)
     (primitiva-unaria ("neg") primitiva-negacion)
-
-    ; print muestra un valor en pantalla y ademas lo devuelve.
-    ; Ejemplo:  print("Bienvenidos a LogicFusion")
-    (primitiva-unaria ("print") primitiva-print)
 
     )
   )
@@ -1290,7 +1300,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en longitud("hola") prim = (primitiva-longitud) y valor = "hola".
   (lambda (prim valor)
 
-    ; cases mira cual de las cinco primitivas unarias llego.
+    ; cases mira cual de las cuatro primitivas unarias llego (print ahora es
+    ; una expresion aparte, exp-print, porque recibe varios argumentos).
     ; Ejemplo: en add1(x) llega (primitiva-add1).
     (cases primitiva-unaria prim
 
@@ -1310,48 +1321,76 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: neg(True) da #f, neg(False) da #t y neg(0) da #t.
       (primitiva-negacion () (not (valor-verdadero? valor)))
 
-      ; print: muestra el valor en pantalla y ademas lo devuelve.
-      ; Ejemplo: print("hola") escribe hola y devuelve "hola".
-      (primitiva-print ()
+      )
 
-                       ; let evalua primero lo que va entre sus parentesis y despues su cuerpo,
-                       ; asi que sirve para hacer las cosas en orden: mostrar, saltar de linea
-                       ; y al final devolver el valor.
-                       ; Ejemplo: print(42) primero escribe 42 y despues devuelve 42.
-                       (let
+    )
 
-                           (
+  )
 
-                            ; Si es un booleano, se muestra como en LogicFusion y no como en Racket.
-                            ; Ejemplo: #t se muestra True y #f se muestra False.
-                            ; Cualquier otro valor se muestra tal cual.
-                            ; Ejemplo: print(42) escribe 42 y print("hola") escribe hola.
-                            (mostrado (if (boolean? valor)
-                                          (if valor (display "True") (display "False"))
-                                          (display valor)))
 
-                            )
 
-                         (let
 
-                             (
+;; ============================================================================
+;;  PRINT
+;; ============================================================================
+;; print muestra en una misma linea uno o varios valores, uno detras del otro,
+;; salta de linea y devuelve el ultimo valor, para poder usar print dentro de
+;; otra expresion. Con un solo argumento hace lo mismo que antes.
+;; Ejemplo: print("Cuenta : ", 3) escribe  Cuenta : 3  y devuelve 3.
 
-                              ; Saltamos de linea para que lo siguiente salga abajo, con
-                              ; (display "\n") como en los ejemplos de clase.
-                              ; Ejemplo: dos print seguidos salen en dos lineas distintas.
-                              (salto (display "\n"))
+; Muestra UN valor en pantalla, sin saltar de linea. Los booleanos se muestran
+; como en LogicFusion y no como en Racket.
+; Ejemplo: (mostrar-valor #t) escribe True y (mostrar-valor 42) escribe 42.
+(define mostrar-valor
 
-                              )
+  ; Recibe el valor ya evaluado.
+  ; Ejemplo: valor = "Cuenta : ".
+  (lambda (valor)
 
-                           ; Devolvemos el mismo valor, para poder usar print dentro de otra expresion.
-                           ; Ejemplo: ("total: " concat print("5")) muestra 5 y luego concatena.
-                           valor
+    ; Si es un booleano, se escribe True o False; cualquier otro valor tal cual.
+    ; Ejemplo: #f se escribe False y "hola" se escribe hola.
+    (if (boolean? valor)
+        (if valor (display "True") (display "False"))
+        (display valor))
 
-                           )
+    )
 
-                         )
+  )
 
-                       )
+
+; Muestra todos los valores de la lista en la misma linea, en orden, salta de
+; linea al final y devuelve el ultimo. Recorre la lista con null?, car y cdr,
+; como las funciones recursivas sobre listas vistas en clase.
+; Ejemplo: (imprimir-valores (list "Cuenta : " 3)) escribe  Cuenta : 3  y da 3.
+(define imprimir-valores
+
+  ; Recibe la lista de valores ya evaluados (por lo menos uno).
+  ; Ejemplo: valores = ("Cuenta : " 3).
+  (lambda (valores)
+
+    ; let evalua primero lo que va entre sus parentesis y despues su cuerpo,
+    ; asi que sirve para hacer las cosas en orden: primero se muestra el
+    ; primer valor y despues se sigue.
+    ; Ejemplo: con ("Cuenta : " 3) primero escribe Cuenta :
+    (let ((mostrado (mostrar-valor (car valores))))
+
+      ; Si era el ultimo valor, se salta de linea y se devuelve ese valor.
+      ; Ejemplo: con (3) se escribe el salto y se devuelve 3.
+      (if (null? (cdr valores))
+
+          ; (display "\n") salta de linea, como en los ejemplos de clase.
+          ; Ejemplo: dos print seguidos salen en dos lineas distintas.
+          (let ((salto (display "\n")))
+
+            (car valores)
+
+            )
+
+          ; Si quedan mas, se siguen mostrando en la misma linea.
+          ; Ejemplo: despues de "Cuenta : " sigue con (3).
+          (imprimir-valores (cdr valores))
+
+          )
 
       )
 
@@ -1657,6 +1696,22 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                  ; lista, y evaluar-secuencia las evalua en orden en el mismo amb.
                  ; Ejemplo: (print("Funcion square") (x * x)).
                  (evaluar-secuencia (cons primera-exp resto-exps) amb)
+
+                 )
+
+      ;; --------------------------------- PRINT ---------------------------------
+
+      ; print(<exp>, <exp>, ...): se evaluan todos los argumentos en orden y
+      ; imprimir-valores los muestra en una misma linea y devuelve el ultimo.
+      ; Ejemplo: print("Cuenta : ", count)  con count = 3 escribe  Cuenta : 3  y da 3.
+      (exp-print (primera-exp resto-exps)
+
+                 ; cons junta el primer argumento con los demas y map evalua cada
+                 ; uno, igual que los argumentos de una invocacion.
+                 ; Ejemplo: ("Cuenta : " count) da ("Cuenta : " 3).
+                 (imprimir-valores
+                  (map (lambda (argumento) (evaluar-expresion argumento amb))
+                       (cons primera-exp resto-exps)))
 
                  )
 
@@ -2096,9 +2151,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 13 de <expresion> (exp-locals en E45 y E46,
-;; exp-asignacion en E47, exp-block en E48), 11 de
-;; <primitiva-binaria> y 5 de <primitiva-unaria>.
+;; <programa>), 5 de <tipo>, 14 de <expresion> (exp-print en E41,
+;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48), 11 de
+;; <primitiva-binaria> y 4 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -2308,8 +2363,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return neg(True); } }"))
 (display "\n")
 
-; E41 - <primitiva-unaria> -> primitiva-print                      [PRIMITIVAS UNARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return print(\"hola\"); } }"))
+; E41 - <expresion> -> exp-print, con varios argumentos           [PRINT]
+; print ya no es una primitiva unaria: en el arbol sale exp-print con el
+; primer argumento y la lista con los demas.
+(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return print(\"Cuenta : \", count); } }"))
 (display "\n")
 
 
@@ -2858,6 +2915,28 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  PRINT CON VARIOS ARGUMENTOS
+;; ---------------------------------------------------------------------------
+
+; P64 - print con dos argumentos, como en el ejemplo del while del enunciado:
+; se muestran en la misma linea y devuelve el ultimo (count).
+; Resultado: Cuenta : 1  y despues 1
+(display (evaluar-programa (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return print(\"Cuenta : \", count); } }")))
+(display "\n")
+
+; P65 - print con valores de varios tipos: los booleanos salen como True y False.
+; Resultado: Activo: True total: 2.5  y despues 2.5
+(display (evaluar-programa (scan&parse "GLOBALS { bool activo = True; float total = 2.5; } PROGRAM { proc main () { return print(\"Activo: \", activo, \" total: \", total); } }")))
+(display "\n")
+
+; P66 - Varios print en un BLOCK con una asignacion en medio, como el ejemplo
+; del factorial del enunciado.
+; Resultado: El valor es: 1, El valor es: 5 y despues 5
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { print(\"El valor es: \", a); set a -> 5; print(\"El valor es: \", a); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -2949,5 +3028,10 @@ PROGRAM {
 ; La gramatica exige una expresion despues de BLOCK {, asi que lo revisa el parser.
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "}"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { }; } }"))
+
+; X21 - print sin ningun argumento.                                [PRINT]
+; La gramatica exige por lo menos un argumento, asi que lo revisa el parser.
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ")"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return print(); } }"))
 
 |#

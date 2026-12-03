@@ -19,7 +19,7 @@ expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **63 pruebas** y **20 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **66 pruebas** y **21 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -162,6 +162,34 @@ de la clase 16 (`begin <expresion> {; <expresion>}* end`):
   asignaciones en orden que cambian una variable de `GLOBALS`, y un `BLOCK`
   de una sola expresión) y el caso de error `X20` (un `BLOCK` vacío)
 - no se usó nada nuevo: solo `cons` y la `evaluar-secuencia` que ya existía
+
+`print` con varios argumentos, como en los ejemplos del enunciado
+(`print("Cuenta : ", count)` en el `while` y
+`print("El factorial de 5 es: ", fact)`):
+
+- `print` dejó de ser una primitiva unaria, que solo recibe un argumento, y
+  pasó a tener su propia producción,
+  `print ( <expresion> {, <expresion>}* )`, constructor `exp-print`. El
+  primer argumento es obligatorio y el `arbno` junta los demás, así que un
+  `print()` vacío lo rechaza el parser. Las primitivas unarias quedaron en
+  cuatro: `add1`, `sub1`, `longitud` y `neg`
+- `mostrar-valor`, que escribe un valor sin saltar de línea; los booleanos
+  salen como `True` y `False`, igual que antes
+- `imprimir-valores`, que recorre la lista de valores con `null?`, `car` y
+  `cdr`: los escribe uno detrás del otro en la misma línea, salta de línea al
+  final con `(display "\n")` y devuelve el último valor, para poder usar
+  `print` dentro de otra expresión. Con un solo argumento hace exactamente lo
+  mismo que antes, así que las pruebas que ya usaban `print` no cambiaron
+- su caso en `evaluar-expresion`: evalúa todos los argumentos en orden con
+  `map`, igual que los argumentos de una invocación, y llama a
+  `imprimir-valores`
+- el ejemplo `E41` ahora muestra `print("Cuenta : ", count)`, y se agregaron
+  las pruebas `P64`–`P66` (dos argumentos como en el `while` del enunciado,
+  valores de varios tipos con un booleano, y varios `print` en un `BLOCK` con
+  una asignación en medio) y el caso de error `X21` (`print()` sin
+  argumentos)
+- no se usó nada nuevo: `map`, `cons`, `car`, `cdr`, `null?`, `let`,
+  `display` y `boolean?`, que ya estaban en el intérprete
 
 Revisión de lo usado en el intérprete: todo es lo visto en clase o funciones
 de Racket por defecto. Además, `print` usa `let` en vez de `begin` y
@@ -394,7 +422,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 2. Abrir `proyecto.rkt`.
 3. Presionar **Run**. En la ventana de abajo aparecen primero los 48 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 63 pruebas de la semántica. Para ver además los
+   resultados de las 66 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -419,7 +447,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (aplicar-primitiva-unaria (primitiva-add1) 4)                        ; da 5
    (aplicar-primitiva-unaria (primitiva-longitud) "hola")               ; da 4
    (aplicar-primitiva-unaria (primitiva-negacion) #t)                   ; da #f
-   (aplicar-primitiva-unaria (primitiva-print) #t)                      ; escribe True y devuelve #t
+   (imprimir-valores (list "Activo: " #t))                              ; escribe Activo: True y devuelve #t
    (procval? (closure (list (tipo-entero)) '(x) (exp-variable 'x) (vacio)))  ; da #t
    (procval? 5)                                                         ; da #f
    (validar-tipo (tipo-flotante) 20 'valor2)                            ; da 20
@@ -562,12 +590,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Validación de tipos al modificar | `P57`–`P58` | un `float` que recibe un entero con `set` y un `string` de `LOCALS` que se modifica con otro `string` |
 | Paso de parámetros por valor | `P59`–`P60` | un procedimiento cambia su parámetro a `4`, pero la variable que se le pasó sigue en `3` |
 | `BLOCK` | `P61`–`P63` | el ejemplo `square` del enunciado (un `BLOCK` en la función y otro en `main`), asignaciones en orden que cambian una variable de `GLOBALS` y un `BLOCK` de una sola expresión |
+| `print` con varios argumentos | `P64`–`P66` | `print("Cuenta : ", count)` como en el `while` del enunciado, valores de varios tipos con un booleano que sale como `True`, y varios `print` en un `BLOCK` con una asignación en medio |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 69 renglones de pruebas, porque `P20`, `P45`, `P46` y `P61` usan
-`print` y ese texto también aparece en pantalla.
+Al presionar **Run** salen 76 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61` y
+`P64`–`P66` usan `print` y ese texto también aparece en pantalla.
 
-Los casos de error `X01`–`X20` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X21` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -591,6 +620,7 @@ ventana de abajo después de presionar **Run**:
 | `X18` | modificar una `const` de `LOCALS` |
 | `X19` | darle una cadena con `set` a un parámetro `int` |
 | `X20` | un `BLOCK` sin ninguna expresión: error de sintaxis de SLLGEN |
+| `X21` | un `print()` sin argumentos: error de sintaxis de SLLGEN |
 
 ## Estado actual
 
@@ -605,7 +635,8 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void` |
 | Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
-| Primitivas unarias | `add1` `sub1` `longitud` `neg` `print` |
+| Primitivas unarias | `add1` `sub1` `longitud` `neg` |
+| `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
 | Control | condicional `if ... else` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
 | Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
@@ -623,9 +654,10 @@ Lo que ya **funciona** del intérprete:
 | Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
 | Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
-| Primitivas unarias | `aplicar-primitiva-unaria` con las cinco primitivas: `add1`, `sub1`, `longitud`, `neg` y `print` |
+| Primitivas unarias | `aplicar-primitiva-unaria` con las cuatro primitivas: `add1`, `sub1`, `longitud` y `neg` |
+| `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las trece variantes: números, cadenas, booleanos, variables, asignación, primitivas, condicional, `lambda`, invocación, `LOCALS` y `BLOCK` |
+| Evaluación de expresiones | `evaluar-expresion` con las catorce variantes: números, cadenas, booleanos, variables, asignación, primitivas, `print`, condicional, `lambda`, invocación, `LOCALS` y `BLOCK` |
 | Asignación | `set a -> 9` evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que un `set` a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
@@ -638,7 +670,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 63 pruebas de programas completos y 20 casos de error que cubren toda la semántica anterior |
+| Pruebas | 66 pruebas de programas completos y 21 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -690,7 +722,7 @@ Dejar el `~` abarata la implementación del SAT.
 | Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
 | Iteración y control | `while`, `for` y `switch` |
 | Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
-| Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores, de diccionarios, y `print` con varios argumentos |
+| Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores y de diccionarios |
 
 El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
 `return` de `main`, pero esa expresión puede ser un `LOCALS` o un `BLOCK` con
@@ -731,8 +763,8 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 ### Además, pendiente
 
 - La FASE 1 (valores denotados, asignación, validación al modificar,
-  constantes y paso por valor) quedó completa. De la FASE 2 ya está `BLOCK`;
-  siguen `print` con varios argumentos, relacionales con `bool`, `while`,
+  constantes y paso por valor) quedó completa. De la FASE 2 ya están `BLOCK`
+  y `print` con varios argumentos; siguen relacionales con `bool`, `while`,
   `for` y `switch`.
 
 ## Ajustes de sintaxis frente al enunciado
