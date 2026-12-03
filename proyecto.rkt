@@ -53,7 +53,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  buscar-posicion, apply-env-ref, apply-env,
 ;;                                  evaluar-factor, evaluar-declaracion
 ;;   ASIGNACION ................... gramatica (resto-asignacion),
-;;                                  evaluar-expresion, variable-de-asignacion,
+;;                                  evaluar-expresion, factor-solo,
+;;                                  variable-sola, variable-de-asignacion,
 ;;                                  evaluar-asignacion (con
 ;;                                  apply-env-constante?, apply-env-tipo,
 ;;                                  validar-tipo, apply-env-ref y setref!)
@@ -85,6 +86,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   LISTAS ....................... gramatica (resto-lista, exp-vacia, primitivas
 ;;                                  unarias y de dos argumentos), evaluar-factor,
 ;;                                  aplicar-primitiva-unaria, revisar-lista,
+;;                                  tipo-de-elementos, tipo-para-revisar,
+;;                                  revisar-make-list, revisar-append,
+;;                                  factor-de-expresion, tipo-declarado-lista,
 ;;                                  aplicar-primitiva-dos-argumentos
 ;;   VECTORES ..................... gramatica (exp-vector, primitivas de uno,
 ;;                                  dos y tres argumentos), vector-lf,
@@ -2597,22 +2601,50 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Escoge el tipo con que se revisa una lista en make-list y append. Si la
+; lista viene de una variable declarada list<T>, se usa T, que es lo que
+; declaro el programador (tipo-declarado-lista). Si no, se averigua mirando
+; sus elementos con tipo-de-elementos.
+; Ejemplo: (tipo-para-revisar '(1 2) (tipo-void)) da (tipo-void) y
+;   (tipo-para-revisar '(1 2) #f) da (tipo-entero).
+(define tipo-para-revisar
+
+  ; Recibe la lista ya revisada con revisar-lista y el tipo declarado o #f.
+  ; Ejemplo: lst = (1 2), tipo-declarado = (tipo-void).
+  (lambda (lst tipo-declarado)
+
+    (if (eqv? tipo-declarado #f)
+
+        (tipo-de-elementos lst)
+
+        tipo-declarado
+
+        )
+
+    )
+
+  )
+
+
 ; Revisa lo que pide el enunciado para make-list: "Ambos deben tener elementos
 ; del mismo tipo". El elemento nuevo tiene que coincidir con el tipo de los
 ; elementos de la lista, con tipo-coincide?, la misma funcion que revisa las
 ; declaraciones. Si todo esta bien devuelve la lista y si no lanza un error,
 ; como check-equal-type! del interpretador de chequeo de tipos de clase.
-; Ejemplo: (revisar-make-list 3 '(1 2)) da (1 2) y
-;   (revisar-make-list "a" '(1 2)) da error.
+; Si la lista se declaro list<void> no se revisa nada, porque void acepta todo.
+; Ejemplo: (revisar-make-list 3 '(1 2) #f) da (1 2),
+;   (revisar-make-list "a" '(1 2) #f) da error y
+;   (revisar-make-list "a" '(1 2) (tipo-void)) da (1 2).
 (define revisar-make-list
 
-  ; Recibe el elemento nuevo y la lista.
-  ; Ejemplo: elem = "a", lst = (1 2).
-  (lambda (elem lst)
+  ; Recibe el elemento nuevo, la lista y el tipo con que se declaro la lista
+  ; (o #f si no es una variable).
+  ; Ejemplo: elem = "a", lst = (1 2), tipo-declarado = #f.
+  (lambda (elem lst tipo-declarado)
 
     ; let guarda el tipo de los elementos de la lista para usarlo dos veces.
     ; Ejemplo: (1 2) da int.
-    (let ((tipo-lista (tipo-de-elementos (revisar-lista 'make-list lst))))
+    (let ((tipo-lista (tipo-para-revisar (revisar-lista 'make-list lst) tipo-declarado)))
 
       (if (tipo-coincide? tipo-lista elem)
 
@@ -2636,21 +2668,22 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Revisa lo que pide el enunciado para append: "Las listas deben tener el
 ; mismo tipo de elementos". Sirve si los elementos de la segunda lista son
 ; del tipo de los de la primera, o al reves: asi (1, 2) y (1.5, 2.5) se
-; pueden unir, porque un float acepta enteros. Una lista vacia o void se une
-; con cualquiera. Si todo esta bien devuelve la primera lista y si no lanza
-; un error.
-; Ejemplo: (revisar-append '(1 2) '(3 4)) da (1 2) y
-;   (revisar-append '(1 2) '("x")) da error.
+; pueden unir, porque un float acepta enteros. Una lista vacia, mezclada o
+; declarada list<void> se une con cualquiera. Si todo esta bien devuelve la
+; primera lista y si no lanza un error.
+; Ejemplo: (revisar-append '(1 2) '(3 4) #f #f) da (1 2),
+;   (revisar-append '(1 2) '("x") #f #f) da error y
+;   (revisar-append '(1 2) '("x") (tipo-void) #f) da (1 2).
 (define revisar-append
 
-  ; Recibe las dos listas.
-  ; Ejemplo: lst1 = (1 2), lst2 = ("x").
-  (lambda (lst1 lst2)
+  ; Recibe las dos listas y el tipo con que se declaro cada una (o #f).
+  ; Ejemplo: lst1 = (1 2), lst2 = ("x"), tipo-declarado1 = #f, tipo-declarado2 = #f.
+  (lambda (lst1 lst2 tipo-declarado1 tipo-declarado2)
 
     ; let guarda el tipo de los elementos de cada lista.
     ; Ejemplo: (1 2) da int y ("x") da string.
-    (let ((tipo1 (tipo-de-elementos (revisar-lista 'append lst1)))
-          (tipo2 (tipo-de-elementos (revisar-lista 'append lst2))))
+    (let ((tipo1 (tipo-para-revisar (revisar-lista 'append lst1) tipo-declarado1))
+          (tipo2 (tipo-para-revisar (revisar-lista 'append lst2) tipo-declarado2)))
 
       ; todos-coinciden? revisa cada elemento de una lista contra el tipo de
       ; la otra. Con void (lista vacia o mezclada) siempre da #t.
@@ -2675,12 +2708,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ; Hace la operacion de una primitiva de dos argumentos ya evaluados.
-; Ejemplo: (aplicar-primitiva-dos-argumentos (primitiva-ref-list) '(10 20 30) 1) da 20.
+; Ejemplo: (aplicar-primitiva-dos-argumentos (primitiva-ref-list) '(10 20 30) 1 #f #f) da 20.
 (define aplicar-primitiva-dos-argumentos
 
-  ; Recibe la primitiva y los dos valores.
-  ; Ejemplo: en append(a, b) prim = (primitiva-append), valor1 = a y valor2 = b.
-  (lambda (prim valor1 valor2)
+  ; Recibe la primitiva, los dos valores y el tipo de elementos con que se
+  ; declaro cada argumento si es una variable de tipo lista (o #f). Esos dos
+  ; tipos solo los usan make-list y append.
+  ; Ejemplo: en append(a, b) prim = (primitiva-append), valor1 = a, valor2 = b
+  ;   y con list<int> a, b: tipo1 = (tipo-entero), tipo2 = (tipo-entero).
+  (lambda (prim valor1 valor2 tipo1 tipo2)
 
     ; cases mira cual de las primitivas de dos argumentos llego.
     (cases primitiva-dos-argumentos prim
@@ -2689,7 +2725,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; elem al inicio de la lista lst", con cons. Antes revisar-make-list
       ; revisa que "Ambos deben tener elementos del mismo tipo".
       ; Ejemplo: make-list(2, (1, 3)) da (2 1 3) y make-list("a", (1, 3)) da error.
-      (primitiva-make-list () (cons valor1 (revisar-make-list valor1 valor2)))
+      (primitiva-make-list () (cons valor1 (revisar-make-list valor1 valor2 tipo2)))
 
       ; append(lst1, lst2): "Concatena dos listas y retorna una nueva lista con
       ; los elementos de ambas". append es la funcion de Racket que une dos
@@ -2697,7 +2733,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Antes revisar-append revisa que "Las listas deben tener el mismo tipo
       ; de elementos".
       ; Ejemplo: append((1, 2), (3, 4)) da (1 2 3 4) y append((1, 2), ("x", "y")) da error.
-      (primitiva-append () (append (revisar-append valor1 valor2)
+      (primitiva-append () (append (revisar-append valor1 valor2 tipo1 tipo2)
                                    valor2))
 
       ; concatenar(c1, c2): pega las dos cadenas en una sola, con
@@ -4033,20 +4069,21 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ;; ------------------------------- ASIGNACION ------------------------------
 
-; Saca el nombre de la variable que esta a la izquierda del ->. Como la
-; asignacion se lee despues de una operacion completa (para que la gramatica
-; siga siendo LL(1)), aqui se revisa que esa operacion sea solo un
-; identificador: sin operadores en ningun nivel y sin listas de argumentos.
-; Si no lo es, da error.
-; Ejemplo: en a -> 9 da a; en a + 1 -> 9 y en f(2) -> 9 da el error.
-(define variable-de-asignacion
+; Dice si una operacion es un solo factor: sin operadores relacionales, ni
+; + o -, ni * o /. Si lo es devuelve ese factor y si no devuelve #f. Con el
+; factor, variable-sola mira si es el nombre de una variable (para la
+; asignacion) y tipo-declarado-lista mira si es una variable o un make-list
+; o un append (para saber con que tipo se declaro una lista).
+; Ejemplo: en a da el factor a; en make-list(1, l) da ese factor;
+;   en a + 1 da #f.
+(define factor-solo
 
   ; Recibe la primera suma y los operadores relacionales de la expresion.
   ; Ejemplo: en a -> 9, primera-suma = a y prims = ().
   (lambda (primera-suma prims)
 
-    ; Si hay un operador relacional, no es una variable sola: error.
-    ; Ejemplo: a < b -> 9.
+    ; Si hay un operador relacional, no es un solo factor: #f.
+    ; Ejemplo: a < b.
     (if (null? prims)
 
         ; cases abre la suma para mirar sus operadores.
@@ -4054,8 +4091,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
           (una-suma (primer-producto prims-aditivas productos)
 
-                    ; Si hay un + o un -, tampoco es una variable sola.
-                    ; Ejemplo: a + 1 -> 9.
+                    ; Si hay un + o un -, tampoco es un solo factor.
+                    ; Ejemplo: a + 1.
                     (if (null? prims-aditivas)
 
                         ; cases abre el producto para mirar sus operadores.
@@ -4064,29 +4101,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                           (un-producto (primer-factor prims-multiplicativas factores)
 
                                        ; Si hay un * o un /, tampoco.
-                                       ; Ejemplo: a * 2 -> 9.
+                                       ; Ejemplo: a * 2.
                                        (if (null? prims-multiplicativas)
 
-                                           ; Lo que queda es un factor; debe ser
-                                           ; un identificador sin argumentos.
-                                           (cases factor primer-factor
+                                           ; Lo que queda es el factor.
+                                           ; Ejemplo: a.
+                                           primer-factor
 
-                                             ; Ejemplo: a da a; f(2) da error.
-                                             (exp-variable (identificador lista-argumentos)
-
-                                                           (if (null? lista-argumentos)
-                                                               identificador
-                                                               (error-asignacion))
-
-                                                           )
-
-                                             ; Cualquier otro factor da error.
-                                             ; Ejemplo: 5 -> 9.
-                                             (else (error-asignacion))
-
-                                             )
-
-                                           (error-asignacion)
+                                           #f
 
                                            )
 
@@ -4094,7 +4116,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                           )
 
-                        (error-asignacion)
+                        #f
 
                         )
 
@@ -4102,7 +4124,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
           )
 
-        (error-asignacion)
+        #f
 
         )
 
@@ -4111,14 +4133,210 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
-; El error de variable-de-asignacion, en una sola parte para no repetirlo.
-; Ejemplo: (error-asignacion) da "A la izquierda de -> solo puede ir el nombre de una variable".
-(define error-asignacion
+; Dice si una operacion es solo el nombre de una variable: un solo factor
+; (factor-solo) que sea un identificador sin listas de argumentos. Si lo es
+; devuelve el nombre y si no devuelve #f.
+; Ejemplo: en a da a; en a + 1, en f(2) y en 5 da #f.
+(define variable-sola
 
-  (lambda ()
+  ; Recibe la primera suma y los operadores relacionales de la expresion.
+  ; Ejemplo: en a -> 9, primera-suma = a y prims = ().
+  (lambda (primera-suma prims)
 
-    (eopl:error 'evaluar-asignacion
-                "A la izquierda de -> solo puede ir el nombre de una variable")
+    ; let guarda el factor, o #f si hay operadores.
+    ; Ejemplo: a da el factor a.
+    (let ((un-factor (factor-solo primera-suma prims)))
+
+      (if (eqv? un-factor #f)
+
+          #f
+
+          ; cases mira que clase de factor es.
+          (cases factor un-factor
+
+            ; Ejemplo: a da a; f(2) da #f.
+            (exp-variable (identificador lista-argumentos)
+
+                          (if (null? lista-argumentos)
+                              identificador
+                              #f)
+
+                          )
+
+            ; Cualquier otro factor no es una variable.
+            ; Ejemplo: 5 da #f.
+            (else #f)
+
+            )
+
+          )
+
+      )
+
+    )
+
+  )
+
+
+; Saca el nombre de la variable que esta a la izquierda del ->. Como la
+; asignacion se lee despues de una operacion completa (para que la gramatica
+; siga siendo LL(1)), aqui se revisa con variable-sola que esa operacion sea
+; solo un identificador. Si no lo es, da error.
+; Ejemplo: en a -> 9 da a; en a + 1 -> 9 y en f(2) -> 9 da el error.
+(define variable-de-asignacion
+
+  ; Recibe la primera suma y los operadores relacionales de la expresion.
+  ; Ejemplo: en a -> 9, primera-suma = a y prims = ().
+  (lambda (primera-suma prims)
+
+    ; let guarda lo que da variable-sola para no buscarlo dos veces.
+    ; Ejemplo: en a -> 9 da a.
+    (let ((nombre (variable-sola primera-suma prims)))
+
+      (if (eqv? nombre #f)
+
+          (eopl:error 'evaluar-asignacion
+                      "A la izquierda de -> solo puede ir el nombre de una variable")
+
+          nombre
+
+          )
+
+      )
+
+    )
+
+  )
+
+
+; Dice si una expresion completa es un solo factor, sin asignacion. Si lo es
+; devuelve el factor y si no devuelve #f. Abre la expresion con cases y le
+; pasa la primera suma a factor-solo.
+; Ejemplo: en l da el factor l; en make-list(1, l) da ese factor;
+;   en l -> (1, 2) y en l + 1 da #f.
+(define factor-de-expresion
+
+  ; Recibe la expresion sin evaluar.
+  ; Ejemplo: exp = el arbol de l.
+  (lambda (exp)
+
+    (cases expresion exp
+
+      (exp-operacion (primera-suma prims sumas resto)
+
+                     ; Si tiene -> es una asignacion y no un solo factor.
+                     ; Ejemplo: l -> (1, 2) da #f.
+                     (cases resto-asignacion resto
+
+                       (sin-asignacion () (factor-solo primera-suma prims))
+
+                       (con-asignacion (exp-derecha) #f)
+
+                       )
+
+                     )
+
+      )
+
+    )
+
+  )
+
+
+; Busca el tipo de los elementos con el que se declaro una lista, para
+; make-list y append. Una lista de Racket no guarda su tipo, pero la variable
+; si lo tiene en el ambiente, con apply-env-tipo (la misma que usa la
+; asignacion ->). Se mira que es el argumento:
+;   * El nombre de una variable declarada list<T>: da T. Asi una list<void>
+;     deja agregar cualquier cosa, como dice el enunciado de void: "no se
+;     les debe hacer validacion de tipo alguna".
+;   * El nombre de una variable declarada void: da void, por lo mismo.
+;   * Un make-list(elem, lst): la lista nueva es del tipo de lst, asi que se
+;     busca el tipo de lst. Un append(lst1, lst2): se busca el de lst1 y,
+;     si no se sabe, el de lst2. Asi se puede escribir
+;     make-list("a", make-list(1, l)) con una list<void> l.
+;   * Cualquier otra cosa (una lista escrita (1, 2), el llamado a un
+;     procedimiento, ...): da #f, y entonces el tipo se averigua mirando los
+;     elementos con tipo-de-elementos.
+; Ejemplo: con list<void> l = (1, 2);  (tipo-declarado-lista <l> amb) da (tipo-void),
+;   (tipo-declarado-lista <make-list(1, l)> amb) tambien da (tipo-void)
+;   y (tipo-declarado-lista <(1, 2)> amb) da #f.
+(define tipo-declarado-lista
+
+  ; Recibe la expresion del argumento, sin evaluar, y el ambiente.
+  ; Ejemplo: exp = el arbol de l.
+  (lambda (exp amb)
+
+    ; let guarda el factor, o #f si la expresion tiene operadores.
+    ; Ejemplo: l da el factor l.
+    (let ((un-factor (factor-de-expresion exp)))
+
+      (if (eqv? un-factor #f)
+
+          #f
+
+          ; cases mira que clase de factor es.
+          (cases factor un-factor
+
+            ; Una variable sin argumentos: se busca su tipo declarado.
+            ; Ejemplo: l da list<void> y se devuelve void.
+            (exp-variable (identificador lista-argumentos)
+
+                          (if (null? lista-argumentos)
+
+                              ; cases mira con que tipo se declaro la variable.
+                              (cases tipo (apply-env-tipo amb identificador)
+
+                                ; Ejemplo: list<void> da (tipo-void).
+                                (tipo-lista (tipo-elementos) tipo-elementos)
+
+                                ; Ejemplo: void x = (1, 2);  da (tipo-void).
+                                (tipo-void () (tipo-void))
+
+                                ; Otro tipo: no es una lista, se mira el valor.
+                                (else #f)
+
+                                )
+
+                              ; Un llamado f(x): se mira el valor que da.
+                              #f
+
+                              )
+
+                          )
+
+            ; Un make-list o un append: el tipo sale de sus listas.
+            ; Ejemplo: make-list(1, l) da el tipo de l.
+            (exp-primitiva-dos-argumentos (prim exp-1 exp-2)
+
+                                          (cases primitiva-dos-argumentos prim
+
+                                            ; Ejemplo: make-list(1, l) da el tipo de l.
+                                            (primitiva-make-list () (tipo-declarado-lista exp-2 amb))
+
+                                            ; Ejemplo: append(l, (3, 4)) da el tipo de l.
+                                            (primitiva-append ()
+                                                              (let ((tipo1 (tipo-declarado-lista exp-1 amb)))
+                                                                (if (eqv? tipo1 #f)
+                                                                    (tipo-declarado-lista exp-2 amb)
+                                                                    tipo1)))
+
+                                            ; Las demas no devuelven una lista con tipo conocido.
+                                            (else #f)
+
+                                            )
+
+                                          )
+
+            ; Cualquier otro factor: se mira el valor.
+            ; Ejemplo: (1, 2) da #f.
+            (else #f)
+
+            )
+
+          )
+
+      )
 
     )
 
@@ -4310,7 +4528,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (exp-vacia () '())
 
       ; Primitiva de dos argumentos: se evaluan los dos, en orden, y luego se
-      ; hace la operacion.
+      ; hace la operacion. Tambien se busca con tipo-declarado-lista el tipo
+      ; con que se declaro cada argumento, si es una variable de tipo lista,
+      ; para que make-list y append revisen con ese tipo.
       ; Ejemplo: append(a, b) con a = (1 2) y b = (3) da (1 2 3).
       (exp-primitiva-dos-argumentos (prim exp-1 exp-2)
 
@@ -4318,7 +4538,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                     (let ((valor1 (evaluar-expresion exp-1 amb))
                                           (valor2 (evaluar-expresion exp-2 amb)))
 
-                                      (aplicar-primitiva-dos-argumentos prim valor1 valor2)
+                                      (aplicar-primitiva-dos-argumentos prim valor1 valor2
+                                                                        (tipo-declarado-lista exp-1 amb)
+                                                                        (tipo-declarado-lista exp-2 amb))
 
                                       )
 
@@ -7218,6 +7440,32 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, \"dos\"); } PROGRAM { proc main () { return append(make-list(True, l), (False, False)); } }")))
 (display "\n")
 
+; P148 - Una list<void> no se revisa aunque todos sus elementos sean del
+; mismo tipo: se mira el tipo con que se declaro la variable, no lo que
+; tiene adentro. "a la variables de tipo void no se les debe hacer
+; validacion de tipo alguna".                                      [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: (a 1 2)  y despues (1 2 x y)
+(display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", l)); append(l, (\"x\", \"y\")); }; } }")))
+(display "\n")
+
+; P149 - Una list<float> que solo tiene enteros sigue siendo de float, asi
+; que acepta un decimal.                                           [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: (1.5 1 2)
+(display (evaluar-programa (scan&parse "GLOBALS { list<float> f = (1, 2); } PROGRAM { proc main () { return make-list(1.5, f); } }")))
+(display "\n")
+
+; P150 - Tambien sirve con el tipo de un parametro y con una variable de
+; LOCALS que se va cambiando con ->.                               [LISTAS] [PROCEDIMIENTOS] [LOCALS]
+; Resultado: (x 1 2)  y despues (a 1 2 #t #f)
+(display (evaluar-programa (scan&parse "GLOBALS { proc agregar = lambda (list<void> l) { return make-list(\"x\", l); } } PROGRAM { proc main () { return LOCALS { list<void> l = (1, 2); } { print(agregar((1, 2))); l -> make-list(\"a\", l); l -> append(l, (True, False)); l; }; } }")))
+(display "\n")
+
+; P151 - Un make-list o un append dentro de otro conserva el tipo de la
+; list<void>, y una variable void que guarda una lista tampoco se revisa.   [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: (a 1 1 2)  y despues (z #t 3)
+(display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); void x = (True, 3); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", make-list(1, append(l, empty)))); make-list(\"z\", x); }; } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -7535,5 +7783,14 @@ PROGRAM {
 ; mismo tipo de elementos".                                         [LISTAS]
 ; Resultado: append: Las listas (1 2) y ("x" "y") no tienen el mismo tipo de elementos: int y string
 (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); list<string> b = (\"x\", \"y\"); } PROGRAM { proc main () { return append(a, b); } }"))
+
+; X74 - Una list<int> vacia sigue siendo de int: no recibe una cadena,
+; aunque no tenga elementos con que comparar.                      [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: make-list: El elemento "a" no es de tipo int como los elementos de ()
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return make-list(\"a\", nums); } }"))
+
+; X75 - Lo mismo con un parametro list<int>.                        [LISTAS] [PROCEDIMIENTOS]
+; Resultado: append: Las listas (1 2) y (#t #t) no tienen el mismo tipo de elementos: int y bool
+(evaluar-programa (scan&parse "GLOBALS { proc unir = lambda (list<int> l) { return append(l, (True, True)); } } PROGRAM { proc main () { return unir((1, 2)); } }"))
 
 |#

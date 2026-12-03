@@ -526,6 +526,41 @@ tener el mismo tipo de elementos"*):
   cadena y un decimal en una lista de `int`, y `append` de una lista de
   `int` con una de `string`). Las demás pruebas dan los mismos resultados
 
+`make-list` y `append` usan el tipo con el que se declaró la lista, para que
+una `list<void>` no se revise, como dice el enunciado: las listas
+*"almacenan elementos de un mismo tipo (salvo que se definan de tipo void)"*
+y a las variables `void` *"no se les debe hacer validación de tipo alguna"*:
+
+- antes, con `list<void> l = (1, 2);`, `make-list("a", l)` y
+  `append(l, ("x", "y"))` daban error, porque `tipo-de-elementos` miraba que
+  todos los elementos eran `int`. Lo mismo pasaba con
+  `list<float> f = (1, 2);` y `make-list(1.5, f)`, y al revés
+  `list<int> n = empty;` dejaba meter `"a"`
+- la lista de Racket sigue sin guardar su tipo, pero la variable sí lo tiene
+  en el ambiente. `tipo-declarado-lista` mira el argumento sin evaluar: si es
+  el nombre de una variable `list<T>` busca `T` con `apply-env-tipo` (la
+  misma función que usa la asignación `->`, como en la clase 16); si la
+  variable es `void` da `void`; si es un `make-list(e, lst)` busca el tipo de
+  `lst` y si es un `append(lst1, lst2)` el de `lst1` (o el de `lst2`). Así
+  también sirve `make-list("a", make-list(1, l))`, con parámetros
+  `list<void>` y con variables de `LOCALS`
+- si el argumento es otra cosa (una lista escrita `(1, 2, 3)` o lo que
+  devuelve un procedimiento) el tipo se sigue averiguando por los elementos
+  con `tipo-de-elementos`. `tipo-para-revisar` escoge cuál de los dos usar
+- para mirar el argumento, la función que sacaba la variable a la izquierda
+  del `->` se partió en tres: `factor-solo` (dice si una operación es un solo
+  factor, sin operadores), `variable-sola` (dice si ese factor es una
+  variable) y `variable-de-asignacion` (da el error de la asignación, igual
+  que antes). `factor-de-expresion` hace lo mismo con una expresión completa
+- `aplicar-primitiva-dos-argumentos` recibe ahora los dos tipos y se los
+  pasa a `revisar-make-list` y `revisar-append`; las demás primitivas de dos
+  argumentos no los usan
+- las pruebas `P148`–`P151` (los dos casos de `list<void>`, una `list<float>`
+  con enteros, un parámetro `list<void>`, una variable de `LOCALS`, un
+  `make-list` dentro de otro y una variable `void`) y los casos de error
+  `X74`–`X75` (una `list<int>` vacía y un parámetro `list<int>`). Las demás
+  pruebas dan los mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1258,6 +1293,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
 | `while` y `for` sin `;` después de la `}` | `P141`–`P143` | el programa de iteración del enunciado, el `for` del adendo y el `while` del adendo escritos tal cual, y un `while` dentro de otro |
 | Tipo de los elementos en `make-list` y `append` | `P144`–`P147` | `make-list` con cadenas y con booleanos, un entero en una lista de `float` y una lista de `int` unida con una de `float`, la lista vacía como caso base de una función recursiva y una lista `void` que mezcla tipos |
+| Tipo declarado de la lista en `make-list` y `append` | `P148`–`P151` | `make-list("a", l)` y `append(l, ("x", "y"))` con `list<void> l = (1, 2)`, `make-list(1.5, f)` con `list<float> f = (1, 2)`, un parámetro `list<void>`, una `list<void>` de `LOCALS` cambiada con `->`, un `make-list` dentro de otro y una variable `void` que guarda una lista |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1269,13 +1305,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Operaciones y precedencia | `P134`–`P140` | `2 + 3 * 4` da `14` y `(2 + 3) * 4` da `20`, izquierda a derecha (`10 - 4 - 3` y `100 / 10 / 4`), el área `base * height / 2` del enunciado, el menos unario (`-5 + 3`, `4-5`, `4 - -5`, `-x`), relacionales con operaciones a cada lado, `a ->9; b->True` y `longitud` de lo que da `concatenar` |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 217 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 224 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`, `P144` y `P145` usan `print` y ese texto
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150` y `P151` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X73` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X75` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1352,6 +1388,8 @@ ventana de abajo después de presionar **Run**:
 | `X71` | `make-list("a", nums)` con `list<int> nums`: el elemento no es del tipo de los de la lista |
 | `X72` | `make-list(1.5, nums)` con `list<int> nums`: un decimal no entra en una lista de `int` |
 | `X73` | `append(a, b)` con `list<int> a` y `list<string> b`: las listas no tienen el mismo tipo de elementos |
+| `X74` | `make-list("a", nums)` con `list<int> nums = empty`: la lista vacía sigue siendo de `int` |
+| `X75` | `append(l, (True, True))` con un parámetro `list<int> l`: se revisa con el tipo del parámetro |
 
 ## Estado actual
 
@@ -1398,7 +1436,7 @@ Lo que ya **funciona** del intérprete:
 | Primitivas unarias | `aplicar-primitiva-unaria` con las diecisiete primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys`, `values`, `keys-dict` y `values-dict` |
 | Diccionarios | el literal `{"Juan": 25}` y `make-dict` arman la lista de pares `(clave valor)` con claves únicas (`armar-pares`); al guardarlo en `dict<T,U>` se guardan `T` y `U`; `ref-dict` busca una clave (`buscar-par`), `set-dict` inserta o cambia (`poner-par`), `append-dict` agrega uno nuevo, todos revisan los tipos, y `keys` y `values` dan las listas en el mismo orden; son mutables y `print` los muestra como `{Juan: 25, Ana: 30}` |
 | Vectores | el literal `[1, 2, 3]` crea un `vector-lf` con sus elementos en un vector de Racket, guardado en una casilla; al guardarlo en `vector<T>` se guarda `T` y `make-vector` llena sus posiciones con el valor inicial de `T`; `ref-vector` y `set-vector` leen y escriben la posición directamente, mientras que `append-vector`, `delete-val-vector` e `insert-val-vector` cambian el tamaño y dejan un vector nuevo en la casilla; todas revisan la posición y el tipo, y `print` los muestra como `[10, 20, 30]` |
-| Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `make-list` y `append` revisan que los elementos sean del mismo tipo (`revisar-make-list` y `revisar-append`, con el tipo que da `tipo-de-elementos`); `head` y `tail` dan error con la lista vacía; son inmutables |
+| Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `make-list` y `append` revisan que los elementos sean del mismo tipo (`revisar-make-list` y `revisar-append`, con el tipo con que se declaró la variable, que da `tipo-declarado-lista`, o si no es una variable con el que da `tipo-de-elementos`), así que una `list<void>` no se revisa; `head` y `tail` dan error con la lista vacía; son inmutables |
 | Cadenas | `longitud` (`string-length`) y `concatenar` (`string-append`), como pide el enunciado |
 | `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`, también dentro de listas), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
@@ -1422,7 +1460,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 147 pruebas y 73 casos de error que cubren toda la semántica anterior |
+| Pruebas | 151 pruebas y 75 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1430,12 +1468,13 @@ Lo que ya **funciona** del intérprete:
   Si el mismo vector o diccionario se guarda después en otra variable con
   otro tipo (por ejemplo `vector<void> w = v;`), sigue revisando con el tipo
   de la primera.
-- **Una lista no guarda el tipo con el que se declaró.** `make-list` y
-  `append` averiguan el tipo por sus elementos (`tipo-de-elementos`), así
-  que una `list<void>` cuyos elementos son todos del mismo tipo se revisa
-  como una lista de ese tipo: con `list<void> l = (1, 2);`,
-  `make-list("a", l)` da error. Si la lista `void` ya mezcla tipos, se le
-  puede agregar cualquier cosa.
+- **Una lista escrita directamente no tiene tipo declarado.** `make-list` y
+  `append` usan el tipo de la variable (`list<void>` acepta todo), pero si
+  el argumento es una lista escrita como `(1, 2)` o lo que devuelve un
+  procedimiento, el tipo se averigua por sus elementos
+  (`tipo-de-elementos`): `make-list("a", (1, 2))` da error porque `(1, 2)`
+  tiene solo enteros. Para mezclar tipos se guarda primero la lista en una
+  variable `list<void>`.
 - **El interpretador muestra los vectores y los diccionarios como
   estructuras de Racket**; con `print` salen como en el enunciado,
   `[10, 20, 30]` y `{Juan: 25, Ana: 30}`.
