@@ -75,6 +75,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   LOCALS ....................... gramatica, evaluar-expresion,
 ;;                                  ambiente-de-declaraciones, evaluar-secuencia
 ;;   BLOCK ........................ gramatica, evaluar-expresion, evaluar-secuencia
+;;   WHILE ........................ gramatica, evaluar-expresion, evaluar-while
+;;   FOR .......................... gramatica, evaluar-expresion, evaluar-for
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -112,8 +114,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   los dos con la misma evaluar-secuencia.
 ;;
 ;; Iteracion y control
-;;   * while (<exp>) { <exps> }
-;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }
+;;   * while (<exp>) { <exps> }   YA HECHO (exp-while, evaluar-while)
+;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }   YA HECHO
+;;     (exp-for, evaluar-for)
 ;;   * switch, cuya sintaxis el enunciado no da y hay que proponer
 ;;
 ;; Instancias SAT
@@ -234,6 +237,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-locals>
 ;;             ::= <exp-block>
 ;;             ::= <exp-print>
+;;             ::= <exp-while>
+;;             ::= <exp-for>
 ;;
 ;; <exp-numero> ::= <numero>
 ;;
@@ -262,6 +267,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-block> ::= BLOCK "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;; <exp-print> ::= print ( <expresion> {, <expresion>}* )
+;;
+;; <exp-while> ::= while ( <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
+;;
+;; <exp-for> ::= for ( <expresion> ; <expresion> ; <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -592,6 +601,34 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  BLOCK { print("Funcion square"); (x * x); }
     (expresion ("BLOCK" "{" expresion ";" (arbno expresion ";") "}")
                exp-block)
+
+    ;; -------------------------------- WHILE ----------------------------------
+
+    ; Ciclo while, como pide el enunciado: "Ejecuta repetidamente un bloque de
+    ; expresiones mientras la condicion especificada sea verdadera. La
+    ; condicion se escribe entre parentesis y el cuerpo del ciclo se delimita
+    ; mediante llaves". El cuerpo se escribe como el de BLOCK: una o mas
+    ; expresiones, cada una terminada en ";".
+    ; La condicion va entre parentesis, como en el if; si es una primitiva
+    ; binaria lleva sus propios parentesis: while ((count <= max_num)) { ... }
+    ; Ejemplo:  while ((count <= 5)) { print("Cuenta : ", count); set count -> (count + 1); }
+    (expresion ("while" "(" expresion ")" "{" expresion ";" (arbno expresion ";") "}")
+               exp-while)
+
+    ;; --------------------------------- FOR -----------------------------------
+
+    ; Ciclo for, como pide el enunciado: "Los tres componentes se escriben
+    ; entre parentesis y se separan mediante punto y coma. Las asignaciones
+    ; utilizan el operador -> de LogicFusion". Los tres componentes son
+    ; expresiones: la inicializacion, la condicion y la actualizacion. El
+    ; cuerpo se escribe como el de BLOCK y el de while.
+    ; Como la asignacion lleva set, el for del enunciado
+    ;   for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }
+    ; se escribe asi en LogicFusion:
+    ; Ejemplo:  for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }
+    (expresion ("for" "(" expresion ";" expresion ";" expresion ")"
+                "{" expresion ";" (arbno expresion ";") "}")
+               exp-for)
 
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -1742,7 +1779,145 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                  )
 
+      ;; -------------------------------- WHILE ----------------------------------
+
+      ; while (<condicion>) { <exp>; <exp>; ... }: llega la condicion, la primera
+      ; expresion del cuerpo y la lista con las demas. evaluar-while hace el
+      ; ciclo en el mismo ambiente, asi que el cuerpo puede cambiar con set las
+      ; variables de la condicion.
+      ; Ejemplo: while ((count <= 3)) { set count -> (count + 1); }  con count = 1
+      ;   repite el cuerpo 3 veces y deja count = 4.
+      (exp-while (condicion primera-exp resto-exps)
+
+                 ; cons junta el cuerpo en una sola lista, como en BLOCK.
+                 ; Ejemplo: (print("Cuenta : ", count) set count -> (count + 1)).
+                 (evaluar-while condicion (cons primera-exp resto-exps) amb)
+
+                 )
+
+      ;; --------------------------------- FOR -----------------------------------
+
+      ; for (<inicializacion>; <condicion>; <actualizacion>) { <exp>; ... }:
+      ; llegan los tres componentes, la primera expresion del cuerpo y la lista
+      ; con las demas. Todo se evalua en el mismo ambiente donde esta el for.
+      ; Ejemplo: for (set i -> 1; (i <= 3); set i -> (i + 1)) { print(i); }
+      ;   escribe 1, 2 y 3 y deja i = 4.
+      (exp-for (inicializacion condicion actualizacion primera-exp resto-exps)
+
+               ; Paso 1 del enunciado: "Se ejecuta la inicializacion una sola
+               ; vez, antes de comenzar el ciclo". let la evalua primero y
+               ; despues su cuerpo hace el ciclo con evaluar-for.
+               ; Ejemplo: set i -> 1 deja i = 1.
+               (let ((inicio (evaluar-expresion inicializacion amb)))
+
+                 ; cons junta el cuerpo en una sola lista, como en BLOCK y while.
+                 ; Ejemplo: (set result -> (result * i)).
+                 (evaluar-for condicion actualizacion (cons primera-exp resto-exps) amb)
+
+                 )
+
+               )
+
       )
+
+    )
+
+  )
+
+
+;; -------------------------------- WHILE ----------------------------------
+
+; Hace el ciclo while con recursion, en el orden que explica el enunciado:
+; "La condicion se evalua antes de cada iteracion. Si el resultado de la
+; condicion es diferente de cero (i.e., True), se ejecuta el bloque; si es
+; igual a cero (i.e., False), el ciclo termina". Para saber si la condicion es
+; verdadera usa valor-verdadero?, la misma regla del if (False y 0 son falsos).
+; Despues de cada vuelta se llama a si misma, como el loop del begin-exp y del
+; iota de la clase 16. La llamada recursiva es lo ultimo que hace, asi que un
+; ciclo largo no llena la memoria.
+; El while solo causa efectos (cambia variables, muestra en pantalla), asi que
+; al terminar devuelve 1, como la asignacion set ("cualquier valor simbolico").
+; Ejemplo: con count = 1, (evaluar-while (count <= 3) (set count -> (count + 1)) amb)
+;   hace 3 vueltas, deja count = 4 y da 1.
+(define evaluar-while
+
+  ; Recibe la condicion (sin evaluar), el cuerpo como lista de expresiones y
+  ; el ambiente.
+  ; Ejemplo: condicion = (count <= 3), cuerpo = (set count -> (count + 1)).
+  (lambda (condicion cuerpo amb)
+
+    ; Se evalua la condicion antes de cada vuelta.
+    ; Ejemplo: con count = 1, (count <= 3) da #t.
+    (if (valor-verdadero? (evaluar-expresion condicion amb))
+
+        ; Si es verdadera, let ejecuta primero el cuerpo en orden con
+        ; evaluar-secuencia y despues se vuelve a empezar.
+        ; Ejemplo: set count -> (count + 1) deja count = 2 y se vuelve a preguntar.
+        (let ((vuelta (evaluar-secuencia cuerpo amb)))
+
+          (evaluar-while condicion cuerpo amb)
+
+          )
+
+        ; Si es falsa, el ciclo termina y devuelve 1. Si es falsa desde el
+        ; principio, el cuerpo no se ejecuta ni una vez.
+        ; Ejemplo: con count = 4, (count <= 3) da #f y el while da 1.
+        1
+
+        )
+
+    )
+
+  )
+
+
+;; --------------------------------- FOR -----------------------------------
+
+; Hace el ciclo for con recursion, igual que evaluar-while pero con la
+; actualizacion despues del cuerpo, en el orden que da el enunciado (la
+; inicializacion, el paso 1, ya la hizo exp-for):
+;   2. Se evalua la condicion. Si es verdadera se ejecuta el cuerpo; si es
+;      falsa, el ciclo termina.
+;   3. Se ejecuta la actualizacion de la variable de control.
+;   4. Se vuelve al paso de evaluacion de la condicion.
+; Para la condicion usa valor-verdadero?, la misma regla del if y del while.
+; Como el while, solo causa efectos y al terminar devuelve 1.
+; Ejemplo: con i = 1, (evaluar-for (i <= 3) (set i -> (i + 1)) cuerpo amb)
+;   ejecuta el cuerpo con i = 1, 2 y 3, deja i = 4 y da 1.
+(define evaluar-for
+
+  ; Recibe la condicion y la actualizacion (sin evaluar), el cuerpo como
+  ; lista de expresiones y el ambiente.
+  ; Ejemplo: condicion = (i <= 3), actualizacion = set i -> (i + 1).
+  (lambda (condicion actualizacion cuerpo amb)
+
+    ; Paso 2: se evalua la condicion antes de cada vuelta.
+    ; Ejemplo: con i = 1, (i <= 3) da #t.
+    (if (valor-verdadero? (evaluar-expresion condicion amb))
+
+        ; Si es verdadera, let ejecuta primero el cuerpo en orden con
+        ; evaluar-secuencia.
+        ; Ejemplo: set result -> (result * i).
+        (let ((vuelta (evaluar-secuencia cuerpo amb)))
+
+          ; Paso 3: despues del cuerpo se ejecuta la actualizacion.
+          ; Ejemplo: set i -> (i + 1) deja i = 2.
+          (let ((paso (evaluar-expresion actualizacion amb)))
+
+            ; Paso 4: se vuelve a evaluar la condicion.
+            ; Ejemplo: se pregunta otra vez (i <= 3) con i = 2.
+            (evaluar-for condicion actualizacion cuerpo amb)
+
+            )
+
+          )
+
+        ; Si es falsa, el ciclo termina y devuelve 1. "Si la condicion es
+        ; falsa desde la primera evaluacion, el cuerpo del ciclo no se ejecuta".
+        ; Ejemplo: con i = 4, (i <= 3) da #f y el for da 1.
+        1
+
+        )
 
     )
 
@@ -2178,8 +2353,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 14 de <expresion> (exp-print en E41,
-;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48), 11 de
+;; <programa>), 5 de <tipo>, 16 de <expresion> (exp-print en E41,
+;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
+;; exp-while en E49, exp-for en E50), 11 de
 ;; <primitiva-binaria> y 4 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -2469,6 +2645,28 @@ PROGRAM {
 ; En el arbol salen la primera expresion y la lista con las demas; la palabra
 ; BLOCK, las llaves y los ";" no se guardan.
 (display (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); (a * a); }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  WHILE: produccion <expresion> -> exp-while
+;; ---------------------------------------------------------------------------
+
+; E49 - <expresion> -> exp-while                                   [WHILE]
+; En el arbol salen la condicion, la primera expresion del cuerpo y la lista
+; con las demas; la palabra while, los parentesis, las llaves y los ";" no se guardan.
+(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return while ((count <= 5)) { print(\"Cuenta : \", count); set count -> (count + 1); }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  FOR: produccion <expresion> -> exp-for
+;; ---------------------------------------------------------------------------
+
+; E50 - <expresion> -> exp-for                                     [FOR]
+; En el arbol salen la inicializacion, la condicion, la actualizacion, la
+; primera expresion del cuerpo y la lista con las demas.
+(display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; } }"))
 (display "\n")
 
 
@@ -2990,6 +3188,65 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  WHILE
+;; ---------------------------------------------------------------------------
+
+; P71 - El ejemplo while del enunciado: cuenta de 1 hasta max_num mostrando
+; cada valor; al salir, count quedo en 6.
+; Resultado: Cuenta : 1 ... Cuenta : 5  y despues 6
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; } PROGRAM { proc main () { return LOCALS { int count = 1; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; count; }; } }")))
+(display "\n")
+
+; P72 - Factorial con while dentro de un procedimiento, con LOCALS.
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while ((i <= num)) { set result -> (result * i); set i -> (i + 1); }; result; }; } } PROGRAM { proc main () { return evaluar factorial (5) finEval; } }")))
+(display "\n")
+
+; P73 - Si la condicion es falsa desde el principio, el cuerpo no se ejecuta.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 10; } { while ((x < 5)) { set x -> 0; }; x; }; } }")))
+(display "\n")
+
+; P74 - La condicion puede ser una variable bool que el cuerpo cambia.
+; Resultado: 3
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { set vueltas -> (vueltas + 1); set seguir -> (vueltas < 3); }; vueltas; }; } }")))
+(display "\n")
+
+; P75 - Como set, el while solo causa efectos y devuelve 1.
+; Resultado: 1
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return while (False) { 5; }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  FOR
+;; ---------------------------------------------------------------------------
+
+; P76 - El programa de iteracion completo del enunciado: un while que cuenta
+; hasta max_num y un factorial hecho con for.
+; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120 y despues 120
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; set fact -> evaluar factorial (5) finEval; print(\"El factorial de 5 es: \", fact); }; } }")))
+(display "\n")
+
+; P77 - El ejemplo for del adendo: resultado = 1 * 2 * 3 * 4 * 5.
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; resultado; }; } }")))
+(display "\n")
+
+; P78 - Orden del for: el cuerpo se ejecuta antes de la actualizacion, asi
+; que muestra i = 1, 2 y 3, y al salir i quedo en 4.
+; Resultado: i = 1, i = 2, i = 3 y despues 4
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; } { for (set i -> 1; (i <= 3); set i -> (i + 1)) { print(\"i = \", i); }; i; }; } }")))
+(display "\n")
+
+; P79 - Si la condicion es falsa desde la primera evaluacion, el cuerpo no se
+; ejecuta, pero la inicializacion si (una vez): i = 10 y x sigue en 0.
+; Resultado: 10
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; int x = 0; } { for (set i -> 10; (i < 5); set i -> (i + 1)) { set x -> 99; }; (i + x); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3091,5 +3348,13 @@ PROGRAM {
 ; dice el enunciado: una cadena no se puede comparar con >.   [PRIMITIVAS BINARIAS]
 ; Resultado: >: contract violation ... "hola"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"hola\" > 1); } }"))
+
+; X23 - while con el cuerpo vacio: debe tener por lo menos una expresion.   [WHILE]
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "}"
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while ((x < 3)) { }; } }"))
+
+; X24 - for sin uno de sus tres componentes: los tres son obligatorios.   [FOR]
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ";"
+(evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return for (set i -> 1; ; set i -> (i + 1)) { i; }; } }"))
 
 |#
