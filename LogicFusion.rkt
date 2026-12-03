@@ -1350,7 +1350,7 @@
 
     (let ((posicion (buscar-posicion simbolo variables 0)))
 
-      ; Esta en el nivel y con vector-ref vemos que ya tiene valor.
+      ; La encontramos en el nivel y con vector-ref vemos que ya tiene valor.
       (if (and (number? posicion)
                (not (eqv? (vector-ref valores posicion) 'sin-valor)))
 
@@ -2613,7 +2613,7 @@
 
 ;; instancia->texto :
 ;; Proposito:
-;; instancia -> cadena : Escribimos la instancia SAT como en el enunciado, con
+;; instancia -> cadena : Escribimos la instancia SAT como en el proyecto, con
 ;; FNC, el numero de variables y las clausulas unidas con and.
 ;; Ejemplo: (una-instancia-sat 2 '((1 -2) (2))) da "FNC 2 ((1 or -2) and (2))".
 (define instancia->texto
@@ -3412,7 +3412,7 @@
 
 ;; formula-verdadera? :
 ;; Proposito:
-;; clausulas x asignacion -> bool : Es verdadera si TODAS las clausulas lo son.
+;; clausulas x asignacion -> bool : Decimos que es verdadera si TODAS las clausulas lo son.
 ;; Ejemplo: con (#f #t), ((1 2) (-1)) es verdadera.
 (define formula-verdadera?
 
@@ -3439,7 +3439,7 @@
 
 ;; clausula-verdadera? :
 ;; Proposito:
-;; literales x asignacion -> bool : Es verdadera si AL MENOS UN literal lo es.
+;; literales x asignacion -> bool : Decimos que es verdadera si AL MENOS UN literal lo es.
 ;; Ejemplo: con (#f #t), (1 2) es verdadera.
 (define clausula-verdadera?
 
@@ -3465,7 +3465,7 @@
 
 ;; literal-verdadero? :
 ;; Proposito:
-;; literal x asignacion -> bool : Positivo vale lo de su variable y negativo lo
+;; literal x asignacion -> bool : Al positivo le damos lo de su variable y al negativo lo
 ;; contrario. La variable k esta en la posicion k - 1; con list-ref la sacamos.
 ;; Ejemplo: con (#f #t), el literal 2 da #t y el literal -1 da #t.
 (define literal-verdadero?
@@ -4499,7 +4499,7 @@
 
       (closure (tipos parametros cuerpo amb)
 
-               ; Debe haber tantos argumentos como parametros.
+               ; Revisamos que haya tantos argumentos como parametros.
                (if (= (tamano-lista parametros) (tamano-lista args))
 
                    ; Cuerpo en el amb de la closure, con los parametros validados y no const.
@@ -4984,7 +4984,7 @@
       ;; ------------------------------- VARIABLES -------------------------------
 
       ; Variable (o proc sin lambda): la evaluamos, validamos el tipo y la guardamos.
-      ; Puede llamar un proc del mismo bloque.
+      ; En ella podemos llamar un proc del mismo bloque.
       (dec-variable (tipo-declarado nombre exp fin)
 
                     ; Con setref! cambiamos lo que hay en la casilla.
