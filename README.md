@@ -592,6 +592,53 @@ terminan el `return` en la `}` del `BLOCK` o del `LOCALS`, sin `;`:
   `X76`–`X77` (`return 5;;` y `return` sin expresión). Las demás pruebas dan
   los mismos resultados
 
+El cuerpo de un procedimiento puede ser un `if` con un `return` en cada rama,
+como el factorial recursivo del adendo (pág. 11):
+
+```
+proc factorial = lambda (int n) {
+  if (n <= 1) {
+    return 1;
+  } else {
+    return (n * factorial(n - 1));
+  }
+}
+```
+
+- antes daba error de parsing (`looking for "return", found "if"`), porque
+  entre las llaves de un `proc` solo podía ir `return <expresion>`; solo
+  funcionaba escribiéndolo como `return if (...) { 1 } else { ... };`
+- en la gramática, una regla nueva `<cuerpo-proc>` para lo que va entre las
+  llaves de un `proc`, un `lambda` y `main`: `cuerpo-return`
+  (`return <expresion> <fin-return>`, lo que había antes) o `cuerpo-if`
+  (`if ( <expresion> ) { <cuerpo-proc> } else { <cuerpo-proc> }`). Cada rama
+  es otra vez un `<cuerpo-proc>`, así que puede tener un `return` u otro
+  `if`, como `<expresion>` en `exp-condicional`. No hay choque de LL(1):
+  SLLGEN mira la primera palabra, `return` o `if`
+- es distinto del `if` que ya había (`exp-condicional`): allá las ramas son
+  expresiones y el `if` devuelve un valor (`return if (...) { 1 } else { 2 }`,
+  que sigue funcionando igual); acá las ramas son cuerpos y cada una dice
+  con su `return` qué devuelve el procedimiento
+- `evaluar-cuerpo` evalúa un `<cuerpo-proc>` con `cases`, como
+  `evaluar-instruccion`: el `cuerpo-return` evalúa su expresión y el
+  `cuerpo-if` hace lo mismo que `exp-condicional` (`valor-verdadero?` y
+  solo la rama escogida), pero evalúa la rama con `evaluar-cuerpo`.
+  `aplicar-procedimiento` y `evaluar-programa` llaman a `evaluar-cuerpo` en
+  vez de `evaluar-expresion`, y la closure guarda un `cuerpo-proc?`
+- como el `fin-return` quedó dentro de `cuerpo-return`, ya no llegan aparte:
+  `un-programa` y `exp-locals` vuelven a tener cuatro listas de
+  procedimientos (sin `fines-procs`), `un-programa` ya no tiene `fin-main` y
+  `exp-procedimiento` ya no tiene `fin`
+- el `if` del cuerpo necesita su `else` y cada rama necesita su `return` (o
+  otro `if`), porque el procedimiento siempre tiene que devolver algo
+- los ejemplos `E99` y `E100` (el factorial del adendo y un `if` anidado en
+  `main`), las pruebas `P157`–`P161` (el factorial del adendo tal cual, un
+  `if` dentro del `else` con `return` sin `;`, `main` con un `if`, recursión
+  mutua en `LOCALS` y un `lambda` con `if`, y una rama que devuelve un
+  `BLOCK` con recursión de 1000 niveles) y los casos de error `X78`–`X79`
+  (un `if` sin `else` y una rama sin `return`). Las demás pruebas dan los
+  mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1326,6 +1373,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Tipo de los elementos en `make-list` y `append` | `P144`–`P147` | `make-list` con cadenas y con booleanos, un entero en una lista de `float` y una lista de `int` unida con una de `float`, la lista vacía como caso base de una función recursiva y una lista `void` que mezcla tipos |
 | Tipo declarado de la lista en `make-list` y `append` | `P148`–`P151` | `make-list("a", l)` y `append(l, ("x", "y"))` con `list<void> l = (1, 2)`, `make-list(1.5, f)` con `list<float> f = (1, 2)`, un parámetro `list<void>`, una `list<void>` de `LOCALS` cambiada con `->`, un `make-list` dentro de otro y una variable `void` que guarda una lista |
 | `return` sin `;` | `P152`–`P156` | los ejemplos de `BLOCK` (pág. 3), `LOCALS` (pág. 4) e iteración (pág. 4) del enunciado copiados tal cual (dan `100`, `33.6` y `120`), `{ return <cuerpo> }` sin `;` en un `proc`, en un `lambda` que se devuelve, en un `proc` de `LOCALS` y en `main`, y `return` con y sin `;` mezclados en un factorial recursivo |
+| `return` dentro de las ramas del `if` | `P157`–`P161` | el factorial recursivo del adendo (pág. 11) copiado tal cual (da `120`), un `if` dentro del `else` con `return` sin `;`, `main` con un `if` y un `return` en cada rama, recursión mutua en `LOCALS` y un `lambda` con `if`, y una rama que devuelve un `BLOCK` con recursión de 1000 niveles |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1338,13 +1386,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 241 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 251 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151` y `P152`–`P155` usan `print` y ese texto
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160` y `P161` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X77` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X79` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1425,6 +1473,8 @@ ventana de abajo después de presionar **Run**:
 | `X75` | `append(l, (True, True))` con un parámetro `list<int> l`: se revisa con el tipo del parámetro |
 | `X76` | `return 5;;`: el `;` después del `return` es opcional, pero solo puede ir uno |
 | `X77` | `{ return }`: el `return` necesita una expresión |
+| `X78` | `{ if (n > 0) { return 1; } }`: el `if` del cuerpo de un `proc` necesita su `else` |
+| `X79` | `{ if (n > 0) { 1 } else { return 0; } }`: cada rama necesita su `return` (u otro `if`) |
 
 ## Estado actual
 
@@ -1436,7 +1486,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 |---|---|
 | Especificación léxica | identificadores, enteros, flotantes, cadenas y comentarios con `%` |
 | Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp> }` |
-| `return` | `{ return <exp> }` en `main`, en los `proc` y en los `lambda`; el `;` después de la expresión es opcional (`fin-return`), como en el enunciado |
+| `return` | `{ return <exp> }` en `main`, en los `proc` y en los `lambda`; el `;` después de la expresión es opcional (`fin-return`), como en el enunciado. El cuerpo también puede ser un `if` con un `return` en cada rama (`cuerpo-if`), como el factorial del adendo |
 | Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
 | Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
@@ -1455,7 +1505,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 90 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 92 producciones |
 
 ### Semántica implementada
 
@@ -1481,7 +1531,7 @@ Lo que ya **funciona** del intérprete:
 | Asignación | `a -> 9` (`evaluar-asignacion`) evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. A la izquierda del `->` solo puede ir una variable (`variable-de-asignacion`). Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que una asignación a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
-| Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático |
+| Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático; `evaluar-cuerpo` evalúa el `return`, o el `if` y solo el `return` de la rama escogida |
 | Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
 | Recursión mutua | sale sola del `letrec`: como todos los `proc` de un bloque están en el mismo grupo, cada uno ve a todos los demás |
 | `LOCALS` | ambiente local con `ambiente-de-declaraciones` sobre el ambiente actual y cuerpo evaluado en orden con `evaluar-secuencia`; error si no tiene declaraciones |
@@ -1496,7 +1546,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 156 pruebas y 77 casos de error que cubren toda la semántica anterior |
+| Pruebas | 161 pruebas y 79 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 

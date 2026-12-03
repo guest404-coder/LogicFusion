@@ -117,8 +117,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-factor
 ;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-factor,
 ;;                                  evaluar-programa
-;;   RETURN ....................... gramatica (fin-return: el ";" opcional
-;;                                  despues del return)
+;;   RETURN ....................... gramatica (cuerpo-proc: return o if con un
+;;                                  return en cada rama; fin-return: el ";"
+;;                                  opcional despues del return), evaluar-cuerpo
 ;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-factor,
 ;;                                  evaluar-invocaciones, aplicar-procedimiento,
 ;;                                  validar-argumentos
@@ -182,7 +183,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Return: YA HECHO como en el enunciado. El ";" despues de la expresion del
 ;;   return es opcional (fin-return), porque la forma general es
 ;;   { return <cuerpo> } y los ejemplos de BLOCK, LOCALS e iteracion
-;;   (pags. 3 y 4) terminan el return en la } sin ";".
+;;   (pags. 3 y 4) terminan el return en la } sin ";". El cuerpo de un proc
+;;   tambien puede ser un if con un return en cada rama (cuerpo-if), como el
+;;   factorial recursivo del adendo (pag. 11).
 ;;
 ;; Secuenciacion: YA HECHA. LOCALS y BLOCK { <exp>; <exp>; } (exp-block),
 ;;   los dos con la misma evaluar-secuencia. El cuerpo es una lista de
@@ -301,7 +304,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <programa> ::= <un-programa>
 ;;
-;; <un-programa> ::= GLOBALS "{" {<declaracion>}* {<procedimiento>}* "}" PROGRAM "{" proc main "(" ")" "{" return <expresion> <fin-return> "}" "}"
+;; <un-programa> ::= GLOBALS "{" {<declaracion>}* {<procedimiento>}* "}" PROGRAM "{" proc main "(" ")" "{" <cuerpo-proc> "}" "}"
 ;;
 ;;
 ;; <declaracion> ::= <dec-variable>
@@ -311,7 +314,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <dec-constante> ::= const <tipo> <identificador> = <expresion> ;
 ;;
-;; <procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> <fin-return> "}"
+;; <procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" <cuerpo-proc> "}"
 ;;
 ;;
 ;; <tipo> ::= <tipo-entero>
@@ -415,7 +418,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
-;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> <fin-return> "}"
+;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" <cuerpo-proc> "}"
 ;;
 ;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <instruccion> {<instruccion>}* "}"
 ;;
@@ -464,6 +467,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <return-con-punto-y-coma> ::= ;
 ;;
 ;; <return-sin-punto-y-coma> ::=
+;;
+;;
+;; <cuerpo-proc> ::= <cuerpo-return>
+;;               ::= <cuerpo-if>
+;;
+;; <cuerpo-return> ::= return <expresion> <fin-return>
+;;
+;; <cuerpo-if> ::= if ( <expresion> ) "{" <cuerpo-proc> "}" else "{" <cuerpo-proc> "}"
 ;;
 ;;
 ;; <resto-parentesis> ::= <resto-agrupacion>
@@ -707,16 +718,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; Despues de las variables vienen los procedimientos, escritos como pide el
     ; enunciado:  proc <nombre> = lambda (<tipo> <parametro>, ...) { return <cuerpo> }
-    ; El ";" despues del return es opcional (ver FIN DE UN RETURN), tanto en
-    ; los proc como en el return de main.
+    ; Lo que va entre las llaves es un cuerpo-proc (ver CUERPO DE UN
+    ; PROCEDIMIENTO): un return o un if con un return en cada rama. El main
+    ; tambien tiene un cuerpo-proc. El ";" despues del return es opcional
+    ; (ver FIN DE UN RETURN).
     ; El segundo "(arbno ...)" los junta TODOS en un solo grupo, igual que el
     ; letrec de clase:  letrec {<id> ({<id>}*(,)) = <exp>}* in <exp>.
-    ; sllgen arma cinco listas paralelas, una casilla por procedimiento:
+    ; sllgen arma cuatro listas paralelas, una casilla por procedimiento:
     ;   nombres-procs     (par impar)
     ;   tipos-procs       ((tipo-entero) (tipo-entero))
     ;   parametros-procs  ((n) (n))
     ;   cuerpos-procs     (cuerpo-par cuerpo-impar)
-    ;   fines-procs       (fin-return-par fin-return-impar), el ";" opcional
     ; Como todos quedan en el mismo grupo, cada procedimiento ve a todos los
     ; demas: la recursion y la recursion mutua salen solas, sin programarlas.
     ; Las variables van primero y los proc despues porque sllgen es LL(1): si se
@@ -725,9 +737,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  GLOBALS { int a = 10; proc doble = lambda (int x) { return (x * 2); } } ...
     (programa ("GLOBALS" "{" (arbno declaracion)
                (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                      "{" "return" expresion fin-return "}")
+                      "{" cuerpo-proc "}")
                "}"
-               "PROGRAM" "{" "proc" "main" "(" ")" "{" "return" expresion fin-return "}" "}")
+               "PROGRAM" "{" "proc" "main" "(" ")" "{" cuerpo-proc "}" "}")
               un-programa)
 
     ;; ------------------------------- VARIABLES -------------------------------
@@ -1003,12 +1015,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ;; ----------------------------- PROCEDIMIENTOS ----------------------------
 
     ; Un procedimiento se crea con lambda: parametros con su tipo entre
-    ; parentesis y el cuerpo entre llaves con return.
+    ; parentesis y el cuerpo entre llaves: un cuerpo-proc, es decir un return
+    ; o un if con un return en cada rama (ver CUERPO DE UN PROCEDIMIENTO).
     ; "(separated-list tipo identificador ",")" arma DOS listas paralelas:
     ; una con los tipos y otra con los nombres.
     ; Ejemplo:  lambda (int x) { return (x * x); }
     (factor ("lambda" "(" (separated-list tipo identificador ",") ")"
-             "{" "return" expresion fin-return "}")
+             "{" cuerpo-proc "}")
             exp-procedimiento)
 
     ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
@@ -1032,7 +1045,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  LOCALS { int x = 2; int y = 3; } { print(x); (x * y); }
     (factor ("LOCALS" "{" (arbno declaracion)
              (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                    "{" "return" expresion fin-return "}")
+                    "{" cuerpo-proc "}")
              "}"
              "{" instruccion (arbno instruccion) "}")
             exp-locals)
@@ -1112,6 +1125,31 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                con-punto-y-coma)
     (fin-ciclo ()
                sin-punto-y-coma)
+
+    ;; ------------------------- CUERPO DE UN PROCEDIMIENTO --------------------
+
+    ; Lo que va entre las llaves de un proc, de un lambda y de main. Puede ser
+    ; un return, como en todos los ejemplos del enunciado:
+    ;   proc cuadrado = lambda (int x) { return x * x; }
+    ; o un if con un cuerpo en cada rama, como el factorial recursivo del
+    ; adendo (pag. 11), donde cada rama tiene su propio return:
+    ;   proc factorial = lambda (int n) {
+    ;     if (n <= 1) { return 1; } else { return (n * factorial(n - 1)); }
+    ;   }
+    ; Cada rama es otra vez un cuerpo-proc, asi que puede tener un return o
+    ; otro if: es una regla recursiva, como <expresion> en exp-condicional.
+    ; No hay choque de LL(1): sllgen mira la primera palabra, "return" o "if".
+    ; Este if es distinto de exp-condicional: alla las ramas son expresiones y
+    ; el if devuelve un valor (return if (...) { 1 } else { 2 }); aca las ramas
+    ; son cuerpos y cada una dice con su return que devuelve el proc.
+    ; Ejemplo:  { return x * x; }
+    (cuerpo-proc ("return" expresion fin-return)
+                 cuerpo-return)
+
+    ; Ejemplo:  { if (n <= 1) { return 1; } else { return n * factorial(n - 1); } }
+    (cuerpo-proc ("if" "(" expresion ")" "{" cuerpo-proc "}"
+                  "else" "{" cuerpo-proc "}")
+                 cuerpo-if)
 
     ;; ---------------------------- FIN DE UN RETURN ---------------------------
 
@@ -3060,8 +3098,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
    (parametros (list-of symbol?))
 
    ; Casilla 3: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
-   ; Ejemplo: en return x + y; el cuerpo es el arbol de x + y.
-   (cuerpo expresion?)
+   ; Es un cuerpo-proc: un return o un if con un return en cada rama.
+   ; Ejemplo: en { return x + y; } el cuerpo es (cuerpo-return <x + y> ...).
+   (cuerpo cuerpo-proc?)
 
    ; Casilla 4: el ambiente que existia cuando se creo el lambda.
    ; Ejemplo: si el lambda se crea en GLOBALS, aqui queda guardada la memoria de GLOBALS.
@@ -4652,9 +4691,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; Lambda: no se ejecuta nada, solo se arma la closure con el ambiente actual.
       ; Ejemplo: lambda (int x) { return (x * 2); } da (closure (list (tipo-entero)) '(x) <cuerpo> amb).
-      ; fin es el fin-return (el ";" opcional despues del return): no cambia
-      ; nada al evaluar, asi que no se usa.
-      (exp-procedimiento (tipos parametros cuerpo fin)
+      ; El cuerpo es un cuerpo-proc (un return o un if con un return en cada
+      ; rama) y se guarda sin evaluar; lo evalua evaluar-cuerpo al invocar.
+      (exp-procedimiento (tipos parametros cuerpo)
 
                          ; La closure lleva los tipos, los parametros, el cuerpo y amb.
                          ; Ejemplo: tipos = ((tipo-entero)), parametros = (x).
@@ -4674,10 +4713,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; GLOBALS) y el cuerpo partido en la primera expresion y las demas.
       ; Ejemplo: LOCALS { int x = 2; } { print(x); x * 3; }  llega con
       ;   declaraciones = (int x = 2;), primera-exp = print(x), resto-exps = (x * 3).
-      ; fines-procs es la lista de fin-return de cada proc (el ";" opcional
-      ; despues del return): no cambia nada al evaluar, asi que no se usa.
       (exp-locals (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs
-                                 fines-procs primera-exp resto-exps)
+                                 primera-exp resto-exps)
 
                   ; El enunciado dice que LOCALS "debe contener por lo menos una
                   ; declaracion local": si no hay variables ni procedimientos, es un error.
@@ -5117,6 +5154,60 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Evalua el cuerpo de un proc, de un lambda o de main. Hay un caso por cada
+; variante de cuerpo-proc, con cases, igual que evaluar-instruccion.
+; Ejemplo: el cuerpo de factorial  { if (n <= 1) { return 1; } else
+;   { return (n * factorial(n - 1)); } }  con n = 3 da 6.
+(define evaluar-cuerpo
+
+  ; Recibe el cuerpo (un arbol de cuerpo-proc) y el ambiente donde se evalua.
+  ; Ejemplo: cuerpo = el arbol de  return x * x;  y amb con x = 4.
+  (lambda (cuerpo amb)
+
+    ; cases revisa que variante de cuerpo-proc es.
+    (cases cuerpo-proc cuerpo
+
+      ; return <exp>: el valor del proc es el de la expresion. fin es el ";"
+      ; opcional despues del return: no cambia nada al evaluar, asi que no se usa.
+      ; Ejemplo: return x * x;  con x = 4 da 16.
+      (cuerpo-return (exp fin)
+
+                     (evaluar-expresion exp amb)
+
+                     )
+
+      ; if (<condicion>) { <cuerpo> } else { <cuerpo> }: se evalua la condicion
+      ; y se evalua solo el cuerpo de la rama escogida, que dice con su propio
+      ; return que devuelve el proc. Se hace igual que exp-condicional, pero las
+      ; ramas se evaluan con evaluar-cuerpo porque son cuerpos y no expresiones.
+      ; Ejemplo: if (n <= 1) { return 1; } else { return (n * factorial(n - 1)); }
+      ;   con n = 1 da 1, y con n = 3 da 3 * factorial(2).
+      (cuerpo-if (condicion cuerpo-verdadero cuerpo-falso)
+
+                 ; valor-verdadero? decide si la condicion cuenta como verdadera,
+                 ; igual que en exp-condicional.
+                 ; Ejemplo: (1 <= 1) da #t, que es verdadero.
+                 (if (valor-verdadero? (evaluar-expresion condicion amb))
+
+                     ; Si es verdadera, se evalua solo el cuerpo de la rama del if.
+                     ; Ejemplo: return 1; da 1.
+                     (evaluar-cuerpo cuerpo-verdadero amb)
+
+                     ; Si es falsa, se evalua solo el cuerpo de la rama del else.
+                     ; Ejemplo: return (n * factorial(n - 1)); con n = 3 da 6.
+                     (evaluar-cuerpo cuerpo-falso amb)
+
+                     )
+
+                 )
+
+      )
+
+    )
+
+  )
+
+
 ; Ejecuta una closure con los valores de los argumentos.
 ; Ejemplo: la closure de doble con args = (21) da 42.
 (define aplicar-procedimiento
@@ -5144,14 +5235,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                    ; asi que se podra modificar dentro del procedimiento.
                    ; Antes de ligarlos, validar-argumentos revisa que cada
                    ; argumento coincida con el tipo de su parametro.
+                   ; evaluar-cuerpo resuelve el return o el if del cuerpo.
                    ; Ejemplo: (x * 2) se evalua con x = 21 (int) y da 42;
                    ;   con x = "hola" da error antes de evaluar el cuerpo.
-                   (evaluar-expresion cuerpo
-                                      (extender-ambiente parametros
-                                                         tipos
-                                                         (map (lambda (parametro) #f) parametros)
-                                                         (validar-argumentos tipos args parametros)
-                                                         amb))
+                   (evaluar-cuerpo cuerpo
+                                   (extender-ambiente parametros
+                                                      tipos
+                                                      (map (lambda (parametro) #f) parametros)
+                                                      (validar-argumentos tipos args parametros)
+                                                      amb))
 
                    ; Si no coinciden, lanzamos un error, como en el Taller III.
                    ; Ejemplo: doble con (1, 2) da "espera 1 argumentos y recibio 2".
@@ -5823,37 +5915,36 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (define evaluar-programa
 
   ; Recibe el arbol completo que armo scan&parse.
-  ; Ejemplo: (un-programa declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs fines-procs cuerpo fin-main).
+  ; Ejemplo: (un-programa declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo).
   (lambda (pgm)
 
     ; cases abre el programa; solo existe la variante un-programa.
     (cases programa pgm
 
       ; Sacamos las variables de GLOBALS, las cuatro listas de los procedimientos
-      ; y la expresion del return de main.
+      ; y el cuerpo de main.
       ; Ejemplo: con  proc par = ...  y  proc impar = ...  llegan
       ;   nombres-procs = (par impar), tipos-procs = (((tipo-entero)) ((tipo-entero))),
       ;   parametros-procs = ((n) (n)), cuerpos-procs = (cuerpo-par cuerpo-impar).
       ; tipos-procs se guarda en cada closure, para que los parametros queden en el
       ; ambiente con su tipo declarado.
-      ; fines-procs (el fin-return de cada proc) y fin-main (el del return de
-      ; main) son el ";" opcional despues del return: no cambian nada al
-      ; evaluar, asi que no se usan.
-      (un-programa (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs
-                                  fines-procs cuerpo fin-main)
+      ; cuerpo es el cuerpo-proc de main: un return o un if con un return en
+      ; cada rama, igual que el de cualquier proc.
+      (un-programa (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo)
 
-                   ; Evaluamos el cuerpo de main en el ambiente final de GLOBALS.
+                   ; Evaluamos el cuerpo de main en el ambiente final de GLOBALS,
+                   ; con evaluar-cuerpo, como el cuerpo de cualquier proc.
                    ; Ejemplo: (a + 3) con a = 2 da 5.
-                   (evaluar-expresion cuerpo
+                   (evaluar-cuerpo cuerpo
 
-                                      ; El ambiente de GLOBALS: las variables y encima el letrec
-                                      ; con todos los procedimientos, sobre el ambiente vacio.
-                                      ; Ejemplo: GLOBALS { int a = 2; }  da un ambiente con a = 2.
-                                      (ambiente-de-declaraciones declaraciones nombres-procs tipos-procs
-                                                                 parametros-procs cuerpos-procs
-                                                                 ambiente-inicial)
+                                   ; El ambiente de GLOBALS: las variables y encima el letrec
+                                   ; con todos los procedimientos, sobre el ambiente vacio.
+                                   ; Ejemplo: GLOBALS { int a = 2; }  da un ambiente con a = 2.
+                                   (ambiente-de-declaraciones declaraciones nombres-procs tipos-procs
+                                                              parametros-procs cuerpos-procs
+                                                              ambiente-inicial)
 
-                                      )
+                                   )
 
                    )
 
@@ -5889,8 +5980,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-tres-argumentos> (E75-E76 y E86-E87), 3 de <instruccion>
 ;; (instruccion-while en E49, instruccion-for en E50 e instruccion-expresion
 ;; en E94) y 2 de <fin-ciclo> (sin-punto-y-coma en E95 y con-punto-y-coma en
-;; E96) y 2 de <fin-return> (return-sin-punto-y-coma en E97 y
-;; return-con-punto-y-coma en E98). E91 y E92 muestran la precedencia y el
+;; E96), 2 de <fin-return> (return-sin-punto-y-coma en E97 y
+;; return-con-punto-y-coma en E98) y 2 de <cuerpo-proc> (cuerpo-return en E97
+;; y E98 y cuerpo-if en E99 y E100). E91 y E92 muestran la precedencia y el
 ;; menos unario.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -5926,9 +6018,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; E05 - <programa> -> un-programa, con procedimientos              [PROCEDIMIENTOS]
 ; Los proc van despues de las variables. No terminan en ";" porque el cuerpo
-; del lambda ya cierra con "}". En el arbol salen cinco listas paralelas:
-; nombres (doble), tipos ((tipo-entero)), parametros ((x)), cuerpos y
-; fines (return-con-punto-y-coma). El return de main tambien lleva su fin.
+; del lambda ya cierra con "}". En el arbol salen cuatro listas paralelas:
+; nombres (doble), tipos ((tipo-entero)), parametros ((x)) y cuerpos; cada
+; cuerpo es un cuerpo-return, igual que el de main.
 (display (scan&parse "GLOBALS { int a = 5; proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(a); } }"))
 (display "\n")
 
@@ -6156,13 +6248,13 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 
 ; E45 - <factor> -> exp-locals, con variables                      [LOCALS]
-; En el arbol salen las declaraciones, cinco listas vacias (no hay proc),
+; En el arbol salen las declaraciones, cuatro listas vacias (no hay proc),
 ; la primera expresion del cuerpo y la lista con las demas.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { print(x); x * y; }; } }"))
 (display "\n")
 
 ; E46 - <factor> -> exp-locals, con un procedimiento recursivo      [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
-; Los proc de LOCALS salen en las mismas cinco listas paralelas que en GLOBALS.
+; Los proc de LOCALS salen en las mismas cuatro listas paralelas que en GLOBALS.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } { fact(5); }; } }"))
 (display "\n")
 
@@ -6471,6 +6563,16 @@ PROGRAM {
 ; E98 - <fin-return> -> return-con-punto-y-coma: el ";" despues del return
 ; tambien se acepta, como en  return x * x;                          [RETURN]
 (display (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x; } } PROGRAM { proc main () { return cuadrado(3); } }"))
+(display "\n")
+
+; E99 - <cuerpo-proc> -> cuerpo-if, con el factorial recursivo del adendo
+; (pag. 11): el cuerpo es un if y cada rama tiene su propio return.  [RETURN] [CONDICIONALES]
+(display (scan&parse "GLOBALS { proc factorial = lambda (int n) { if (n <= 1) { return 1; } else { return (n * factorial(n - 1)); } } } PROGRAM { proc main () { return factorial(5); } }"))
+(display "\n")
+
+; E100 - <cuerpo-proc> -> cuerpo-if anidado: la rama del else es otro
+; cuerpo-if. Tambien sirve en main.                                 [RETURN] [CONDICIONALES]
+(display (scan&parse "GLOBALS { int n = 0; } PROGRAM { proc main () { if (n > 0) { return 1; } else { if (n == 0) { return 0; } else { return -1; } } } }"))
 (display "\n")
 
 
@@ -7555,6 +7657,42 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { proc uno = lambda () { return 1; } proc fact = lambda (int n) { return if (n == 0) { uno() } else { n * fact(n - 1) } } } PROGRAM { proc main () { return fact(5); } }")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  RETURN DENTRO DE LAS RAMAS DEL IF
+;; ---------------------------------------------------------------------------
+;; El cuerpo de un proc puede ser un if con un return en cada rama, como el
+;; factorial recursivo del adendo (pag. 11).
+
+; P157 - Factorial recursivo del adendo (pag. 11), tal cual, con sus saltos de
+; linea. El resultado se guarda en una variable de LOCALS.          [RETURN] [PROCEDIMIENTOS RECURSIVOS]
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS {\n proc factorial = lambda (int n) {\n if (n <= 1) {\n return 1;\n } else {\n return (n * factorial(n - 1));\n }\n }\n} PROGRAM { proc main () { return LOCALS { int resultado = factorial(5); } { resultado; }; } }")))
+(display "\n")
+
+; P158 - Un if dentro de la rama del else: cada rama tiene su return. Los
+; return tambien pueden ir sin ";".                                  [RETURN] [CONDICIONALES]
+; Resultado: escribe positivo y cero, y da negativo
+(display (evaluar-programa (scan&parse "GLOBALS { proc signo = lambda (int n) { if (n > 0) { return \"positivo\" } else { if (n == 0) { return \"cero\" } else { return \"negativo\" } } } } PROGRAM { proc main () { return BLOCK { print(signo(3)); print(signo(0)); signo(-2); }; } }")))
+(display "\n")
+
+; P159 - main tambien puede tener un if con un return en cada rama, como el
+; ejemplo de la edad del adendo.                                     [RETURN] [CONDICIONALES]
+; Resultado: Mayor de edad
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { if (edad >= 18) { return \"Mayor de edad\"; } else { return \"Menor de edad\"; } } }")))
+(display "\n")
+
+; P160 - Recursion mutua con if y return en las ramas, en procs de LOCALS, y
+; un lambda guardado en una variable con el mismo cuerpo.            [RETURN] [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
+; Resultado: True  y despues 7
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { void abs = lambda (int x) { if (x < 0) { return -x; } else { return x; } }; proc par = lambda (int n) { if (n == 0) { return True; } else { return impar(n - 1); } } proc impar = lambda (int n) { if (n == 0) { return False; } else { return par(n - 1); } } } { print(par(4)); abs(-7); }; } }")))
+(display "\n")
+
+; P161 - La rama puede devolver un BLOCK, y la recursion llega a 1000 niveles
+; igual que con  return if (...) { ... } else { ... }.               [RETURN] [BLOCK] [PROCEDIMIENTOS RECURSIVOS]
+; Resultado: escribe rama si, da 20  y despues 1000
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { return BLOCK { print(\"rama si\"); n * 10; } } else { return 0; } } proc cuenta = lambda (int n) { if (n == 0) { return 0; } else { return 1 + cuenta(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f(2)); cuenta(1000); }; } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -7889,5 +8027,14 @@ PROGRAM {
 ; X77 - El return necesita una expresion: { return } no es valido.      [RETURN]
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with literal-string... "}"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return } }"))
+
+; X78 - El if del cuerpo de un proc necesita su else, como el if de
+; LogicFusion: si no, el proc no tendria que devolver en esa rama.    [RETURN] [CONDICIONALES]
+; Resultado: parsing: at line 1: looking for "else", found literal-string... "}"
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { return 1; } } } PROGRAM { proc main () { return f(1); } }"))
+
+; X79 - Cada rama de ese if es un cuerpo: necesita su return (o otro if). [RETURN] [CONDICIONALES]
+; Resultado: parsing: at line 1: nonterminal <cuerpo-proc> can't begin with numero 1
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { 1 } else { return 0; } } } PROGRAM { proc main () { return f(1); } }"))
 
 |#
