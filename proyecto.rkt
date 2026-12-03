@@ -20,8 +20,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   * definicion de expresiones como numeros, cadenas, booleanos, variables,
     primitivas binarias, primitivas unarias, condicionales, procedimientos
     e invocacion de procedimientos
-  * primitivas binarias aritmeticas (+ ~ * /), de cadenas (concat) y
-    relacionales (== != > < >= <=)
+  * primitivas binarias aritmeticas (+ - * /) y relacionales
+    (== != > < >= <=), sin parentesis obligatorios y con precedencia
+  * primitivas de cadenas longitud y concatenar
   * primitivas unarias add1, sub1, longitud, neg y print
 
 
@@ -42,15 +43,18 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;;   ESPACIOS Y COMENTARIOS ....... lexica
 ;;   IDENTIFICADORES .............. lexica
-;;   VALORES ...................... lexica, gramatica, evaluar-expresion
+;;   VALORES ...................... lexica, gramatica, evaluar-factor (el
+;;                                  menos unario es exp-negativo)
 ;;   PROGRAMA ..................... gramatica, evaluar-declaraciones,
 ;;                                  evaluar-programa
 ;;   VALORES DENOTADOS ............ referencia, deref, setref!, apply-env-ref,
 ;;                                  apply-env
 ;;   VARIABLES .................... gramatica, ambiente, extender-ambiente,
 ;;                                  buscar-posicion, apply-env-ref, apply-env,
-;;                                  evaluar-expresion, evaluar-declaracion
-;;   ASIGNACION ................... gramatica, evaluar-expresion (set con
+;;                                  evaluar-factor, evaluar-declaracion
+;;   ASIGNACION ................... gramatica (resto-asignacion),
+;;                                  evaluar-expresion, variable-de-asignacion,
+;;                                  evaluar-asignacion (con
 ;;                                  apply-env-constante?, apply-env-tipo,
 ;;                                  validar-tipo, apply-env-ref y setref!)
 ;;   CONSTANTES ................... gramatica, ambiente, apply-env-constante?,
@@ -62,11 +66,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  diccionario, crear-vector, crear-diccionario,
 ;;                                  validar-tipo-compuesto, tipo-coincide?,
 ;;                                  nombre-tipo
-;;   PRIMITIVAS BINARIAS .......... gramatica (exp-parentesis, resto-binaria),
-;;                                  aplicar-primitiva-binaria, bool-a-numero,
-;;                                  evaluar-expresion
+;;   OPERACIONES Y PRECEDENCIA .... gramatica (exp-operacion, una-suma,
+;;                                  un-producto), evaluar-expresion,
+;;                                  evaluar-suma, evaluar-producto,
+;;                                  evaluar-operaciones
+;;   PRIMITIVAS BINARIAS .......... gramatica (primitiva-aditiva,
+;;                                  primitiva-multiplicativa,
+;;                                  primitiva-relacional),
+;;                                  aplicar-primitiva-aditiva,
+;;                                  aplicar-primitiva-multiplicativa,
+;;                                  aplicar-primitiva-relacional, bool-a-numero
+;;   PARENTESIS Y LISTAS .......... gramatica (exp-parentesis,
+;;                                  resto-agrupacion, resto-lista),
+;;                                  evaluar-factor
+;;   PRIMITIVAS DE CADENAS ........ gramatica (longitud y concatenar),
+;;                                  aplicar-primitiva-unaria,
+;;                                  aplicar-primitiva-dos-argumentos
 ;;   LISTAS ....................... gramatica (resto-lista, exp-vacia, primitivas
-;;                                  unarias y de dos argumentos), evaluar-expresion,
+;;                                  unarias y de dos argumentos), evaluar-factor,
 ;;                                  aplicar-primitiva-unaria, revisar-lista,
 ;;                                  aplicar-primitiva-dos-argumentos
 ;;   VECTORES ..................... gramatica (exp-vector, primitivas de uno,
@@ -89,28 +106,29 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  armar-pares, revisar-par-diccionario,
 ;;                                  mostrar-pares (escribe {Juan: 25, Ana: 30})
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
-;;                                  evaluar-expresion
+;;                                  evaluar-factor
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
-;;                                  evaluar-expresion
+;;                                  evaluar-factor
 ;;   CONDICIONALES ................ gramatica, valor-verdadero?,
-;;                                  evaluar-expresion
-;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-expresion,
+;;                                  evaluar-factor
+;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-factor,
 ;;                                  evaluar-programa
-;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-expresion,
+;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-factor,
 ;;                                  evaluar-invocaciones, aplicar-procedimiento,
 ;;                                  validar-argumentos
 ;;   PROCEDIMIENTOS RECURSIVOS .... gramatica, extender-ambiente-recursivo, iota,
-;;                                  ambiente-de-declaraciones, evaluar-expresion
+;;                                  ambiente-de-declaraciones, evaluar-factor
 ;;                                  (LOCALS) (recursion mutua incluida)
-;;   LOCALS ....................... gramatica, evaluar-expresion,
+;;   LOCALS ....................... gramatica, evaluar-factor,
 ;;                                  ambiente-de-declaraciones, evaluar-secuencia
-;;   BLOCK ........................ gramatica, evaluar-expresion, evaluar-secuencia
-;;   WHILE ........................ gramatica, evaluar-expresion, evaluar-while
-;;   FOR .......................... gramatica, evaluar-expresion, evaluar-for
-;;   SWITCH ....................... gramatica, evaluar-expresion, evaluar-switch
-;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula y tipo sat),
-;;                                  instancia-sat, clausula->literales,
-;;                                  evaluar-expresion, validar-tipo,
+;;   BLOCK ........................ gramatica, evaluar-factor, evaluar-secuencia
+;;   WHILE ........................ gramatica, evaluar-factor, evaluar-while
+;;   FOR .......................... gramatica, evaluar-factor, evaluar-for
+;;   SWITCH ....................... gramatica, evaluar-factor, evaluar-switch
+;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula, literal y
+;;                                  tipo sat), instancia-sat,
+;;                                  clausula->literales, literal->numero,
+;;                                  evaluar-factor, validar-tipo,
 ;;                                  validar-instancia-sat (validaciones),
 ;;                                  resolver-sat y buscar-asignacion (solve),
 ;;                                  aplicar-primitiva-unaria (primitiva-solve)
@@ -120,16 +138,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; LO QUE FALTA EN LA ESPECIFICACION LEXICA
 ;; ----------------------------------------------------------------------------
 ;;
-;; Casi nada. Las palabras reservadas que vienen despues (sat, FNC, and, or,
-;; solve, while, for, switch, BLOCK, list, vector, dict) y el simbolo
-;; -> NO se escriben aqui: sllgen las vuelve tokens solo con verlas entre
-;; comillas dentro de la gramatica. Queda una sola decision pendiente:
+;; Nada. Las palabras reservadas que vienen despues (sat, FNC, and, or,
+;; solve, while, for, switch, BLOCK, list, vector, dict) y los simbolos
+;; - y -> NO se escriben aqui: sllgen las vuelve tokens solo con verlas entre
+;; comillas dentro de la gramatica.
 ;;
-;;   * El guion. Hoy el "-" solo sirve para numeros negativos (-5) y la resta
-;;     se escribe con "~". Si se quisiera escribir "a - b" como en el
-;;     enunciado, habria que borrar las dos reglas de numero negativo, y
-;;     entonces los literales negativos del SAT, como (1 or -2 or 3),
-;;     tocaria armarlos desde la gramatica. Dejar el "~" sale mas barato.
+;;   * El guion. YA DECIDIDO: la resta se escribe con "-", como en el
+;;     enunciado (n - 1). Para eso se borraron las dos reglas de numero
+;;     negativo: si el guion fuera parte del numero, n -1 se leeria como dos
+;;     valores seguidos. Los negativos salen del menos unario (exp-negativo)
+;;     y los literales negativos del SAT, como (1 or -2 or 3), se arman en la
+;;     gramatica con <literal>.
 ;;
 ;; ----------------------------------------------------------------------------
 ;; LO QUE FALTA EN LA ESPECIFICACION GRAMATICAL
@@ -146,22 +165,28 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * vector       [1, 2, 3]   YA HECHO (exp-vector)
 ;;   * diccionario  {"Juan": 25, "Ana": 30}   YA HECHO (exp-diccionario)
 ;;
-;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion), con validacion
-;;   del tipo del valor nuevo y error al modificar una const.
+;; Asignacion: YA HECHA como en el enunciado,  a -> 9  (resto-asignacion),
+;;   con validacion del tipo del valor nuevo y error al modificar una const.
+;;
+;; Operaciones: YA HECHAS como en el enunciado, con el operador en la mitad,
+;;   el guion para la resta y sin parentesis obligatorios (count + 1,
+;;   base * height / 2). La precedencia queda en la gramatica (exp-operacion,
+;;   una-suma y un-producto).
 ;;
 ;; Secuenciacion: YA HECHA. LOCALS y BLOCK { <exp>; <exp>; } (exp-block),
 ;;   los dos con la misma evaluar-secuencia.
 ;;
 ;; Iteracion y control
 ;;   * while (<exp>) { <exps> }   YA HECHO (exp-while, evaluar-while)
-;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }   YA HECHO
+;;   * for (i -> 1; i <= num; i -> i + 1) { <exps> }   YA HECHO
 ;;     (exp-for, evaluar-for)
 ;;   * switch con case y default, con la sintaxis del adendo 8.0.2   YA HECHO
 ;;     (exp-switch, evaluar-switch)
 ;;
 ;; Instancias SAT
 ;;   * FNC <entero> ( <clausula> (and <clausula>)* )   YA EN LA GRAMATICA (exp-fnc)
-;;   * <clausula> ::= ( <literal> (or <literal>)* )   YA EN LA GRAMATICA (una-clausula)
+;;   * <clausula> ::= ( <literal> (or <literal>)* )   YA EN LA GRAMATICA (una-clausula,
+;;     literal-positivo y literal-negativo)
 ;;   * estructura propia (instancia-sat) y tipo sat   YA HECHOS
 ;;   * validaciones (n positivo, literales entre 1 y n)   YA HECHAS
 ;;   * solve(<exp>) y su error con valores que no son SAT   YA HECHOS
@@ -174,6 +199,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;     append-vector, delete-val-vector e insert-val-vector   YA HECHAS
 ;;   * de diccionarios: dict?, create-dict, make-dict, ref-dict, set-dict,
 ;;     append-dict, keys, values, keys-dict y values-dict   YA HECHAS
+;;   * de cadenas: longitud y concatenar   YA HECHAS
 ;;   (print con varios argumentos YA ESTA HECHO: print("Cuenta : ", count))
 ;;
 ;; ----------------------------------------------------------------------------
@@ -189,7 +215,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   GLOBALS {
 ;;     int limite = 5;
 ;;     proc fact = lambda (int n) {
-;;       return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) };
+;;       return if (n == 0) { 1 } else { n * fact(n - 1) };
 ;;     }
 ;;   }
 ;;
@@ -202,8 +228,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; procedimiento se ve a si mismo y a todos los demas.
 ;; La recursion mutua no hubo que programarla aparte: sale sola del letrec.
 ;;
-;;   proc par   = lambda (int n) { return if ((n == 0)) { True }  else { impar((n ~ 1)) }; }
-;;   proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; }
+;;   proc par   = lambda (int n) { return if (n == 0) { True }  else { impar(n - 1) }; }
+;;   proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; }
 ;;
 ;; LOCALS funciona igual: sus declaraciones son "las variables, y encima un
 ;; letrec con todos sus procedimientos", sobre el ambiente donde se escribe.
@@ -221,13 +247,26 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; CHOQUES DE LL(1) QUE VAN A APARECER
 ;; ----------------------------------------------------------------------------
 ;;
-;;   * La lista (1, 2, 3) arranca con el mismo token que la primitiva binaria
+;;   * La lista (1, 2, 3) arranca con el mismo token que una agrupacion
 ;;     (a + b). RESUELTO sin cambiar la sintaxis del enunciado: las dos
 ;;     comparten el comienzo "(" <expresion> (exp-parentesis) y lo que sigue
-;;     (resto-parentesis) decide si es una operacion o una lista.
-;;   * En el for, la inicializacion "i->1" y la condicion "i <= num" arrancan
-;;     las dos con un identificador; se separan por posicion, no por token.
-;;     (Con la asignacion escrita como  set i -> 1  este choque ya no ocurre.)
+;;     (resto-parentesis) decide: si sigue ")" es una agrupacion y si sigue
+;;     una coma es una lista.
+;;   * La asignacion a -> 9 arranca con un identificador, igual que la
+;;     variable a y la invocacion f(2). RESUELTO sin cambiar la sintaxis del
+;;     enunciado: primero se lee la operacion y despues resto-asignacion
+;;     decide; si sigue "->" es una asignacion. Al evaluar se revisa que a la
+;;     izquierda del -> haya solo una variable (variable-de-asignacion).
+;;     Asi el for del enunciado, for (i -> 1; i <= num; i -> i + 1), se
+;;     escribe tal cual.
+;;   * Las operaciones sin parentesis obligatorios: con la gramatica partida
+;;     en niveles (exp-operacion, una-suma, un-producto) NO HAY CHOQUE,
+;;     porque en ninguna regla viene un operador despues de una expresion.
+;;   * El guion es la resta (n - 1), el menos unario (-5) y el literal
+;;     negativo del SAT (-2). NO HAY CHOQUE: la resta solo aparece despues de
+;;     un operando, el menos unario al comienzo de un factor y el literal
+;;     negativo adentro de una clausula. El escaner separa "->" de "-"
+;;     porque toma el token mas largo.
 ;;   * El diccionario {"Juan": 25} usa "{", igual que los bloques. NO HUBO
 ;;     CHOQUE: en los bloques la "{" va despues de una palabra reservada, y
 ;;     ninguna otra expresion empieza con "{".
@@ -290,31 +329,53 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <tipo-diccionario> ::= dict "<" <tipo> , <tipo> ">"
 ;;
 ;;
-;; <expresion> ::= <exp-numero>
-;;             ::= <exp-cadena>
-;;             ::= <exp-verdadero>
-;;             ::= <exp-falso>
-;;             ::= <exp-variable>
-;;             ::= <exp-asignacion>
-;;             ::= <exp-parentesis>
-;;             ::= <exp-vacia>
-;;             ::= <exp-primitiva-unaria>
-;;             ::= <exp-primitiva-dos-argumentos>
-;;             ::= <exp-vector>
-;;             ::= <exp-primitiva-tres-argumentos>
-;;             ::= <exp-diccionario>
-;;             ::= <exp-create-dict>
-;;             ::= <exp-condicional>
-;;             ::= <exp-procedimiento>
-;;             ::= <exp-locals>
-;;             ::= <exp-block>
-;;             ::= <exp-print>
-;;             ::= <exp-while>
-;;             ::= <exp-for>
-;;             ::= <exp-switch>
-;;             ::= <exp-fnc>
+;; <expresion> ::= <exp-operacion>
+;;
+;; <exp-operacion> ::= <suma> {<primitiva-relacional> <suma>}* <resto-asignacion>
+;;
+;; <resto-asignacion> ::= <sin-asignacion>
+;;                    ::= <con-asignacion>
+;;
+;; <sin-asignacion> ::=
+;;
+;; <con-asignacion> ::= -> <expresion>
+;;
+;; <suma> ::= <una-suma>
+;;
+;; <una-suma> ::= <producto> {<primitiva-aditiva> <producto>}*
+;;
+;; <producto> ::= <un-producto>
+;;
+;; <un-producto> ::= <factor> {<primitiva-multiplicativa> <factor>}*
+;;
+;;
+;; <factor> ::= <exp-numero>
+;;          ::= <exp-negativo>
+;;          ::= <exp-cadena>
+;;          ::= <exp-verdadero>
+;;          ::= <exp-falso>
+;;          ::= <exp-variable>
+;;          ::= <exp-parentesis>
+;;          ::= <exp-vacia>
+;;          ::= <exp-primitiva-unaria>
+;;          ::= <exp-primitiva-dos-argumentos>
+;;          ::= <exp-vector>
+;;          ::= <exp-primitiva-tres-argumentos>
+;;          ::= <exp-diccionario>
+;;          ::= <exp-create-dict>
+;;          ::= <exp-condicional>
+;;          ::= <exp-procedimiento>
+;;          ::= <exp-locals>
+;;          ::= <exp-block>
+;;          ::= <exp-print>
+;;          ::= <exp-while>
+;;          ::= <exp-for>
+;;          ::= <exp-switch>
+;;          ::= <exp-fnc>
 ;;
 ;; <exp-numero> ::= <numero>
+;;
+;; <exp-negativo> ::= - <factor>
 ;;
 ;; <exp-cadena> ::= <texto>
 ;;
@@ -323,8 +384,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-falso> ::= False
 ;;
 ;; <exp-variable> ::= <identificador> { ( {<expresion>}*(,) ) }*
-;;
-;; <exp-asignacion> ::= set <identificador> -> <expresion>
 ;;
 ;; <exp-parentesis> ::= ( <expresion> <resto-parentesis>
 ;;
@@ -363,38 +422,46 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <clausula> ::= <una-clausula>
 ;;
-;; <una-clausula> ::= ( <numero> {or <numero>}* )
+;; <una-clausula> ::= ( <literal> {or <literal>}* )
+;;
+;; <literal> ::= <literal-positivo>
+;;           ::= <literal-negativo>
+;;
+;; <literal-positivo> ::= <numero>
+;;
+;; <literal-negativo> ::= - <numero>
 ;;
 ;;
-;; <resto-parentesis> ::= <resto-binaria>
+;; <resto-parentesis> ::= <resto-agrupacion>
 ;;                    ::= <resto-lista>
 ;;
-;; <resto-binaria> ::= <primitiva-binaria> <expresion> )
+;; <resto-agrupacion> ::= )
 ;;
-;; <resto-lista> ::= {, <expresion>}* )
+;; <resto-lista> ::= , <expresion> {, <expresion>}* )
 ;;
 ;;
-;; <primitiva-binaria> ::= <primitiva-suma>
+;; <primitiva-aditiva> ::= <primitiva-suma>
 ;;                     ::= <primitiva-resta>
-;;                     ::= <primitiva-multiplicacion>
-;;                     ::= <primitiva-division>
-;;                     ::= <primitiva-concatenar>
-;;                     ::= <primitiva-igual>
-;;                     ::= <primitiva-diferente>
-;;                     ::= <primitiva-mayor>
-;;                     ::= <primitiva-menor>
-;;                     ::= <primitiva-mayor-igual>
-;;                     ::= <primitiva-menor-igual>
 ;;
 ;; <primitiva-suma> ::= +
 ;;
-;; <primitiva-resta> ::= ~
+;; <primitiva-resta> ::= -
+;;
+;;
+;; <primitiva-multiplicativa> ::= <primitiva-multiplicacion>
+;;                            ::= <primitiva-division>
 ;;
 ;; <primitiva-multiplicacion> ::= *
 ;;
 ;; <primitiva-division> ::= /
 ;;
-;; <primitiva-concatenar> ::= concat
+;;
+;; <primitiva-relacional> ::= <primitiva-igual>
+;;                        ::= <primitiva-diferente>
+;;                        ::= <primitiva-mayor>
+;;                        ::= <primitiva-menor>
+;;                        ::= <primitiva-mayor-igual>
+;;                        ::= <primitiva-menor-igual>
 ;;
 ;; <primitiva-igual> ::= ==
 ;;
@@ -470,6 +537,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                            ::= <primitiva-delete-val-vector>
 ;;                            ::= <primitiva-ref-dict>
 ;;                            ::= <primitiva-make-dict>
+;;                            ::= <primitiva-concatenar>
 ;;
 ;; <primitiva-make-list> ::= make-list
 ;;
@@ -486,6 +554,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-ref-dict> ::= ref-dict
 ;;
 ;; <primitiva-make-dict> ::= make-dict
+;;
+;; <primitiva-concatenar> ::= concatenar
 ;;
 ;;
 ;; <primitiva-tres-argumentos> ::= <primitiva-set-vector>
@@ -505,17 +575,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
 ;;
 ;; <numero> ::= <entero>
-;;          ::= <entero-negativo>
 ;;          ::= <flotante>
-;;          ::= <flotante-negativo>
 ;;
 ;; <entero> ::= <digito> {<digito>}*
 ;;
-;; <entero-negativo> ::= - <digito> {<digito>}*
-;;
 ;; <flotante> ::= <digito> {<digito>}* . <digito> {<digito>}*
-;;
-;; <flotante-negativo> ::= - <digito> {<digito>}* . <digito> {<digito>}*
 ;;
 ;; <texto> ::= " {<caracter>}* "
 ;; ============================================================================
@@ -556,21 +620,21 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ;; ---------------------------- VALORES: NUMEROS ---------------------------
 
-    ; Un entero positivo: un digito seguido de cero o mas digitos.
+    ; Un entero: un digito seguido de cero o mas digitos.
     ; "number" convierte el texto en un numero de verdad. Ejemplos: 7  2024
     (numero (digit (arbno digit)) number)
 
-    ; Un entero negativo: igual pero con el guion PEGADO al digito.
-    ; Ejemplos:  -5   -128      (ojo: "- 5" con espacio no es un numero)
-    (numero ("-" digit (arbno digit)) number)
-
-    ; Un flotante positivo lleva punto en la mitad y digitos a los dos lados.
+    ; Un flotante lleva punto en la mitad y digitos a los dos lados.
     ; Ejemplos:  3.1415   10.5   0.0
     (numero (digit (arbno digit) "." digit (arbno digit)) number)
 
-    ; Un flotante negativo: el mismo patron con el guion pegado adelante.
-    ; Ejemplos:  -2.5   -0.75
-    (numero ("-" digit (arbno digit) "." digit (arbno digit)) number)
+    ; Los numeros negativos NO tienen regla aqui. Si el guion fuera parte del
+    ; numero, el escaner leeria  n -1  como  n  y  -1  (dos valores seguidos)
+    ; y la resta del enunciado,  n - 1, no se podria escribir con el guion.
+    ; Por eso el guion es siempre un simbolo aparte: entre dos valores es la
+    ; resta y adelante de un valor es el menos unario (exp-negativo, en la
+    ; gramatica). Asi  -5  da el numero -5 al evaluarlo.
+    ; Ejemplos:  4-5  se lee  4  -  5      -2.5  se lee  -  2.5
 
     ;; ---------------------------- VALORES: CADENAS ---------------------------
 
@@ -684,21 +748,84 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  dict<string, int> edades = ...;
     (tipo ("dict" "<" tipo "," tipo ">") tipo-diccionario)
 
+    ;; ----------------------- OPERACIONES Y PRECEDENCIA -----------------------
+
+    ; Las operaciones se escriben como en los ejemplos del enunciado: el
+    ; operador en la mitad y sin parentesis obligatorios.
+    ;   count + 1      n - 1      base * height / 2      count <= max_num
+    ; Para que  2 + 3 * 4  de 14 y no 20, la gramatica se parte en niveles,
+    ; uno por cada grupo de operadores, desde el que se hace de ultimo hasta
+    ; el que se hace primero:
+    ;   <expresion> ::= <suma> {<primitiva-relacional> <suma>}*           == != > < >= <=
+    ;   <suma>      ::= <producto> {<primitiva-aditiva> <producto>}*       + -
+    ;   <producto>  ::= <factor> {<primitiva-multiplicativa> <factor>}*    * /
+    ;   <factor>    ::= numero, cadena, variable, invocacion, ( ... ), if, lambda, ...
+    ; Cada nivel solo junta operandos del nivel de abajo, asi que el * se queda
+    ; con sus operandos antes que el + y el + antes que el <=. Dentro de un
+    ; mismo nivel se opera de izquierda a derecha:  10 - 4 - 3  es  (10 - 4) - 3.
+    ; Cada "(arbno <primitiva> <operando>)" arma dos listas paralelas, una con
+    ; los operadores y otra con el operando que va despues de cada uno; sin
+    ; operadores las dos quedan vacias y queda el primer operando solo.
+    ; No hay choque de LL(1): despues de una expresion ninguna regla pone un
+    ; operador, asi que si despues de un operando sigue un operador, la
+    ; operacion continua, y con cualquier otro token se acabo.
+
+    ; La asignacion del enunciado,  a -> 9, tambien va en este nivel. El lado
+    ; izquierdo empieza con un identificador, igual que una variable o una
+    ; invocacion, y sllgen (LL(1)) no puede saber con el primer token si viene
+    ; una asignacion. Se resolvio como la lista y la invocacion: se factoriza
+    ; el comienzo comun. Primero se lee la operacion y despues
+    ; resto-asignacion decide: si sigue "->" es una asignacion y si no, es la
+    ; operacion sola. Al evaluar se revisa que a la izquierda del -> haya solo
+    ; el nombre de una variable.
+    ; Ejemplos:  count <= max_num      a -> 9      count -> count + 1
+    (expresion (suma (arbno primitiva-relacional suma) resto-asignacion)
+               exp-operacion)
+
+    ; Sin "->": la expresion es solo la operacion. Ejemplo:  count + 1
+    (resto-asignacion ()
+                      sin-asignacion)
+
+    ; Con "->": lo que se le asigna a la variable, que puede ser cualquier
+    ; expresion. Ejemplo:  en  a -> 9  es  -> 9
+    (resto-asignacion ("->" expresion)
+                      con-asignacion)
+
+    ; Nivel de la suma y la resta. Ejemplo:  n - 1 + 2  ->  una-suma con el
+    ; producto n, los operadores (- +) y los productos (1 2)
+    (suma (producto (arbno primitiva-aditiva producto))
+          una-suma)
+
+    ; Nivel de la multiplicacion y la division. Ejemplo:  base * height / 2  ->
+    ; un-producto con el factor base, los operadores (* /) y los factores (height 2)
+    (producto (factor (arbno primitiva-multiplicativa factor))
+              un-producto)
+
     ;; -------------------------------- VALORES --------------------------------
 
-    ; Una expresion puede ser un numero suelto, entero o flotante.
+    ; Desde aqui van los factores: lo que puede ir como operando. Los arboles
+    ; de los ejemplos son solo el del factor; en un programa cada expresion
+    ; queda envuelta en exp-operacion, una-suma y un-producto.
+
+    ; Un numero suelto, entero o flotante.
     ; Ejemplo:  10  ->  #(struct:exp-numero 10)
-    (expresion (numero) exp-numero)
+    (factor (numero) exp-numero)
+
+    ; El menos unario: un guion adelante de un factor le cambia el signo. Asi
+    ; se escriben los numeros negativos, porque el guion no es parte del numero
+    ; en la lexica.
+    ; Ejemplos:  -5  ->  #(struct:exp-negativo #(struct:exp-numero 5))      -x      -(a + b)
+    (factor ("-" factor) exp-negativo)
 
     ; Una expresion puede ser una cadena entre comillas.
     ; Ejemplo:  "Robinson"  ->  #(struct:exp-cadena "\"Robinson\"")
-    (expresion (texto) exp-cadena)
+    (factor (texto) exp-cadena)
 
     ; La palabra True es el booleano verdadero. Ejemplo: bool activo = True;
-    (expresion ("True") exp-verdadero)
+    (factor ("True") exp-verdadero)
 
     ; La palabra False es el booleano falso. Ejemplo: bool activo = False;
-    (expresion ("False") exp-falso)
+    (factor ("False") exp-falso)
 
     ;; ------------------------------- VARIABLES -------------------------------
     ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
@@ -710,7 +837,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ;   int resultado = cuadrado(4);
     ; Las dos empiezan con un identificador, y sllgen (LL(1)) tiene que decidir
     ; con el primer token cual regla usar. Por eso quedan en una sola regla, igual
-    ; que la lista y la primitiva binaria comparten exp-parentesis: se factoriza
+    ; que la agrupacion y la lista comparten exp-parentesis: se factoriza
     ; el comienzo comun (el identificador) y lo que viene despues decide.
     ; El "(arbno "(" ... ")")" junta cero o mas listas de argumentos:
     ;   * Con cero es una variable sola.                  Ejemplo:  a
@@ -725,73 +852,69 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; despues de una expresion, asi que si despues del identificador sigue un
     ; "(" es una lista de argumentos, y con cualquier otro token se acabo.
     ; Ejemplos:  a  ->  #(struct:exp-variable a ())
-    ;            cuadrado(4)  ->  #(struct:exp-variable cuadrado ((#(struct:exp-numero 4))))
-    (expresion (identificador (arbno "(" (separated-list expresion ",") ")"))
-               exp-variable)
+    ;            cuadrado(4)  ->  #(struct:exp-variable cuadrado ((<el 4>)))
+    (factor (identificador (arbno "(" (separated-list expresion ",") ")"))
+            exp-variable)
 
     ;; ------------------------------- ASIGNACION ------------------------------
 
-    ; Cambiar el valor de una variable que ya existe, con el operador -> del
-    ; enunciado. Va con la palabra set adelante, como el set de la clase 16
-    ; (set <identificador> = <expresion>): sin ella la asignacion empezaria con
-    ; un identificador, igual que exp-variable, y sllgen (LL(1)) no sabria con
-    ; el primer token cual de las dos es.
-    ; Ejemplo:  set a -> 9      set area -> ((b * h) / 2)
-    (expresion ("set" identificador "->" expresion)
-               exp-asignacion)
+    ; La asignacion  a -> 9  no tiene regla propia: esta arriba, en
+    ; OPERACIONES Y PRECEDENCIA (resto-asignacion), porque empieza con un
+    ; identificador, igual que las variables.
 
-    ;; ------------------- PRIMITIVAS BINARIAS Y LISTAS ------------------------
+    ;; ------------------------ PARENTESIS Y LISTAS ----------------------------
 
-    ; Todo lo que empieza con "(": una primitiva binaria como (a + b) o una
-    ; lista como (1, 2, 3), que es como el enunciado escribe las listas.
+    ; Todo lo que empieza con "(": una agrupacion como (a + b) * c, para
+    ; cambiar el orden de las operaciones, o una lista como (1, 2, 3), que es
+    ; como el enunciado escribe las listas.
     ; Las dos empiezan con "(" y una expresion, y sllgen (LL(1)) tiene que
     ; decidir con el primer token cual regla usar; por eso las dos comparten
     ; el comienzo "(" <expresion> y lo que viene despues (resto-parentesis)
-    ; decide: si sigue una primitiva binaria es una operacion; si sigue una
-    ; coma o el ")" es una lista. Asi se factoriza el prefijo comun para que la
-    ; gramatica siga siendo LL(1).
-    ; Ejemplos:  (x * x)    (count <= max_num)    (1, 2, 3)    (5)
-    (expresion ("(" expresion resto-parentesis)
-               exp-parentesis)
+    ; decide: si sigue el ")" es una agrupacion y si sigue una coma es una
+    ; lista. Asi se factoriza el prefijo comun para que la gramatica siga
+    ; siendo LL(1).
+    ; Ejemplos:  (n * factorial(n - 1))    (2 + 3) * 4    (1, 2, 3)
+    (factor ("(" expresion resto-parentesis)
+            exp-parentesis)
 
-    ; Lo que sigue despues de "(" <expresion> en una primitiva binaria: la
-    ; primitiva, la expresion de la derecha y el ")". Los parentesis son
-    ; obligatorios, como antes.
-    ; Ejemplo:  en (a + b) es  + b )
-    (resto-parentesis (primitiva-binaria expresion ")")
-                      resto-binaria)
+    ; Lo que sigue despues de "(" <expresion> en una agrupacion: solo el ")".
+    ; Ejemplo:  en (2 + 3) es  )
+    (resto-parentesis (")")
+                      resto-agrupacion)
 
-    ; Lo que sigue despues de "(" <expresion> en una lista: cero o mas
-    ; ", <expresion>" y el ")". Con cero queda una lista de un solo elemento.
-    ; Ejemplos:  en (1, 2, 3) es  , 2 , 3 )      en (5) es  )
-    (resto-parentesis ((arbno "," expresion) ")")
+    ; Lo que sigue despues de "(" <expresion> en una lista: una coma con la
+    ; segunda expresion, cero o mas ", <expresion>" y el ")". Una lista
+    ; escrita asi tiene por lo menos dos elementos, porque (5) es el 5
+    ; agrupado; una lista de un elemento se arma con make-list(5, empty).
+    ; Ejemplo:  en (1, 2, 3) es  , 2 , 3 )
+    (resto-parentesis ("," expresion (arbno "," expresion) ")")
                       resto-lista)
 
     ;; -------------------------------- LISTAS ---------------------------------
 
     ; empty: la lista vacia, como en el adendo de listas del enunciado.
     ; Ejemplo:  list<int> nums = empty;
-    (expresion ("empty") exp-vacia)
+    (factor ("empty") exp-vacia)
 
     ; Primitivas de dos argumentos, en notacion prefija: nombre y entre
     ; parentesis los dos argumentos separados por coma, como en el adendo.
     ; Ejemplos:  make-list(1, empty)    append(a, b)    ref-list(nums, 1)
-    (expresion (primitiva-dos-argumentos "(" expresion "," expresion ")")
-               exp-primitiva-dos-argumentos)
+    (factor (primitiva-dos-argumentos "(" expresion "," expresion ")")
+            exp-primitiva-dos-argumentos)
 
     ;; ------------------------------- VECTORES --------------------------------
 
     ; El literal de vector del enunciado: elementos separados por comas entre
     ; corchetes. Puede estar vacio: [].
     ; Ejemplo:  vector<int> nums3 = [1, 2, 3];
-    (expresion ("[" (separated-list expresion ",") "]")
-               exp-vector)
+    (factor ("[" (separated-list expresion ",") "]")
+            exp-vector)
 
     ; Primitivas de tres argumentos, en notacion prefija, como en el adendo de
     ; vectores: set-vector(vec, pos, valor) e insert-val-vector(vec, pos, val).
     ; Ejemplo:  set-vector(v, 1, 50)
-    (expresion (primitiva-tres-argumentos "(" expresion "," expresion "," expresion ")")
-               exp-primitiva-tres-argumentos)
+    (factor (primitiva-tres-argumentos "(" expresion "," expresion "," expresion ")")
+            exp-primitiva-tres-argumentos)
 
     ;; ----------------------------- DICCIONARIOS ------------------------------
 
@@ -804,20 +927,20 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; se sabe que viene, y ninguna otra expresion empieza con "{"; asi que si
     ; una expresion empieza con "{", es un diccionario.
     ; Ejemplo:  dict<string, int> edades = {"Juan": 25, "Ana": 30};
-    (expresion ("{" (separated-list expresion ":" expresion ",") "}")
-               exp-diccionario)
+    (factor ("{" (separated-list expresion ":" expresion ",") "}")
+            exp-diccionario)
 
     ; create-dict(): "Crea un nuevo diccionario vacio", como en el adendo.
     ; Ejemplo:  dict<string, int> d = create-dict();
-    (expresion ("create-dict" "(" ")")
-               exp-create-dict)
+    (factor ("create-dict" "(" ")")
+            exp-create-dict)
 
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
     ; Operacion de un operando, en notacion prefija: nombre y luego parentesis.
     ; Ejemplos:  add1(x)    longitud(nombre)    neg(activo)
-    (expresion (primitiva-unaria "(" expresion ")")
-               exp-primitiva-unaria)
+    (factor (primitiva-unaria "(" expresion ")")
+            exp-primitiva-unaria)
 
     ;; --------------------------------- PRINT ---------------------------------
 
@@ -828,17 +951,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; demas, igual que el begin de clase junta sus expresiones despues de la
     ; primera.
     ; Ejemplos:  print("Hola")    print("Cuenta : ", count)
-    (expresion ("print" "(" expresion (arbno "," expresion) ")")
-               exp-print)
+    (factor ("print" "(" expresion (arbno "," expresion) ")")
+            exp-print)
 
     ;; ----------------------------- CONDICIONALES -----------------------------
 
     ; El condicional: condicion entre parentesis y cada rama entre llaves.
     ; Las dos ramas son obligatorias, como en los ejemplos del enunciado.
     ; Ejemplo:  if (edad >= 18) { "Mayor" } else { "Menor" }
-    (expresion ("if" "(" expresion ")" "{" expresion "}"
-                "else" "{" expresion "}")
-               exp-condicional)
+    (factor ("if" "(" expresion ")" "{" expresion "}"
+             "else" "{" expresion "}")
+            exp-condicional)
 
     ;; ----------------------------- PROCEDIMIENTOS ----------------------------
 
@@ -847,9 +970,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; "(separated-list tipo identificador ",")" arma DOS listas paralelas:
     ; una con los tipos y otra con los nombres.
     ; Ejemplo:  lambda (int x) { return (x * x); }
-    (expresion ("lambda" "(" (separated-list tipo identificador ",") ")"
-                "{" "return" expresion ";" "}")
-               exp-procedimiento)
+    (factor ("lambda" "(" (separated-list tipo identificador ",") ")"
+             "{" "return" expresion ";" "}")
+            exp-procedimiento)
 
     ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
 
@@ -868,12 +991,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; El cuerpo es una o mas expresiones, cada una terminada en ";".
     ; Como es una expresion, sirve dentro de funciones y dentro de main.
     ; Ejemplo:  LOCALS { int x = 2; int y = 3; } { print(x); (x * y); }
-    (expresion ("LOCALS" "{" (arbno declaracion)
-                (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                       "{" "return" expresion ";" "}")
-                "}"
-                "{" expresion ";" (arbno expresion ";") "}")
-               exp-locals)
+    (factor ("LOCALS" "{" (arbno declaracion)
+             (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
+                    "{" "return" expresion ";" "}")
+             "}"
+             "{" expresion ";" (arbno expresion ";") "}")
+            exp-locals)
 
     ;; -------------------------------- BLOCK ----------------------------------
 
@@ -885,8 +1008,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; LOCALS, no tiene declaraciones: usa el mismo ambiente donde se escribe.
     ; Como es una expresion, sirve dentro de funciones y dentro de main.
     ; Ejemplo:  BLOCK { print("Funcion square"); (x * x); }
-    (expresion ("BLOCK" "{" expresion ";" (arbno expresion ";") "}")
-               exp-block)
+    (factor ("BLOCK" "{" expresion ";" (arbno expresion ";") "}")
+            exp-block)
 
     ;; -------------------------------- WHILE ----------------------------------
 
@@ -895,11 +1018,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; condicion se escribe entre parentesis y el cuerpo del ciclo se delimita
     ; mediante llaves". El cuerpo se escribe como el de BLOCK: una o mas
     ; expresiones, cada una terminada en ";".
-    ; La condicion va entre parentesis, como en el if; si es una primitiva
-    ; binaria lleva sus propios parentesis: while ((count <= max_num)) { ... }
-    ; Ejemplo:  while ((count <= 5)) { print("Cuenta : ", count); set count -> (count + 1); }
-    (expresion ("while" "(" expresion ")" "{" expresion ";" (arbno expresion ";") "}")
-               exp-while)
+    ; La condicion va entre parentesis, como en el if, y como las operaciones
+    ; no llevan parentesis propios queda igual que en el enunciado.
+    ; Ejemplo:  while (count <= max_num) { print("Cuenta: ", count); count -> count + 1; }
+    (factor ("while" "(" expresion ")" "{" expresion ";" (arbno expresion ";") "}")
+            exp-while)
 
     ;; --------------------------------- FOR -----------------------------------
 
@@ -908,13 +1031,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; utilizan el operador -> de LogicFusion". Los tres componentes son
     ; expresiones: la inicializacion, la condicion y la actualizacion. El
     ; cuerpo se escribe como el de BLOCK y el de while.
-    ; Como la asignacion lleva set, el for del enunciado
-    ;   for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }
-    ; se escribe asi en LogicFusion:
-    ; Ejemplo:  for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }
-    (expresion ("for" "(" expresion ";" expresion ";" expresion ")"
-                "{" expresion ";" (arbno expresion ";") "}")
-               exp-for)
+    ; La inicializacion y la actualizacion son asignaciones con ->, y la
+    ; condicion es una operacion relacional, asi que el for se escribe igual
+    ; que en el enunciado.
+    ; Ejemplo:  for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }
+    (factor ("for" "(" expresion ";" expresion ";" expresion ")"
+             "{" expresion ";" (arbno expresion ";") "}")
+            exp-for)
 
     ;; -------------------------------- SWITCH ---------------------------------
 
@@ -927,11 +1050,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; llaves, como las ramas del if; si se necesitan varias instrucciones se
     ; puede escribir un BLOCK. El default es obligatorio y va al final.
     ; Ejemplo:  switch color { case "rojo": { "Detente" } case "verde": { "Sigue" } default: { "Color desconocido" } }
-    (expresion ("switch" expresion "{"
-                (arbno "case" expresion ":" "{" expresion "}")
-                "default" ":" "{" expresion "}"
-                "}")
-               exp-switch)
+    (factor ("switch" expresion "{"
+             (arbno "case" expresion ":" "{" expresion "}")
+             "default" ":" "{" expresion "}"
+             "}")
+            exp-switch)
 
     ;; ---------------------------- INSTANCIAS SAT -----------------------------
 
@@ -945,54 +1068,62 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; valor inicial de una variable, argumento o valor de retorno, como pide el
     ; enunciado.
     ; Ejemplo:  FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2))
-    (expresion ("FNC" numero "(" clausula (arbno "and" clausula) ")")
-               exp-fnc)
+    (factor ("FNC" numero "(" clausula (arbno "and" clausula) ")")
+            exp-fnc)
 
     ; Una clausula: entre parentesis, uno o mas literales unidos con or, como
     ;   <clausula-sat> ::= ( <literal-sat> (or <literal-sat>)* )
-    ; Cada literal es un numero: positivo para la variable y negativo para su
-    ; negacion. No hace falta una regla nueva en la lexica: los enteros
-    ; negativos como -2 ya los reconoce la regla de numero negativo (por eso
-    ; la resta se escribe con ~).
     ; Ejemplo:  (1 or -2 or 3)      (2)
-    (clausula ("(" numero (arbno "or" numero) ")")
+    (clausula ("(" literal (arbno "or" literal) ")")
               una-clausula)
 
+    ; Cada literal es un numero: positivo para la variable y negativo para su
+    ; negacion. Como la lexica ya no tiene numeros negativos (el guion es
+    ; tambien la resta), el literal negativo se arma aqui con el guion y el
+    ; numero. No hay choque de LL(1): uno empieza con numero y el otro con "-".
+    ; Ejemplos:  3  ->  #(struct:literal-positivo 3)      -2  ->  #(struct:literal-negativo 2)
+    (literal (numero) literal-positivo)
+    (literal ("-" numero) literal-negativo)
+
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
+    ; Los operadores de las operaciones, partidos en los tres niveles de
+    ; OPERACIONES Y PRECEDENCIA.
 
-    ; El simbolo + suma dos numeros. Ejemplo:  (a + b)
-    (primitiva-binaria ("+") primitiva-suma)
+    ;; ---------------------- PRIMITIVAS BINARIAS: ADITIVAS --------------------
 
-    ; La virgulilla ~ resta. No se usa el guion porque la lexica ya lo tiene
-    ; tomado para los numeros negativos, como -5. Ejemplo:  (a ~ b)
-    (primitiva-binaria ("~") primitiva-resta)
+    ; El simbolo + suma dos numeros. Ejemplo:  count + 1
+    (primitiva-aditiva ("+") primitiva-suma)
 
-    ; El asterisco multiplica. Ejemplo:  (x * x)
-    (primitiva-binaria ("*") primitiva-multiplicacion)
+    ; El guion resta, como en el enunciado. Ejemplo:  n - 1
+    (primitiva-aditiva ("-") primitiva-resta)
 
-    ; La barra divide el primero entre el segundo. Ejemplo:  (area / 2)
-    (primitiva-binaria ("/") primitiva-division)
+    ;; ------------------ PRIMITIVAS BINARIAS: MULTIPLICATIVAS -----------------
 
-    ; concat pega dos cadenas de texto. Ejemplo:  (nombre concat " Duque")
-    (primitiva-binaria ("concat") primitiva-concatenar)
+    ; El asterisco multiplica. Ejemplo:  x * x
+    (primitiva-multiplicativa ("*") primitiva-multiplicacion)
 
-    ; El doble igual pregunta si los dos valores son iguales. Ejemplo: (edad == 18)
-    (primitiva-binaria ("==") primitiva-igual)
+    ; La barra divide el primero entre el segundo. Ejemplo:  area / 2
+    (primitiva-multiplicativa ("/") primitiva-division)
 
-    ; El != pregunta si son distintos. Ejemplo:  (color != "rojo")
-    (primitiva-binaria ("!=") primitiva-diferente)
+    ;; -------------------- PRIMITIVAS BINARIAS: RELACIONALES ------------------
 
-    ; El > pregunta si el primero es mayor. Ejemplo:  (count > 0)
-    (primitiva-binaria (">") primitiva-mayor)
+    ; El doble igual pregunta si los dos valores son iguales. Ejemplo: edad == 18
+    (primitiva-relacional ("==") primitiva-igual)
 
-    ; El < pregunta si el primero es menor. Ejemplo:  (edad < 13)
-    (primitiva-binaria ("<") primitiva-menor)
+    ; El != pregunta si son distintos. Ejemplo:  color != "rojo"
+    (primitiva-relacional ("!=") primitiva-diferente)
 
-    ; El >= pregunta si es mayor o igual. Ejemplo:  (edad >= 18)
-    (primitiva-binaria (">=") primitiva-mayor-igual)
+    ; El > pregunta si el primero es mayor. Ejemplo:  count > 0
+    (primitiva-relacional (">") primitiva-mayor)
 
-    ; El <= pregunta si es menor o igual. Ejemplo:  (count <= max_num)
-    (primitiva-binaria ("<=") primitiva-menor-igual)
+    ; El < pregunta si el primero es menor. Ejemplo:  edad < 13
+    (primitiva-relacional ("<") primitiva-menor)
+
+    ; El >= pregunta si es mayor o igual. Ejemplo:  edad >= 18
+    (primitiva-relacional (">=") primitiva-mayor-igual)
+
+    ; El <= pregunta si es menor o igual. Ejemplo:  count <= max_num
+    (primitiva-relacional ("<=") primitiva-menor-igual)
 
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
@@ -1046,6 +1177,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; ref-list(lst, pos): el elemento de la posicion pos, contando desde 0.
     ; Ejemplo:  ref-list(nums, 1)
     (primitiva-dos-argumentos ("ref-list") primitiva-ref-list)
+
+    ;; ---------------- PRIMITIVAS DE DOS ARGUMENTOS (CADENAS) -----------------
+
+    ; concatenar(c1, c2): una cadena nueva con c2 pegada al final de c1. El
+    ; enunciado pide que las cadenas soporten "las primitivas longitud y
+    ; concatenar"; se escribe en notacion prefija como longitud(c), solo que
+    ; con dos argumentos.
+    ; Ejemplo:  concatenar("Hola ", nombre)
+    (primitiva-dos-argumentos ("concatenar") primitiva-concatenar)
 
     ;; -------------------- PRIMITIVAS DE VECTORES (adendo 7) ------------------
 
@@ -1600,7 +1740,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 
 ; Dice si un valor cuenta como verdadero o como falso en una condicion del if.
-; Ejemplo: en if ((4 ~ 4)) { 1 } else { 2 } la resta da 0, que es falso.
+; Ejemplo: en if (4 - 4) { 1 } else { 2 } la resta da 0, que es falso.
 (define valor-verdadero?
 
   ; Recibe el valor que ya devolvio la condicion.
@@ -1633,35 +1773,60 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;  PRIMITIVAS BINARIAS
 ;; ============================================================================
 
-; Hace la operacion de una primitiva binaria con el valor de la izquierda y el
-; de la derecha, que ya vienen evaluados.
-; Ejemplo: (aplicar-primitiva-binaria (primitiva-suma) 4 5) da 9.
-(define aplicar-primitiva-binaria
+; Las primitivas binarias quedaron en tres grupos, uno por cada nivel de la
+; gramatica (OPERACIONES Y PRECEDENCIA), y cada grupo tiene su funcion que
+; hace la operacion con el valor de la izquierda y el de la derecha, que ya
+; vienen evaluados.
+
+;; ---------------------- PRIMITIVAS BINARIAS: ADITIVAS --------------------
+
+; Hace la suma o la resta.
+; Ejemplo: (aplicar-primitiva-aditiva (primitiva-suma) 4 5) da 9.
+(define aplicar-primitiva-aditiva
 
   ; Recibe la primitiva, el valor de la izquierda y el valor de la derecha.
-  ; Ejemplo: en (7 ~ 2) prim = (primitiva-resta), valor1 = 7 y valor2 = 2.
+  ; Ejemplo: en 7 - 2 prim = (primitiva-resta), valor1 = 7 y valor2 = 2.
   (lambda (prim valor1 valor2)
 
-    ; cases mira cual de las once primitivas binarias llego.
-    ; Ejemplo: en (7 * 2) llega (primitiva-multiplicacion).
-    (cases primitiva-binaria prim
-
-      ;; ---------------------- PRIMITIVAS BINARIAS: ARITMETICAS -----------------
+    ; cases mira cual de las dos primitivas aditivas llego.
+    ; Ejemplo: en 7 + 2 llega (primitiva-suma).
+    (cases primitiva-aditiva prim
 
       ; Suma: el valor de la izquierda mas el de la derecha.
-      ; Ejemplo: (4 + 5) da 9 y (2.5 + 1) da 3.5.
+      ; Ejemplo: 4 + 5 da 9 y 2.5 + 1 da 3.5.
       (primitiva-suma () (+ valor1 valor2))
 
       ; Resta: el de la izquierda menos el de la derecha.
-      ; Ejemplo: (4 ~ -5) da 9.
+      ; Ejemplo: 4 - -5 da 9.
       (primitiva-resta () (- valor1 valor2))
 
+      )
+
+    )
+
+  )
+
+
+;; ------------------ PRIMITIVAS BINARIAS: MULTIPLICATIVAS -----------------
+
+; Hace la multiplicacion o la division.
+; Ejemplo: (aplicar-primitiva-multiplicativa (primitiva-multiplicacion) 3 7) da 21.
+(define aplicar-primitiva-multiplicativa
+
+  ; Recibe la primitiva, el valor de la izquierda y el valor de la derecha.
+  ; Ejemplo: en 10 / 4 prim = (primitiva-division), valor1 = 10 y valor2 = 4.
+  (lambda (prim valor1 valor2)
+
+    ; cases mira cual de las dos primitivas multiplicativas llego.
+    ; Ejemplo: en 7 * 2 llega (primitiva-multiplicacion).
+    (cases primitiva-multiplicativa prim
+
       ; Multiplicacion: el de la izquierda por el de la derecha.
-      ; Ejemplo: (3 * 7) da 21.
+      ; Ejemplo: 3 * 7 da 21.
       (primitiva-multiplicacion () (* valor1 valor2))
 
       ; Division: el de la izquierda entre el de la derecha.
-      ; Ejemplo: (10 / 2) da 5 y (10 / 4) da 2.5.
+      ; Ejemplo: 10 / 2 da 5 y 10 / 4 da 2.5.
       (primitiva-division ()
 
                           ; Si la division da exacta, devolvemos el resultado tal cual.
@@ -1680,16 +1845,31 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                           )
 
-      ;; ----------------------- PRIMITIVAS BINARIAS: CADENAS --------------------
+      )
 
-      ; Concatenar: pega las dos cadenas en una sola.
-      ; Ejemplo: ("hola " concat "mundo") da "hola mundo".
-      (primitiva-concatenar () (string-append valor1 valor2))
+    )
 
-      ;; --------------------- PRIMITIVAS BINARIAS: RELACIONALES -----------------
+  )
+
+
+;; -------------------- PRIMITIVAS BINARIAS: RELACIONALES ------------------
+
+; Hace una comparacion y devuelve True o False. La usan tambien los
+; diccionarios (para buscar una clave) y el switch (para escoger el case),
+; con primitiva-igual.
+; Ejemplo: (aplicar-primitiva-relacional (primitiva-menor) 5 9) da #t.
+(define aplicar-primitiva-relacional
+
+  ; Recibe la primitiva, el valor de la izquierda y el valor de la derecha.
+  ; Ejemplo: en count <= 5 prim = (primitiva-menor-igual), valor1 = count y valor2 = 5.
+  (lambda (prim valor1 valor2)
+
+    ; cases mira cual de las seis primitivas relacionales llego.
+    ; Ejemplo: en edad >= 18 llega (primitiva-mayor-igual).
+    (cases primitiva-relacional prim
 
       ; Igual: True si los dos valores son iguales.
-      ; Ejemplo: (2 == 2.0) da #t y ("Ana" == "Luis") da #f.
+      ; Ejemplo: 2 == 2.0 da #t y "Ana" == "Luis" da #f.
       (primitiva-igual ()
 
                        ; Si los dos son numeros, los comparamos como numeros.
@@ -1709,7 +1889,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                        )
 
       ; Diferente: True si los dos valores NO son iguales.
-      ; Ejemplo: ("rojo" != "verde") da #t y (3 != 3.0) da #f.
+      ; Ejemplo: "rojo" != "verde" da #t y 3 != 3.0 da #f.
       (primitiva-diferente ()
 
                            ; Si los dos son numeros, los comparamos como numeros.
@@ -1735,19 +1915,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; condiciones ("el valor 0 se interpreta como falso").
 
       ; Mayor: True si el de la izquierda es mas grande.
-      ; Ejemplo: (5 > 9) da #f y (True > False) da #t.
+      ; Ejemplo: 5 > 9 da #f y True > False da #t.
       (primitiva-mayor () (> (bool-a-numero valor1) (bool-a-numero valor2)))
 
       ; Menor: True si el de la izquierda es mas pequeno.
-      ; Ejemplo: (5 < 9) da #t y (False < True) da #t.
+      ; Ejemplo: 5 < 9 da #t y False < True da #t.
       (primitiva-menor () (< (bool-a-numero valor1) (bool-a-numero valor2)))
 
       ; Mayor o igual: True si el de la izquierda es mas grande o igual.
-      ; Ejemplo: (18 >= 18) da #t y (True >= True) da #t.
+      ; Ejemplo: 18 >= 18 da #t y True >= True da #t.
       (primitiva-mayor-igual () (>= (bool-a-numero valor1) (bool-a-numero valor2)))
 
       ; Menor o igual: True si el de la izquierda es mas pequeno o igual.
-      ; Ejemplo: (7 <= 2) da #f y (False <= 0.5) da #t.
+      ; Ejemplo: 7 <= 2 da #f y False <= 0.5 da #t.
       (primitiva-menor-igual () (<= (bool-a-numero valor1) (bool-a-numero valor2)))
 
       )
@@ -1948,7 +2128,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
   (lambda (clave1 clave2)
 
-    (aplicar-primitiva-binaria (primitiva-igual) clave1 clave2)
+    (aplicar-primitiva-relacional (primitiva-igual) clave1 clave2)
 
     )
 
@@ -2336,6 +2516,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (primitiva-append () (append (revisar-lista 'append valor1)
                                    (revisar-lista 'append valor2)))
 
+      ; concatenar(c1, c2): pega las dos cadenas en una sola, con
+      ; string-append, la funcion de Racket que une cadenas (asi como
+      ; longitud usa string-length).
+      ; Ejemplo: concatenar("hola ", "mundo") da "hola mundo".
+      (primitiva-concatenar () (string-append valor1 valor2))
+
       ; ref-list(lst, pos): "Retorna el elemento almacenado en la posicion pos
       ; de la lista. Los indices comienzan en cero. Genera un error si la
       ; posicion esta fuera de rango". list-ref saca el elemento de una
@@ -2620,7 +2806,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
    (parametros (list-of symbol?))
 
    ; Casilla 3: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
-   ; Ejemplo: en return (x + y); el cuerpo es (exp-parentesis x (resto-binaria + y)).
+   ; Ejemplo: en return x + y; el cuerpo es el arbol de x + y.
    (cuerpo expresion?)
 
    ; Casilla 4: el ambiente que existia cuando se creo el lambda.
@@ -3135,21 +3321,52 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ; Convierte una clausula del arbol de sintaxis abstracta (lo que arma
-; scan&parse) en la lista de sus literales.
-; Ejemplo: (clausula->literales (una-clausula 1 '(-2 3))) da (1 -2 3).
+; scan&parse) en la lista de sus literales, como numeros.
+; Ejemplo: (clausula->literales (una-clausula (literal-positivo 1)
+;            (list (literal-negativo 2) (literal-positivo 3)))) da (1 -2 3).
 (define clausula->literales
 
   ; Recibe la clausula del arbol.
-  ; Ejemplo: c = (una-clausula 1 (-2 3)), que viene de (1 or -2 or 3).
+  ; Ejemplo: c = la clausula que viene de (1 or -2 or 3).
   (lambda (c)
 
     ; cases abre la clausula para sacar su primer literal y los demas.
     (cases clausula c
 
-      ; cons pone el primer literal adelante de los demas.
+      ; cons pone el primer literal adelante de los demas y map vuelve cada
+      ; uno un numero con literal->numero.
       ; Ejemplo: 1 y (-2 3) dan (1 -2 3).
       (una-clausula (primer-literal resto-literales)
-                    (cons primer-literal resto-literales))
+                    (map literal->numero (cons primer-literal resto-literales)))
+
+      )
+
+    )
+
+  )
+
+
+; Convierte un literal del arbol en el numero que lo representa: positivo
+; para la variable y negativo para su negacion, que es como los guarda la
+; instancia SAT.
+; Ejemplo: (literal->numero (literal-positivo 3)) da 3 y
+;          (literal->numero (literal-negativo 2)) da -2.
+(define literal->numero
+
+  ; Recibe el literal del arbol.
+  ; Ejemplo: l = (literal-negativo 2), que viene de -2.
+  (lambda (l)
+
+    ; cases mira cual de los dos literales llego.
+    (cases literal l
+
+      ; Un literal positivo es el mismo numero.
+      ; Ejemplo: 3 da 3.
+      (literal-positivo (numero) numero)
+
+      ; Un literal negativo se guarda con el signo cambiado.
+      ; Ejemplo: -2 llega como (literal-negativo 2) y da -2.
+      (literal-negativo (numero) (- numero))
 
       )
 
@@ -3292,7 +3509,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; asignacion satisfactoria". Devuelve una lista:
 ;   (satisfactible (<valor de x1> <valor de x2> ...))  si encuentra asignacion
 ;   (insatisfactible ())                               si ninguna sirve
-; No usa set ni setref!, asi que "no debera modificar las variables, listas,
+; No usa asignaciones ni setref!, asi que "no debera modificar las variables, listas,
 ; vectores o diccionarios definidos en el programa".
 ; Ejemplo: FNC 2 ((1 or 2) and (-1)) da (satisfactible (#f #t)).
 (define resolver-sat
@@ -3457,24 +3674,365 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;  EVALUAR EXPRESIONES
 ;; ============================================================================
 
+;; ----------------------- OPERACIONES Y PRECEDENCIA -----------------------
+
 ; Convierte una expresion (un nodo del arbol) en un valor, buscando las
 ; variables en el ambiente. Es el corazon del interpretador.
-; Ejemplo: (evaluar-expresion (exp-numero 5) (vacio)) da 5.
+; Una expresion llega con los tres niveles de la gramatica (OPERACIONES Y
+; PRECEDENCIA): relacionales, sumas y productos. evaluar-expresion,
+; evaluar-suma y evaluar-producto se encargan cada una de su nivel, y los
+; operandos de abajo del todo (numeros, variables, if, LOCALS...) los evalua
+; evaluar-factor.
+; Ejemplo: (evaluar-expresion <el arbol de 2 + 3 * 4> (vacio)) da 14.
 (define evaluar-expresion
 
   ; Recibe la expresion a evaluar y el ambiente donde buscar las variables.
-  ; Ejemplo: exp = (a + b) y amb = el ambiente con a = 10 y b = 4.
+  ; Ejemplo: exp = a + b y amb = el ambiente con a = 10 y b = 4.
   (lambda (exp amb)
 
-    ; cases mira cual de las diez variantes de expresion llego.
-    ; Ejemplo: 42 llega como (exp-numero 42).
+    ; La unica variante de expresion es exp-operacion.
     (cases expresion exp
+
+      ; Llegan la primera suma, la lista de los operadores relacionales, la
+      ; lista de las sumas que van despues de cada uno y el resto, que dice
+      ; si hay una asignacion.
+      ; Ejemplo: count <= max_num llega con primera-suma = count,
+      ;   prims = (<=), sumas = (max_num) y resto = (sin-asignacion).
+      (exp-operacion (primera-suma prims sumas resto)
+
+                     ; cases mira si despues venia un "->".
+                     (cases resto-asignacion resto
+
+                       ; Sin asignacion: se evalua la primera suma y se
+                       ; hacen las comparaciones de izquierda a derecha.
+                       ; Ejemplo: count <= max_num con count = 1 y max_num = 5 da #t.
+                       (sin-asignacion ()
+
+                                       (evaluar-operaciones (evaluar-suma primera-suma amb)
+                                                            prims
+                                                            sumas
+                                                            evaluar-suma
+                                                            aplicar-primitiva-relacional
+                                                            amb)
+
+                                       )
+
+                       ; Con asignacion: lo de la izquierda del -> debe ser el
+                       ; nombre de una variable; variable-de-asignacion lo saca
+                       ; (o da error) y evaluar-asignacion hace el cambio.
+                       ; Ejemplo: a -> 9 cambia a por 9 y da 1.
+                       (con-asignacion (exp-derecha)
+
+                                       (evaluar-asignacion (variable-de-asignacion primera-suma prims)
+                                                           exp-derecha
+                                                           amb)
+
+                                       )
+
+                       )
+
+                     )
+
+      )
+
+    )
+
+  )
+
+
+; Evalua el nivel de las sumas y restas.
+; Ejemplo: (evaluar-suma <el arbol de 10 - 4 - 3> (vacio)) da 3.
+(define evaluar-suma
+
+  ; Recibe la suma del arbol y el ambiente.
+  ; Ejemplo: s = n - 1 con n = 5 en amb.
+  (lambda (s amb)
+
+    ; La unica variante de suma es una-suma.
+    (cases suma s
+
+      ; Llegan el primer producto, los operadores (+ o -) y los productos que
+      ; van despues de cada uno.
+      ; Ejemplo: n - 1 llega con primer-producto = n, prims = (-) y productos = (1).
+      (una-suma (primer-producto prims productos)
+
+                (evaluar-operaciones (evaluar-producto primer-producto amb)
+                                     prims
+                                     productos
+                                     evaluar-producto
+                                     aplicar-primitiva-aditiva
+                                     amb)
+
+                )
+
+      )
+
+    )
+
+  )
+
+
+; Evalua el nivel de las multiplicaciones y divisiones.
+; Ejemplo: (evaluar-producto <el arbol de 10 * 3 / 2> (vacio)) da 15.
+(define evaluar-producto
+
+  ; Recibe el producto del arbol y el ambiente.
+  ; Ejemplo: p = base * height / 2 con base = 10 y height = 3 en amb.
+  (lambda (p amb)
+
+    ; La unica variante de producto es un-producto.
+    (cases producto p
+
+      ; Llegan el primer factor, los operadores (* o /) y los factores que van
+      ; despues de cada uno.
+      ; Ejemplo: base * height / 2 llega con primer-factor = base,
+      ;   prims = (* /) y factores = (height 2).
+      (un-producto (primer-factor prims factores)
+
+                   (evaluar-operaciones (evaluar-factor primer-factor amb)
+                                        prims
+                                        factores
+                                        evaluar-factor
+                                        aplicar-primitiva-multiplicativa
+                                        amb)
+
+                   )
+
+      )
+
+    )
+
+  )
+
+
+; Hace las operaciones de un mismo nivel de izquierda a derecha. Lleva en
+; acumulado lo que va dando la operacion y recorre las dos listas paralelas
+; (operadores y operandos) con null?, car y cdr, como las funciones
+; recursivas sobre listas de clase. Los tres niveles la usan: cada uno le
+; pasa la funcion que evalua sus operandos y la que aplica sus operadores,
+; porque en Racket los procedimientos son valores y se pueden pasar como
+; argumento, igual que las closures del lenguaje.
+; Ejemplo: 10 - 4 - 3 empieza con acumulado = 10, prims = (- -) y
+;   operandos = (4 3): primero 10 - 4 da 6 y despues 6 - 3 da 3.
+(define evaluar-operaciones
+
+  ; Recibe el valor acumulado, los operadores, los operandos sin evaluar, la
+  ; funcion que evalua un operando, la que aplica un operador y el ambiente.
+  ; Ejemplo: acumulado = 10, prims = (- -), operandos = (4 3),
+  ;   evaluar-operando = evaluar-producto y aplicar = aplicar-primitiva-aditiva.
+  (lambda (acumulado prims operandos evaluar-operando aplicar amb)
+
+    ; Si ya no quedan operadores, el acumulado es el resultado.
+    ; Ejemplo: count sin operadores da el valor de count.
+    (if (null? prims)
+
+        acumulado
+
+        ; Si no, se aplica el primer operador al acumulado y al primer
+        ; operando, y se sigue con los demas; cdr quita los que ya se usaron.
+        ; Ejemplo: con acumulado = 10, (- -) y (4 3) se sigue con 6, (-) y (3).
+        (evaluar-operaciones (aplicar (car prims)
+                                      acumulado
+                                      (evaluar-operando (car operandos) amb))
+                             (cdr prims)
+                             (cdr operandos)
+                             evaluar-operando
+                             aplicar
+                             amb)
+
+        )
+
+    )
+
+  )
+
+
+;; ------------------------------- ASIGNACION ------------------------------
+
+; Saca el nombre de la variable que esta a la izquierda del ->. Como la
+; asignacion se lee despues de una operacion completa (para que la gramatica
+; siga siendo LL(1)), aqui se revisa que esa operacion sea solo un
+; identificador: sin operadores en ningun nivel y sin listas de argumentos.
+; Si no lo es, da error.
+; Ejemplo: en a -> 9 da a; en a + 1 -> 9 y en f(2) -> 9 da el error.
+(define variable-de-asignacion
+
+  ; Recibe la primera suma y los operadores relacionales de la expresion.
+  ; Ejemplo: en a -> 9, primera-suma = a y prims = ().
+  (lambda (primera-suma prims)
+
+    ; Si hay un operador relacional, no es una variable sola: error.
+    ; Ejemplo: a < b -> 9.
+    (if (null? prims)
+
+        ; cases abre la suma para mirar sus operadores.
+        (cases suma primera-suma
+
+          (una-suma (primer-producto prims-aditivas productos)
+
+                    ; Si hay un + o un -, tampoco es una variable sola.
+                    ; Ejemplo: a + 1 -> 9.
+                    (if (null? prims-aditivas)
+
+                        ; cases abre el producto para mirar sus operadores.
+                        (cases producto primer-producto
+
+                          (un-producto (primer-factor prims-multiplicativas factores)
+
+                                       ; Si hay un * o un /, tampoco.
+                                       ; Ejemplo: a * 2 -> 9.
+                                       (if (null? prims-multiplicativas)
+
+                                           ; Lo que queda es un factor; debe ser
+                                           ; un identificador sin argumentos.
+                                           (cases factor primer-factor
+
+                                             ; Ejemplo: a da a; f(2) da error.
+                                             (exp-variable (identificador lista-argumentos)
+
+                                                           (if (null? lista-argumentos)
+                                                               identificador
+                                                               (error-asignacion))
+
+                                                           )
+
+                                             ; Cualquier otro factor da error.
+                                             ; Ejemplo: 5 -> 9.
+                                             (else (error-asignacion))
+
+                                             )
+
+                                           (error-asignacion)
+
+                                           )
+
+                                       )
+
+                          )
+
+                        (error-asignacion)
+
+                        )
+
+                    )
+
+          )
+
+        (error-asignacion)
+
+        )
+
+    )
+
+  )
+
+
+; El error de variable-de-asignacion, en una sola parte para no repetirlo.
+; Ejemplo: (error-asignacion) da "A la izquierda de -> solo puede ir el nombre de una variable".
+(define error-asignacion
+
+  (lambda ()
+
+    (eopl:error 'evaluar-asignacion
+                "A la izquierda de -> solo puede ir el nombre de una variable")
+
+    )
+
+  )
+
+
+; Asignacion: <variable> -> <expresion>, como el set-exp de la clase 16.
+; Se evalua la expresion de la derecha y con setref! se cambia el valor
+; guardado en la referencia de la variable, que da apply-env-ref. Como se
+; cambia la casilla y no se crea una variable nueva, el cambio lo ve todo
+; el que use esa variable (por ejemplo, un procedimiento que la recuerda).
+; La asignacion solo causa un efecto, asi que devuelve 1, como en clase
+; ("cualquier valor simbolico").
+; Antes de cambiar el valor se hacen las dos revisiones del enunciado:
+;   * "El intento de modificar una variable inmutable (const), debera
+;     generar un error": se pregunta con apply-env-constante?.
+;   * "se debera validar que el tipo de la variable registrada en los
+;     ambientes coincida con el tipo del nuevo valor asignado": se busca
+;     el tipo con apply-env-tipo y se revisa con validar-tipo, la misma
+;     funcion de las declaraciones (void acepta cualquier valor).
+; Ejemplo: a -> 9  con int a = 5 deja a = 9 y da 1;
+;   a -> True  da error porque a es int;
+;   pi -> 3  da error si pi es const.
+(define evaluar-asignacion
+
+  ; Recibe el nombre de la variable, la expresion de la derecha (sin
+  ; evaluar) y el ambiente.
+  ; Ejemplo: identificador = a y exp-derecha = 9.
+  (lambda (identificador exp-derecha amb)
+
+    ; Si la variable es const, no se puede modificar: error.
+    ; Ejemplo: const float pi = 3.1415;  y  pi -> 3  da el error.
+    (if (apply-env-constante? amb identificador)
+
+        (eopl:error 'evaluar-expresion
+                    "La variable ~s es const y no se puede modificar" identificador)
+
+        ; Si no es const, let evalua primero lo que va entre sus
+        ; parentesis: validar-tipo revisa el valor nuevo contra el
+        ; tipo registrado y setref! lo guarda; despues el cuerpo
+        ; devuelve 1.
+        ; Ejemplo: con int a, el valor 9 pasa y se guarda; True da error.
+        (let ((cambio (setref! (apply-env-ref amb identificador)
+                               (validar-tipo (apply-env-tipo amb identificador)
+                                             (evaluar-expresion exp-derecha amb)
+                                             identificador))))
+
+          1
+
+          )
+
+        )
+
+    )
+
+  )
+
+
+;; ------------------------------- FACTORES --------------------------------
+
+; Evalua un factor: los operandos de abajo del todo, como numeros,
+; variables, invocaciones, parentesis, if, lambda, LOCALS o FNC.
+; Ejemplo: (evaluar-factor (exp-numero 5) (vacio)) da 5.
+(define evaluar-factor
+
+  ; Recibe el factor a evaluar y el ambiente donde buscar las variables.
+  ; Ejemplo: exp = doble(21) y amb = el ambiente donde esta doble.
+  (lambda (exp amb)
+
+    ; cases mira cual de las variantes de factor llego.
+    ; Ejemplo: 42 llega como (exp-numero 42).
+    (cases factor exp
 
       ;; -------------------------------- VALORES --------------------------------
 
       ; Un numero se evalua a si mismo.
       ; Ejemplo: (exp-numero 42) da 42.
       (exp-numero (numero) numero)
+
+      ; Menos unario: se evalua el factor y se le cambia el signo. Solo se
+      ; puede con numeros.
+      ; Ejemplo: -5 da -5, -x con x = 2.5 da -2.5 y -True da error.
+      (exp-negativo (exp-operando)
+
+                    ; let guarda el valor del factor ya evaluado.
+                    (let ((valor (evaluar-factor exp-operando amb)))
+
+                      ; Si es un numero, - de Racket con un solo argumento le
+                      ; cambia el signo; si no, error.
+                      ; Ejemplo: (- 5) da -5.
+                      (if (number? valor)
+                          (- valor)
+                          (eopl:error 'evaluar-expresion
+                                      "El menos unario solo se aplica a numeros y recibio ~s" valor))
+
+                      )
+
+                    )
 
       ; Una cadena llega con comillas desde el escaner; substring se las quita.
       ; Ejemplo: "\"hola\"" va de la posicion 1 a la 5 y queda "hola".
@@ -3507,106 +4065,47 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ;; ------------------------------- ASIGNACION ------------------------------
 
-      ; Asignacion: set <variable> -> <expresion>, como el set-exp de la clase 16.
-      ; Se evalua la expresion de la derecha y con setref! se cambia el valor
-      ; guardado en la referencia de la variable, que da apply-env-ref. Como se
-      ; cambia la casilla y no se crea una variable nueva, el cambio lo ve todo
-      ; el que use esa variable (por ejemplo, un procedimiento que la recuerda).
-      ; La asignacion solo causa un efecto, asi que devuelve 1, como en clase
-      ; ("cualquier valor simbolico").
-      ; Antes de cambiar el valor se hacen las dos revisiones del enunciado:
-      ;   * "El intento de modificar una variable inmutable (const), debera
-      ;     generar un error": se pregunta con apply-env-constante?.
-      ;   * "se debera validar que el tipo de la variable registrada en los
-      ;     ambientes coincida con el tipo del nuevo valor asignado": se busca
-      ;     el tipo con apply-env-tipo y se revisa con validar-tipo, la misma
-      ;     funcion de las declaraciones (void acepta cualquier valor).
-      ; Ejemplo: set a -> 9  con int a = 5 deja a = 9 y da 1;
-      ;   set a -> True  da error porque a es int;
-      ;   set pi -> 3  da error si pi es const.
-      (exp-asignacion (identificador exp-derecha)
+      ; La asignacion  a -> 9  llega en exp-operacion (arriba, en
+      ; evaluar-expresion) y la hace evaluar-asignacion.
 
-                      ; Si la variable es const, no se puede modificar: error.
-                      ; Ejemplo: const float pi = 3.1415;  y  set pi -> 3  da el error.
-                      (if (apply-env-constante? amb identificador)
-
-                          (eopl:error 'evaluar-expresion
-                                      "La variable ~s es const y no se puede modificar" identificador)
-
-                          ; Si no es const, let evalua primero lo que va entre sus
-                          ; parentesis: validar-tipo revisa el valor nuevo contra el
-                          ; tipo registrado y setref! lo guarda; despues el cuerpo
-                          ; devuelve 1.
-                          ; Ejemplo: con int a, el valor 9 pasa y se guarda; True da error.
-                          (let ((cambio (setref! (apply-env-ref amb identificador)
-                                                 (validar-tipo (apply-env-tipo amb identificador)
-                                                               (evaluar-expresion exp-derecha amb)
-                                                               identificador))))
-
-                            1
-
-                            )
-
-                          )
-
-                      )
-
-      ;; ------------------- PRIMITIVAS BINARIAS Y LISTAS ------------------------
+      ;; ------------------------ PARENTESIS Y LISTAS ----------------------------
 
       ; "(" <expresion> <resto>: llega la primera expresion y el resto, que
-      ; dice si es una primitiva binaria o una lista.
-      ; Ejemplo: (a + b) llega como exp-izquierda = a y resto = (resto-binaria + b);
-      ;   (1, 2, 3) llega como exp-izquierda = 1 y resto = (resto-lista (2 3)).
-      (exp-parentesis (exp-izquierda resto)
+      ; dice si es una agrupacion o una lista.
+      ; Ejemplo: (a + b) llega como exp-primera = a + b y resto = (resto-agrupacion);
+      ;   (1, 2, 3) llega como exp-primera = 1 y resto = (resto-lista 2 (3)).
+      (exp-parentesis (exp-primera resto)
 
                       ; cases mira cual de los dos restos llego.
                       (cases resto-parentesis resto
 
-                        ; Primitiva binaria: se evaluan los dos lados y luego se
-                        ; hace la operacion.
-                        ; Ejemplo: (a + b) con a = 10 y b = 4.
-                        (resto-binaria (prim exp-derecha)
+                        ; Agrupacion: el valor es el de la expresion de adentro.
+                        ; Los parentesis solo sirvieron para que el parser la
+                        ; leyera completa antes de seguir.
+                        ; Ejemplo: (2 + 3) * 4: (2 + 3) da 5 y el producto da 20.
+                        (resto-agrupacion ()
 
-                                       ; let guarda los dos valores ya evaluados.
-                                       ; Ejemplo: valor1 = 10 y valor2 = 4.
-                                       (let
+                                          (evaluar-expresion exp-primera amb)
 
-                                           (
-
-                                            ; Evaluamos el lado izquierdo.
-                                            ; Ejemplo: a da 10.
-                                            (valor1 (evaluar-expresion exp-izquierda amb))
-
-                                            ; Evaluamos el lado derecho.
-                                            ; Ejemplo: b da 4.
-                                            (valor2 (evaluar-expresion exp-derecha amb))
-
-                                            )
-
-                                         ; Con los dos valores listos se aplica la primitiva.
-                                         ; Ejemplo: suma de 10 y 4 da 14.
-                                         (aplicar-primitiva-binaria prim valor1 valor2)
-
-                                         )
-
-                                       )
+                                          )
 
                         ; Lista: se evalua cada elemento, en orden, y queda una
                         ; lista de Racket, que es como se guardan las listas de
-                        ; LogicFusion. cons junta el primer elemento con los demas
-                        ; y map evalua cada uno, igual que los argumentos de una
-                        ; invocacion.
-                        ; Ejemplo: (1, (2 + 3), x) con x = 7 da (1 5 7).
-                        (resto-lista (resto-exps)
+                        ; LogicFusion. cons junta los dos primeros elementos con
+                        ; los demas y map evalua cada uno, igual que los
+                        ; argumentos de una invocacion.
+                        ; Ejemplo: (1, 2 + 3, x) con x = 7 da (1 5 7).
+                        (resto-lista (exp-segunda resto-exps)
 
                                      (map (lambda (elemento) (evaluar-expresion elemento amb))
-                                          (cons exp-izquierda resto-exps))
+                                          (cons exp-primera (cons exp-segunda resto-exps)))
 
                                      )
 
                         )
 
                       )
+
 
       ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
@@ -3690,7 +4189,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ;; ----------------------------- CONDICIONALES -----------------------------
 
       ; Condicional: se evalua la condicion y se escoge una sola rama.
-      ; Ejemplo: if ((a > b)) { a } else { b } con a = 10 y b = 4 da 10.
+      ; Ejemplo: if (a > b) { a } else { b } con a = 10 y b = 4 da 10.
       (exp-condicional (condicion exp-verdadera exp-falsa)
 
                        ; valor-verdadero? decide si la condicion cuenta como verdadera.
@@ -3731,8 +4230,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }
       ; Llegan las variables, las cuatro listas de los procedimientos (como en
       ; GLOBALS) y el cuerpo partido en la primera expresion y las demas.
-      ; Ejemplo: LOCALS { int x = 2; } { print(x); (x * 3); }  llega con
-      ;   declaraciones = (int x = 2;), primera-exp = print(x), resto-exps = ((x * 3)).
+      ; Ejemplo: LOCALS { int x = 2; } { print(x); x * 3; }  llega con
+      ;   declaraciones = (int x = 2;), primera-exp = print(x), resto-exps = (x * 3).
       (exp-locals (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs
                                  primera-exp resto-exps)
 
@@ -3809,14 +4308,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; while (<condicion>) { <exp>; <exp>; ... }: llega la condicion, la primera
       ; expresion del cuerpo y la lista con las demas. evaluar-while hace el
-      ; ciclo en el mismo ambiente, asi que el cuerpo puede cambiar con set las
+      ; ciclo en el mismo ambiente, asi que el cuerpo puede cambiar con -> las
       ; variables de la condicion.
-      ; Ejemplo: while ((count <= 3)) { set count -> (count + 1); }  con count = 1
+      ; Ejemplo: while (count <= 3) { count -> count + 1; }  con count = 1
       ;   repite el cuerpo 3 veces y deja count = 4.
       (exp-while (condicion primera-exp resto-exps)
 
                  ; cons junta el cuerpo en una sola lista, como en BLOCK.
-                 ; Ejemplo: (print("Cuenta : ", count) set count -> (count + 1)).
+                 ; Ejemplo: (print("Cuenta : ", count) count -> count + 1).
                  (evaluar-while condicion (cons primera-exp resto-exps) amb)
 
                  )
@@ -3826,18 +4325,18 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; for (<inicializacion>; <condicion>; <actualizacion>) { <exp>; ... }:
       ; llegan los tres componentes, la primera expresion del cuerpo y la lista
       ; con las demas. Todo se evalua en el mismo ambiente donde esta el for.
-      ; Ejemplo: for (set i -> 1; (i <= 3); set i -> (i + 1)) { print(i); }
+      ; Ejemplo: for (i -> 1; i <= 3; i -> i + 1) { print(i); }
       ;   escribe 1, 2 y 3 y deja i = 4.
       (exp-for (inicializacion condicion actualizacion primera-exp resto-exps)
 
                ; Paso 1 del enunciado: "Se ejecuta la inicializacion una sola
                ; vez, antes de comenzar el ciclo". let la evalua primero y
                ; despues su cuerpo hace el ciclo con evaluar-for.
-               ; Ejemplo: set i -> 1 deja i = 1.
+               ; Ejemplo: i -> 1 deja i = 1.
                (let ((inicio (evaluar-expresion inicializacion amb)))
 
                  ; cons junta el cuerpo en una sola lista, como en BLOCK y while.
-                 ; Ejemplo: (set result -> (result * i)).
+                 ; Ejemplo: (result -> result * i).
                  (evaluar-for condicion actualizacion (cons primera-exp resto-exps) amb)
 
                  )
@@ -3867,8 +4366,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; expresado, asi que evaluarla da la estructura de datos propia
       ; instancia-sat, con el numero de variables y la lista de clausulas.
       ; Ejemplo: FNC 2 ((1 or 2) and (-1))  llega como
-      ;   num-variables = 2, primera-clausula = (una-clausula 1 (2)),
-      ;   resto-clausulas = ((una-clausula -1 ()))
+      ;   num-variables = 2, primera-clausula = la clausula (1 or 2) y
+      ;   resto-clausulas = la lista con la clausula (-1)
       ; y da (una-instancia-sat 2 '((1 2) (-1))).
       (exp-fnc (num-variables primera-clausula resto-clausulas)
 
@@ -3876,7 +4375,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                ; cada una en su lista de literales. validar-instancia-sat revisa
                ; las condiciones del enunciado (n positivo y literales entre 1
                ; y n) y devuelve la misma instancia si todo esta bien.
-               ; Ejemplo: ((una-clausula 1 (2)) (una-clausula -1 ())) da ((1 2) (-1)).
+               ; Ejemplo: las clausulas (1 or 2) y (-1) dan ((1 2) (-1)).
                (validar-instancia-sat
                 (una-instancia-sat num-variables
                                    (map clausula->literales
@@ -3902,14 +4401,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; iota de la clase 16. La llamada recursiva es lo ultimo que hace, asi que un
 ; ciclo largo no llena la memoria.
 ; El while solo causa efectos (cambia variables, muestra en pantalla), asi que
-; al terminar devuelve 1, como la asignacion set ("cualquier valor simbolico").
-; Ejemplo: con count = 1, (evaluar-while (count <= 3) (set count -> (count + 1)) amb)
+; al terminar devuelve 1, como la asignacion ("cualquier valor simbolico").
+; Ejemplo: con count = 1, (evaluar-while (count <= 3) (count -> count + 1) amb)
 ;   hace 3 vueltas, deja count = 4 y da 1.
 (define evaluar-while
 
   ; Recibe la condicion (sin evaluar), el cuerpo como lista de expresiones y
   ; el ambiente.
-  ; Ejemplo: condicion = (count <= 3), cuerpo = (set count -> (count + 1)).
+  ; Ejemplo: condicion = (count <= 3), cuerpo = (count -> count + 1).
   (lambda (condicion cuerpo amb)
 
     ; Se evalua la condicion antes de cada vuelta.
@@ -3918,7 +4417,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
         ; Si es verdadera, let ejecuta primero el cuerpo en orden con
         ; evaluar-secuencia y despues se vuelve a empezar.
-        ; Ejemplo: set count -> (count + 1) deja count = 2 y se vuelve a preguntar.
+        ; Ejemplo: count -> count + 1 deja count = 2 y se vuelve a preguntar.
         (let ((vuelta (evaluar-secuencia cuerpo amb)))
 
           (evaluar-while condicion cuerpo amb)
@@ -3948,13 +4447,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;   4. Se vuelve al paso de evaluacion de la condicion.
 ; Para la condicion usa valor-verdadero?, la misma regla del if y del while.
 ; Como el while, solo causa efectos y al terminar devuelve 1.
-; Ejemplo: con i = 1, (evaluar-for (i <= 3) (set i -> (i + 1)) cuerpo amb)
+; Ejemplo: con i = 1, (evaluar-for (i <= 3) (i -> i + 1) cuerpo amb)
 ;   ejecuta el cuerpo con i = 1, 2 y 3, deja i = 4 y da 1.
 (define evaluar-for
 
   ; Recibe la condicion y la actualizacion (sin evaluar), el cuerpo como
   ; lista de expresiones y el ambiente.
-  ; Ejemplo: condicion = (i <= 3), actualizacion = set i -> (i + 1).
+  ; Ejemplo: condicion = (i <= 3), actualizacion = i -> i + 1.
   (lambda (condicion actualizacion cuerpo amb)
 
     ; Paso 2: se evalua la condicion antes de cada vuelta.
@@ -3963,11 +4462,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
         ; Si es verdadera, let ejecuta primero el cuerpo en orden con
         ; evaluar-secuencia.
-        ; Ejemplo: set result -> (result * i).
+        ; Ejemplo: result -> result * i.
         (let ((vuelta (evaluar-secuencia cuerpo amb)))
 
           ; Paso 3: despues del cuerpo se ejecuta la actualizacion.
-          ; Ejemplo: set i -> (i + 1) deja i = 2.
+          ; Ejemplo: i -> i + 1 deja i = 2.
           (let ((paso (evaluar-expresion actualizacion amb)))
 
             ; Paso 4: se vuelve a evaluar la condicion.
@@ -4017,7 +4516,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; Si el primer case coincide, se ejecuta SOLO su cuerpo.
       ; Ejemplo: "verde" == "verde" da #t y se evalua "Sigue".
-      [(aplicar-primitiva-binaria (primitiva-igual) valor (evaluar-expresion (car valores) amb))
+      [(aplicar-primitiva-relacional (primitiva-igual) valor (evaluar-expresion (car valores) amb))
        (evaluar-expresion (car cuerpos) amb)]
 
       ; Si no, se sigue buscando en los demas case.
@@ -4222,10 +4721,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Revisa que el valor de una variable coincida con el tipo que se declaro.
 ; Si coincide devuelve el mismo valor; si no, lanza un error.
 ; Se usa en los dos momentos que pide el enunciado: al declarar la variable
-; (evaluar-declaracion) y al modificarla con set (exp-asignacion). Tambien al
+; (evaluar-declaracion) y al modificarla con -> (evaluar-asignacion). Tambien al
 ; invocar un procedimiento (validar-argumentos), porque cada parametro es una
 ; variable nueva que se crea con el argumento como valor inicial.
-; Ejemplo: int a = 10;  pasa, pero  int a = "hola";  y  set a -> True  dan error.
+; Ejemplo: int a = 10;  pasa, pero  int a = "hola";  y  a -> True  dan error.
 (define validar-tipo
 
   ; Recibe el tipo declarado, el valor ya evaluado y el nombre de la variable.
@@ -4616,7 +5115,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; Escribe un tipo como texto, para los mensajes de error.
 ; string-append es la funcion de Racket que pega varias cadenas en una sola
-; (tambien la usa concat).
+; (tambien la usa concatenar).
 ; Ejemplo: (nombre-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))) da "dict<string,int>".
 (define nombre-tipo
 
@@ -4884,18 +5383,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
 ;; <programa>), 9 de <tipo> (tipo-sat en E54, tipo-lista en E56, tipo-vector
-;; en E57 y tipo-diccionario en E58), 18 de <expresion> (exp-print en E41,
-;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
-;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
-;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
-;; <primitiva-binaria>, 17 de <primitiva-unaria> (primitiva-solve en E55, las
-;; de listas en E61-E65, las de vectores en E70-E71 y las de diccionarios en
-;; E79-E83), 2 de <resto-parentesis> (resto-binaria en E17 y resto-lista en
-;; E59), 8 de <primitiva-dos-argumentos> (E66-E68, E72-E74 y E84-E85), 4 de
-;; <primitiva-tres-argumentos> (E75-E76 y E86-E87) y, entre las expresiones,
-;; exp-vacia en E60, exp-primitiva-dos-argumentos en E66-E68, exp-vector en
-;; E69, exp-primitiva-tres-argumentos en E75-E76, exp-diccionario en E77 y
-;; exp-create-dict en E78.
+;; en E57 y tipo-diccionario en E58), 1 de <expresion> (exp-operacion en
+;; E88), 2 de <resto-asignacion> (sin-asignacion en E88 y con-asignacion en
+;; E47 y E93), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
+;; E90), 23 de <factor> (exp-negativo en E12, exp-print en E41, exp-locals en
+;; E45 y E46, exp-block en E48, exp-while en E49, exp-for en E50, exp-switch
+;; en E51, exp-fnc en E52 y E53, exp-vacia en E60,
+;; exp-primitiva-dos-argumentos en E66-E68, exp-vector en E69,
+;; exp-primitiva-tres-argumentos en E75-E76, exp-diccionario en E77 y
+;; exp-create-dict en E78), 2 de <resto-parentesis> (resto-agrupacion en E17
+;; y E18 y resto-lista en E59), 1 de <clausula> (una-clausula, en E52 y E53),
+;; 2 de <literal> (literal-positivo y literal-negativo, en E52), 2 de
+;; <primitiva-aditiva> (E26-E27), 2 de <primitiva-multiplicativa> (E28-E29),
+;; 6 de <primitiva-relacional> (E31-E36), 17 de <primitiva-unaria>
+;; (primitiva-solve en E55, las de listas en E61-E65, las de vectores en
+;; E70-E71 y las de diccionarios en E79-E83), 9 de <primitiva-dos-argumentos>
+;; (primitiva-concatenar en E30, E66-E68, E72-E74 y E84-E85) y 4 de
+;; <primitiva-tres-argumentos> (E75-E76 y E86-E87). E91 y E92 muestran la
+;; precedencia y el menos unario.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -4962,77 +5467,77 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ---------------------------------------------------------------------------
-;;  EXPRESIONES: producciones de <expresion>
+;;  EXPRESIONES: producciones de <factor>
 ;; ---------------------------------------------------------------------------
 
-; E11 - <expresion> -> exp-numero                                  [VALORES]
+; E11 - <factor> -> exp-numero                                     [VALORES]
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 42; } }"))
 (display "\n")
 
-; E12 - <expresion> -> exp-numero, con numero negativo             [VALORES]
-; El "-" pegado al digito lo toma la regla lexica del numero.
+; E12 - <factor> -> exp-negativo: el menos unario                   [VALORES]
+; El guion no es parte del numero: -7 sale como exp-negativo con el 7 adentro.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return -7; } }"))
 (display "\n")
 
-; E13 - <expresion> -> exp-cadena                                  [VALORES]
+; E13 - <factor> -> exp-cadena                                     [VALORES]
 ; El texto llega al arbol con las comillas incluidas.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return \"hola mundo\"; } }"))
 (display "\n")
 
-; E14 - <expresion> -> exp-verdadero                               [VALORES]
+; E14 - <factor> -> exp-verdadero                                  [VALORES]
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return True; } }"))
 (display "\n")
 
-; E15 - <expresion> -> exp-falso                                   [VALORES]
+; E15 - <factor> -> exp-falso                                      [VALORES]
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return False; } }"))
 (display "\n")
 
-; E16 - <expresion> -> exp-variable                                [VARIABLES]
+; E16 - <factor> -> exp-variable                                   [VARIABLES]
 (display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a; } }"))
 (display "\n")
 
-; E17 - <expresion> -> exp-parentesis con <resto-parentesis> -> resto-binaria   [PRIMITIVAS BINARIAS]
-; Operador en medio y parentesis obligatorios. Sale como exp-parentesis con
-; el lado izquierdo y el resto (resto-binaria + 3).
+; E17 - <factor> -> exp-parentesis con <resto-parentesis> -> resto-agrupacion   [PRIMITIVAS BINARIAS]
+; Los parentesis que agrupan, como en el return del factorial del enunciado.
+; Sale como exp-parentesis con la expresion de adentro y (resto-agrupacion).
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3); } }"))
 (display "\n")
 
-; E18 - <expresion> -> exp-parentesis con resto-binaria, anidada   [PRIMITIVAS BINARIAS]
-; Asi se escribe (2+3)*4 en LogicFusion.
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((2 + 3) * 4); } }"))
+; E18 - <factor> -> exp-parentesis con resto-agrupacion, como operando   [PRIMITIVAS BINARIAS]
+; (2 + 3) * 4: la agrupacion es el primer factor del producto, asi que la
+; suma se hace antes que la multiplicacion.
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3) * 4; } }"))
 (display "\n")
 
-; E19 - <expresion> -> exp-primitiva-unaria                        [PRIMITIVAS UNARIAS]
+; E19 - <factor> -> exp-primitiva-unaria                           [PRIMITIVAS UNARIAS]
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return add1(10); } }"))
 (display "\n")
 
-; E20 - <expresion> -> exp-condicional                             [CONDICIONALES]
-; Los dos parentesis seguidos son normales: uno es del "if" y el otro de la
-; primitiva binaria que esta adentro.
-(display (scan&parse "GLOBALS { int a = 3; } PROGRAM { proc main () { return if ((a > 0)) { 1 } else { 0 }; } }"))
+; E20 - <factor> -> exp-condicional                                [CONDICIONALES]
+; La condicion va entre los parentesis del "if", sin parentesis propios.
+(display (scan&parse "GLOBALS { int a = 3; } PROGRAM { proc main () { return if (a > 0) { 1 } else { 0 }; } }"))
 (display "\n")
 
-; E21 - <expresion> -> exp-procedimiento                           [PROCEDIMIENTOS]
+; E21 - <factor> -> exp-procedimiento                              [PROCEDIMIENTOS]
 ; El separated-list arma dos listas paralelas: una de tipos y otra de nombres.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return lambda (int x, int y) { return (x + y); }; } }"))
 (display "\n")
 
-; E22 - <expresion> -> exp-procedimiento, sin parametros           [PROCEDIMIENTOS]
+; E22 - <factor> -> exp-procedimiento, sin parametros              [PROCEDIMIENTOS]
 ; La lista separada por comas tambien puede quedar vacia.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return lambda () { return 7; }; } }"))
 (display "\n")
 
-; E23 - <expresion> -> exp-variable con una lista de argumentos    [INVOCACION DE PROCEDIMIENTOS]
+; E23 - <factor> -> exp-variable con una lista de argumentos       [INVOCACION DE PROCEDIMIENTOS]
 ; Como en el enunciado: el nombre del procedimiento y los argumentos entre
 ; parentesis. Sale como exp-variable con una lista que tiene los argumentos.
 (display (scan&parse "GLOBALS { proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return suma(3, 4); } }"))
 (display "\n")
 
-; E24 - <expresion> -> exp-variable con una lista de argumentos vacia   [INVOCACION DE PROCEDIMIENTOS]
+; E24 - <factor> -> exp-variable con una lista de argumentos vacia      [INVOCACION DE PROCEDIMIENTOS]
 (display (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return siete(); } }"))
 (display "\n")
 
-; E25 - <expresion> -> exp-variable con dos listas de argumentos   [INVOCACION DE PROCEDIMIENTOS]
+; E25 - <factor> -> exp-variable con dos listas de argumentos      [INVOCACION DE PROCEDIMIENTOS]
 ; sumador(10) devuelve un procedimiento y el (5) lo invoca. Sale como
 ; exp-variable con dos listas: ((10) (5)).
 (display (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { proc main () { return sumador(10)(5); } }"))
@@ -5040,51 +5545,53 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ---------------------------------------------------------------------------
-;;  PRIMITIVAS BINARIAS: producciones de <primitiva-binaria>
+;;  PRIMITIVAS BINARIAS: producciones de <primitiva-aditiva>,
+;;  <primitiva-multiplicativa> y <primitiva-relacional>
 ;; ---------------------------------------------------------------------------
 
-; E26 - <primitiva-binaria> -> primitiva-suma                      [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 + 2); } }"))
+; E26 - <primitiva-aditiva> -> primitiva-suma                      [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 + 2; } }"))
 (display "\n")
 
-; E27 - <primitiva-binaria> -> primitiva-resta                     [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 ~ 2); } }"))
+; E27 - <primitiva-aditiva> -> primitiva-resta                     [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 - 2; } }"))
 (display "\n")
 
-; E28 - <primitiva-binaria> -> primitiva-multiplicacion            [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 * 2); } }"))
+; E28 - <primitiva-multiplicativa> -> primitiva-multiplicacion   [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 * 2; } }"))
 (display "\n")
 
-; E29 - <primitiva-binaria> -> primitiva-division                  [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (8 / 2); } }"))
+; E29 - <primitiva-multiplicativa> -> primitiva-division         [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 8 / 2; } }"))
 (display "\n")
 
-; E30 - <primitiva-binaria> -> primitiva-concatenar                [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"hola \" concat \"mundo\"); } }"))
+; E30 - <primitiva-dos-argumentos> -> primitiva-concatenar         [PRIMITIVAS DE CADENAS]
+; concatenar no es un operador: se escribe como longitud, en notacion prefija.
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return concatenar(\"hola \", \"mundo\"); } }"))
 (display "\n")
 
-; E31 - <primitiva-binaria> -> primitiva-igual                     [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 == 2); } }"))
+; E31 - <primitiva-relacional> -> primitiva-igual                [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 == 2; } }"))
 (display "\n")
 
-; E32 - <primitiva-binaria> -> primitiva-diferente                 [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 != 2); } }"))
+; E32 - <primitiva-relacional> -> primitiva-diferente            [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 != 2; } }"))
 (display "\n")
 
-; E33 - <primitiva-binaria> -> primitiva-mayor                     [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 > 2); } }"))
+; E33 - <primitiva-relacional> -> primitiva-mayor                [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 > 2; } }"))
 (display "\n")
 
-; E34 - <primitiva-binaria> -> primitiva-menor                     [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 < 2); } }"))
+; E34 - <primitiva-relacional> -> primitiva-menor                [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 < 2; } }"))
 (display "\n")
 
-; E35 - <primitiva-binaria> -> primitiva-mayor-igual               [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 >= 2); } }"))
+; E35 - <primitiva-relacional> -> primitiva-mayor-igual          [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 >= 2; } }"))
 (display "\n")
 
-; E36 - <primitiva-binaria> -> primitiva-menor-igual               [PRIMITIVAS BINARIAS]
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (7 <= 2); } }"))
+; E36 - <primitiva-relacional> -> primitiva-menor-igual          [PRIMITIVAS BINARIAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 <= 2; } }"))
 (display "\n")
 
 
@@ -5108,7 +5615,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return neg(True); } }"))
 (display "\n")
 
-; E41 - <expresion> -> exp-print, con varios argumentos           [PRINT]
+; E41 - <factor> -> exp-print, con varios argumentos              [PRINT]
 ; print ya no es una primitiva unaria: en el arbol sale exp-print con el
 ; primer argumento y la lista con los demas.
 (display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return print(\"Cuenta : \", count); } }"))
@@ -5121,7 +5628,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; E42 - los tokens en que el escaner parte el texto, antes de que la
 ; gramatica opine nada.                                            [IDENTIFICADORES]
-(display (just-scan "GLOBALS { int a = 10; } PROGRAM { proc main () { return (a + 1); } }"))
+(display (just-scan "GLOBALS { int a = 10; } PROGRAM { proc main () { return a+1; } }"))
 (display "\n")
 
 ; E43 - los comentarios con "%" los borra el escaner por la regla "skip",
@@ -5142,81 +5649,81 @@ GLOBALS {
   int a = 10;
   int b = 4;
   const string saludo = \"resultado: \";
-  proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
+  proc mayor = lambda (int x, int y) { return if (x > y) { x } else { y }; }
 }
 PROGRAM {
   proc main () {
-    return (saludo concat print(mayor(a, b)));
+    return concatenar(saludo, print(mayor(a, b)));
   }
 }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  LOCALS: produccion <expresion> -> exp-locals
+;;  LOCALS: produccion <factor> -> exp-locals
 ;; ---------------------------------------------------------------------------
 
-; E45 - <expresion> -> exp-locals, con variables                   [LOCALS]
+; E45 - <factor> -> exp-locals, con variables                      [LOCALS]
 ; En el arbol salen las declaraciones, cuatro listas vacias (no hay proc),
 ; la primera expresion del cuerpo y la lista con las demas.
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { print(x); (x * y); }; } }"))
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { print(x); x * y; }; } }"))
 (display "\n")
 
-; E46 - <expresion> -> exp-locals, con un procedimiento recursivo   [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
+; E46 - <factor> -> exp-locals, con un procedimiento recursivo      [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
 ; Los proc de LOCALS salen en las mismas cuatro listas paralelas que en GLOBALS.
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } { fact(5); }; } }"))
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } { fact(5); }; } }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  ASIGNACION: produccion <expresion> -> exp-asignacion
+;;  ASIGNACION: produccion <resto-asignacion> -> con-asignacion
 ;; ---------------------------------------------------------------------------
 
-; E47 - <expresion> -> exp-asignacion                              [ASIGNACION]
-; En el arbol salen el nombre de la variable y la expresion de la derecha;
-; las palabras set y -> no se guardan.
-(display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return LOCALS { int b = 2; } { set a -> (a + b); a; }; } }"))
+; E47 - <resto-asignacion> -> con-asignacion                       [ASIGNACION]
+; a -> a + b sale como exp-operacion con la variable a (envuelta en una-suma
+; y un-producto) y (con-asignacion <a + b>); el -> no se guarda.
+(display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return LOCALS { int b = 2; } { a -> a + b; a; }; } }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  BLOCK: produccion <expresion> -> exp-block
+;;  BLOCK: produccion <factor> -> exp-block
 ;; ---------------------------------------------------------------------------
 
-; E48 - <expresion> -> exp-block                                   [BLOCK]
+; E48 - <factor> -> exp-block                                      [BLOCK]
 ; En el arbol salen la primera expresion y la lista con las demas; la palabra
 ; BLOCK, las llaves y los ";" no se guardan.
-(display (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); (a * a); }; } }"))
+(display (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); a * a; }; } }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  WHILE: produccion <expresion> -> exp-while
+;;  WHILE: produccion <factor> -> exp-while
 ;; ---------------------------------------------------------------------------
 
-; E49 - <expresion> -> exp-while                                   [WHILE]
+; E49 - <factor> -> exp-while                                      [WHILE]
 ; En el arbol salen la condicion, la primera expresion del cuerpo y la lista
 ; con las demas; la palabra while, los parentesis, las llaves y los ";" no se guardan.
-(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return while ((count <= 5)) { print(\"Cuenta : \", count); set count -> (count + 1); }; } }"))
+(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return while (count <= 5) { print(\"Cuenta : \", count); count -> count + 1; }; } }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  FOR: produccion <expresion> -> exp-for
+;;  FOR: produccion <factor> -> exp-for
 ;; ---------------------------------------------------------------------------
 
-; E50 - <expresion> -> exp-for                                     [FOR]
+; E50 - <factor> -> exp-for                                        [FOR]
 ; En el arbol salen la inicializacion, la condicion, la actualizacion, la
 ; primera expresion del cuerpo y la lista con las demas.
-(display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; } }"))
+(display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; }; } }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  SWITCH: produccion <expresion> -> exp-switch
+;;  SWITCH: produccion <factor> -> exp-switch
 ;; ---------------------------------------------------------------------------
 
-; E51 - <expresion> -> exp-switch                                  [SWITCH]
+; E51 - <factor> -> exp-switch                                     [SWITCH]
 ; En el arbol salen la expresion, la lista de valores de los case, la lista
 ; de sus cuerpos y el cuerpo del default.
 (display (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }"))
@@ -5224,18 +5731,19 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
-;;  INSTANCIAS SAT: producciones <expresion> -> exp-fnc y <clausula> -> una-clausula
+;;  INSTANCIAS SAT: producciones <factor> -> exp-fnc, <clausula> -> una-clausula y <literal>
 ;; ---------------------------------------------------------------------------
 
-; E52 - <expresion> -> exp-fnc y <clausula> -> una-clausula        [INSTANCIAS SAT]
+; E52 - <factor> -> exp-fnc, <clausula> -> una-clausula y <literal>   [INSTANCIAS SAT]
 ; La instancia satisfactible del enunciado, con 4 variables y 5 clausulas.
 ; En el arbol salen el numero de variables, la primera clausula y la lista
 ; con las demas; cada clausula sale con su primer literal y la lista de los
-; demas. Las palabras FNC, and, or y los parentesis no se guardan.
+; demas, y cada literal como literal-positivo o literal-negativo con su
+; numero. Las palabras FNC, and, or, el guion y los parentesis no se guardan.
 (display (scan&parse "GLOBALS { void x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return 0; } }"))
 (display "\n")
 
-; E53 - <expresion> -> exp-fnc, con clausulas de un solo literal   [INSTANCIAS SAT]
+; E53 - <factor> -> exp-fnc, con clausulas de un solo literal      [INSTANCIAS SAT]
 ; La instancia insatisfactible del enunciado: (x or y) and (no x) and (no y).
 (display (scan&parse "GLOBALS { void x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return 0; } }"))
 (display "\n")
@@ -5275,11 +5783,11 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 
 ; E59 - <resto-parentesis> -> resto-lista: el literal (1, 2, 3)     [LISTAS]
-; Sale como exp-parentesis con el primer elemento y (resto-lista (los demas)).
+; Sale como exp-parentesis con el primer elemento y (resto-lista <el segundo> (los demas)).
 (display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return nums; } }"))
 (display "\n")
 
-; E60 - <expresion> -> exp-vacia                                    [LISTAS]
+; E60 - <factor> -> exp-vacia                                       [LISTAS]
 (display (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return nums; } }"))
 (display "\n")
 
@@ -5303,7 +5811,7 @@ PROGRAM {
 (display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return length(nums); } }"))
 (display "\n")
 
-; E66 - <expresion> -> exp-primitiva-dos-argumentos y <primitiva-dos-argumentos> -> primitiva-make-list   [LISTAS]
+; E66 - <factor> -> exp-primitiva-dos-argumentos y <primitiva-dos-argumentos> -> primitiva-make-list      [LISTAS]
 (display (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return nums; } }"))
 (display "\n")
 
@@ -5320,7 +5828,7 @@ PROGRAM {
 ;;  VECTORES: literal y primitivas de vectores
 ;; ---------------------------------------------------------------------------
 
-; E69 - <expresion> -> exp-vector: el literal [1, 2, 3]             [VECTORES]
+; E69 - <factor> -> exp-vector: el literal [1, 2, 3]                [VECTORES]
 (display (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; } PROGRAM { proc main () { return nums3; } }"))
 (display "\n")
 
@@ -5344,7 +5852,7 @@ PROGRAM {
 (display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 1); } }"))
 (display "\n")
 
-; E75 - <expresion> -> exp-primitiva-tres-argumentos y <primitiva-tres-argumentos> -> primitiva-set-vector   [VECTORES]
+; E75 - <factor> -> exp-primitiva-tres-argumentos y <primitiva-tres-argumentos> -> primitiva-set-vector      [VECTORES]
 (display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return set-vector(v, 1, 50); } }"))
 (display "\n")
 
@@ -5357,12 +5865,12 @@ PROGRAM {
 ;;  DICCIONARIOS: literal, create-dict y primitivas de diccionarios
 ;; ---------------------------------------------------------------------------
 
-; E77 - <expresion> -> exp-diccionario: el literal {"Juan": 25, "Ana": 30}   [DICCIONARIOS]
+; E77 - <factor> -> exp-diccionario: el literal {"Juan": 25, "Ana": 30}      [DICCIONARIOS]
 ; En el arbol salen dos listas paralelas: las claves y los valores.
 (display (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return edades; } }"))
 (display "\n")
 
-; E78 - <expresion> -> exp-create-dict                             [DICCIONARIOS]
+; E78 - <factor> -> exp-create-dict                                [DICCIONARIOS]
 (display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return d; } }"))
 (display "\n")
 
@@ -5400,6 +5908,50 @@ PROGRAM {
 
 ; E87 - <primitiva-tres-argumentos> -> primitiva-append-dict       [DICCIONARIOS]
 (display (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; } PROGRAM { proc main () { return append-dict(d, \"Ana\", 30); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  OPERACIONES Y PRECEDENCIA: producciones <expresion> -> exp-operacion,
+;;  <resto-asignacion> -> sin-asignacion, <suma> -> una-suma y
+;;  <producto> -> un-producto
+;; ---------------------------------------------------------------------------
+
+; E88 - <expresion> -> exp-operacion y <resto-asignacion> -> sin-asignacion   [PRIMITIVAS BINARIAS]
+; Toda expresion sale como exp-operacion. Con un relacional, como la
+; condicion del while del enunciado, salen la primera suma, la lista (<=),
+; la lista con la otra suma y (sin-asignacion), porque no hay "->".
+(display (scan&parse "GLOBALS { int count = 1; int max_num = 5; } PROGRAM { proc main () { return count <= max_num; } }"))
+(display "\n")
+
+; E89 - <suma> -> una-suma, con varios operadores                   [PRIMITIVAS BINARIAS]
+; n - 1 + 2: una-suma con el producto n, los operadores (- +) y los
+; productos (1 2), que se operan de izquierda a derecha.
+(display (scan&parse "GLOBALS { int n = 5; } PROGRAM { proc main () { return n - 1 + 2; } }"))
+(display "\n")
+
+; E90 - <producto> -> un-producto, el area del enunciado             [PRIMITIVAS BINARIAS]
+; base * height / 2: un-producto con el factor base, los operadores (* /) y
+; los factores (height 2).
+(display (scan&parse "GLOBALS { float base = 10.5; float height = 6.4; } PROGRAM { proc main () { return base * height / 2; } }"))
+(display "\n")
+
+; E91 - precedencia: 2 + 3 * 4                                      [PRIMITIVAS BINARIAS]
+; El 3 * 4 queda adentro de un un-producto, que es el segundo operando de la
+; suma: la multiplicacion se hace primero.
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 2 + 3 * 4; } }"))
+(display "\n")
+
+; E92 - la resta y el menos unario en la misma expresion           [PRIMITIVAS BINARIAS] [VALORES]
+; 4-5 sin espacios sigue siendo una resta, y en 4 - -5 el segundo guion es
+; el menos unario (exp-negativo) del factor de la derecha.
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return 4-5 + (4 - -5); } }"))
+(display "\n")
+
+; E93 - <resto-asignacion> -> con-asignacion, escrita como en el enunciado:
+; a ->9; b->True   El escaner separa "->" del identificador aunque no haya
+; espacios.                                                         [ASIGNACION]
+(display (scan&parse "GLOBALS { int a = 5; bool b = False; } PROGRAM { proc main () { return BLOCK { a ->9; b->True; }; } }"))
 (display "\n")
 
 
@@ -5482,9 +6034,9 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { proc main () { return pi; } }")))
 (display "\n")
 
-; P07 - Variable string usada con concat.
+; P07 - Variable string usada con concatenar, una de las primitivas de cadenas del enunciado.
 ; Resultado: Hola Robinson
-(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return (\"Hola \" concat nombre); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return concatenar(\"Hola \", nombre); } }")))
 (display "\n")
 
 ; P08 - Variable bool usada como condicion del if.
@@ -5507,14 +6059,14 @@ PROGRAM {
 ;;  PRIMITIVAS BINARIAS
 ;; ---------------------------------------------------------------------------
 
-; P11 - Suma y multiplicacion anidadas: (2 + 3) * 4.
+; P11 - Los parentesis agrupan la suma para que se haga antes: (2 + 3) * 4.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((2 + 3) * 4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3) * 4; } }")))
 (display "\n")
 
-; P12 - Resta con la virgulilla.
+; P12 - Resta con el guion, como en el enunciado: 10 - 4.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (10 ~ 4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 10 - 4; } }")))
 (display "\n")
 
 ; P13 - Division que no da exacta: queda en decimal.
@@ -5569,17 +6121,17 @@ PROGRAM {
 
 ; P21 - Condicion verdadera: toma la rama del if.
 ; Resultado: Mayor
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { return if ((edad >= 18)) { \"Mayor\" } else { \"Menor\" }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { return if (edad >= 18) { \"Mayor\" } else { \"Menor\" }; } }")))
 (display "\n")
 
 ; P22 - Condicion numerica en 0: es falsa y toma el else.
 ; Resultado: 2
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if ((4 ~ 4)) { 1 } else { 2 }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (4 - 4) { 1 } else { 2 }; } }")))
 (display "\n")
 
 ; P23 - if anidado dentro de otro if.
 ; Resultado: Adolescente
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 15; } PROGRAM { proc main () { return if ((edad < 13)) { \"Nino\" } else { if ((edad < 18)) { \"Adolescente\" } else { \"Adulto\" } }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 15; } PROGRAM { proc main () { return if (edad < 13) { \"Nino\" } else { if (edad < 18) { \"Adolescente\" } else { \"Adulto\" } }; } }")))
 (display "\n")
 
 
@@ -5609,7 +6161,7 @@ PROGRAM {
 
 ; P28 - El if dentro de un procedimiento: el mayor de dos numeros.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; } } PROGRAM { proc main () { return mayor(10, 4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if (x > y) { x } else { y }; } } PROGRAM { proc main () { return mayor(10, 4); } }")))
 (display "\n")
 
 
@@ -5646,7 +6198,7 @@ GLOBALS {
   int a = 10;
   int b = 4;
   const int c = 2;
-  proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
+  proc mayor = lambda (int x, int y) { return if (x > y) { x } else { y }; }
 }
 PROGRAM {
   proc main () {
@@ -5662,37 +6214,37 @@ PROGRAM {
 
 ; P33 - Factorial recursivo: 5 * 4 * 3 * 2 * 1.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } PROGRAM { proc main () { return fact(5); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } PROGRAM { proc main () { return fact(5); } }")))
 (display "\n")
 
 ; P34 - Fibonacci recursivo: se llama a si mismo dos veces.
 ; Resultado: 55
-(display (evaluar-programa (scan&parse "GLOBALS { proc fib = lambda (int n) { return if ((n < 2)) { n } else { (fib((n ~ 1)) + fib((n ~ 2))) }; } } PROGRAM { proc main () { return fib(10); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc fib = lambda (int n) { return if (n < 2) { n } else { fib(n - 1) + fib(n - 2) }; } } PROGRAM { proc main () { return fib(10); } }")))
 (display "\n")
 
 ; P35 - Suma de 1 hasta 100 con recursion.
 ; Resultado: 5050
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return if ((n == 0)) { 0 } else { (n + sumatoria(sub1(n))) }; } } PROGRAM { proc main () { return sumatoria(100); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return if (n == 0) { 0 } else { n + sumatoria(sub1(n)) }; } } PROGRAM { proc main () { return sumatoria(100); } }")))
 (display "\n")
 
 ; P36 - Recursion con dos parametros: 2 elevado a la 10.
 ; Resultado: 1024
-(display (evaluar-programa (scan&parse "GLOBALS { proc potencia = lambda (int b, int e) { return if ((e == 0)) { 1 } else { (b * potencia(b, (e ~ 1))) }; } } PROGRAM { proc main () { return potencia(2, 10); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc potencia = lambda (int b, int e) { return if (e == 0) { 1 } else { b * potencia(b, e - 1) }; } } PROGRAM { proc main () { return potencia(2, 10); } }")))
 (display "\n")
 
 ; P37 - Recursion con cadenas que usa una variable de GLOBALS.
 ; Resultado: *****
-(display (evaluar-programa (scan&parse "GLOBALS { string estrella = \"*\"; proc repetir = lambda (int n) { return if ((n == 0)) { \"\" } else { (estrella concat repetir(sub1(n))) }; } } PROGRAM { proc main () { return repetir(5); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { string estrella = \"*\"; proc repetir = lambda (int n) { return if (n == 0) { \"\" } else { concatenar(estrella, repetir(sub1(n))) }; } } PROGRAM { proc main () { return repetir(5); } }")))
 (display "\n")
 
 ; P38 - Un procedimiento que usa a otro recursivo: combinaciones de 5 en 2.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } proc combinaciones = lambda (int n, int k) { return (fact(n) / (fact(k) * fact((n ~ k)))); } } PROGRAM { proc main () { return combinaciones(5, 2); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } proc combinaciones = lambda (int n, int k) { return (fact(n) / (fact(k) * fact(n - k))); } } PROGRAM { proc main () { return combinaciones(5, 2); } }")))
 (display "\n")
 
 ; P39 - Maximo comun divisor de 48 y 18, restando el menor al mayor.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { proc mcd = lambda (int a, int b) { return if ((a == b)) { a } else { if ((a > b)) { mcd((a ~ b), b) } else { mcd(a, (b ~ a)) } }; } } PROGRAM { proc main () { return mcd(48, 18); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc mcd = lambda (int a, int b) { return if (a == b) { a } else { if (a > b) { mcd(a - b, b) } else { mcd(a, b - a) } }; } } PROGRAM { proc main () { return mcd(48, 18); } }")))
 (display "\n")
 
 
@@ -5702,17 +6254,17 @@ PROGRAM {
 
 ; P40 - par llama a impar e impar llama a par: 4 es par.
 ; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { impar((n ~ 1)) }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; } } PROGRAM { proc main () { return par(4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } PROGRAM { proc main () { return par(4); } }")))
 (display "\n")
 
 ; P41 - El mismo grupo, preguntando a impar: 7 es impar.
 ; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { impar((n ~ 1)) }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; } } PROGRAM { proc main () { return impar(7); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } PROGRAM { proc main () { return impar(7); } }")))
 (display "\n")
 
 ; P42 - Un procedimiento usa a otro declarado DESPUES de el, en el mismo grupo.
 ; Resultado: 30
-(display (evaluar-programa (scan&parse "GLOBALS { proc triple_doble = lambda (int x) { return doble((x * 3)); } proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return triple_doble(5); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc triple_doble = lambda (int x) { return doble(x * 3); } proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return triple_doble(5); } }")))
 (display "\n")
 
 
@@ -5728,7 +6280,7 @@ GLOBALS {
 }
 PROGRAM {
   proc main () {
-    return if ((edad >= 18)) { \"Mayor de edad\" } else { \"Menor de edad\" };
+    return if (edad >= 18) { \"Mayor de edad\" } else { \"Menor de edad\" };
   }
 }")))
 (display "\n")
@@ -5740,23 +6292,23 @@ PROGRAM {
 
 ; P44 - LOCALS dentro de main: variables locales y un cuerpo de una expresion.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { (x * y); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { x * y; }; } }")))
 (display "\n")
 
 ; P45 - El cuerpo de LOCALS se ejecuta en orden y devuelve la ultima expresion.
 ; Resultado: primera, segunda y despues hola mundo
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string s = \"hola\"; } { print(\"primera\"); print(\"segunda\"); (s concat \" mundo\"); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string s = \"hola\"; } { print(\"primera\"); print(\"segunda\"); concatenar(s, \" mundo\"); }; } }")))
 (display "\n")
 
 ; P46 - LOCALS dentro de una funcion, como el ejemplo triangle del enunciado.
 ; Resultado: Calculando el area y despues 33.6
-(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float bb = b; float hh = h; } { print(\"Calculando el area\"); ((bb * hh) / 2); }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float bb = b; float hh = h; } { print(\"Calculando el area\"); (bb * hh) / 2; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
 (display "\n")
 
 ; P47 - Alcance: primero se busca en el LOCALS de adentro, despues en el de
 ; afuera y por ultimo en GLOBALS. a = 3 del LOCALS interno y b = 10 del externo.
 ; Resultado: 13
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int a = 2; int b = 10; } { LOCALS { int a = 3; } { (a + b); }; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int a = 2; int b = 10; } { LOCALS { int a = 3; } { a + b; }; }; } }")))
 (display "\n")
 
 
@@ -5766,24 +6318,24 @@ PROGRAM {
 
 ; P48 - Un procedimiento recursivo declarado en LOCALS, que usa una variable local.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int n = 5; proc fact = lambda (int k) { return if ((k == 0)) { 1 } else { (k * fact((k ~ 1))) }; } } { fact(n); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int n = 5; proc fact = lambda (int k) { return if (k == 0) { 1 } else { k * fact(k - 1) }; } } { fact(n); }; } }")))
 (display "\n")
 
 ; P49 - Recursion mutua dentro de LOCALS: par e impar en el mismo grupo.
 ; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { impar((n ~ 1)) }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; } } { par(10); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } { par(10); }; } }")))
 (display "\n")
 
 ; P50 - Un procedimiento recursivo de LOCALS que usa un procedimiento y una
 ; variable de GLOBALS: 2 elevado a la 10 duplicando.
 ; Resultado: 1024
-(display (evaluar-programa (scan&parse "GLOBALS { int base = 2; proc doble = lambda (int x) { return (x * base); } } PROGRAM { proc main () { return LOCALS { proc potencia = lambda (int e) { return if ((e == 0)) { 1 } else { doble(potencia((e ~ 1))) }; } } { potencia(10); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int base = 2; proc doble = lambda (int x) { return (x * base); } } PROGRAM { proc main () { return LOCALS { proc potencia = lambda (int e) { return if (e == 0) { 1 } else { doble(potencia(e - 1)) }; } } { potencia(10); }; } }")))
 (display "\n")
 
 ; P51 - Una funcion de GLOBALS con LOCALS adentro, cuyo procedimiento local
 ; llama otra vez a la funcion de GLOBALS: 4 + 3 + 2 + 1 + 0.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return LOCALS { int previo = 0; proc anterior = lambda (int k) { return sumatoria(k); } } { if ((n == 0)) { previo } else { (n + anterior(sub1(n))) }; }; } } PROGRAM { proc main () { return sumatoria(4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return LOCALS { int previo = 0; proc anterior = lambda (int k) { return sumatoria(k); } } { if (n == 0) { previo } else { n + anterior(sub1(n)) }; }; } } PROGRAM { proc main () { return sumatoria(4); } }")))
 (display "\n")
 
 
@@ -5794,28 +6346,28 @@ PROGRAM {
 ; P52 - Asignacion dentro de LOCALS, como el ejemplo triangle del enunciado:
 ; area empieza en 0 y despues se le asigna (b * h) / 2.
 ; Resultado: 33.6
-(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { set area -> ((b * h) / 2); area; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { area -> (b * h) / 2; area; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
 (display "\n")
 
-; P53 - Un procedimiento cambia una variable de GLOBALS: como set cambia la
+; P53 - Un procedimiento cambia una variable de GLOBALS: como la asignacion cambia la
 ; casilla de la referencia, el cambio se ve despues de cada invocacion.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return set contador -> (contador + 1); } } PROGRAM { proc main () { return LOCALS { int x = 0; } { incrementar(); incrementar(); incrementar(); contador; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return contador -> contador + 1; } } PROGRAM { proc main () { return LOCALS { int x = 0; } { incrementar(); incrementar(); incrementar(); contador; }; } }")))
 (display "\n")
 
 ; P54 - Desde un LOCALS se asigna a una variable de afuera (GLOBALS) y a una local.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int b = 2; } { set a -> (a + b); set b -> 100; a; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int b = 2; } { a -> a + b; b -> 100; a; }; } }")))
 (display "\n")
 
 ; P55 - La asignacion solo causa un efecto y devuelve 1, como el set de clase.
 ; Resultado: 1
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return set a -> 9; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a -> 9; } }")))
 (display "\n")
 
 ; P56 - Una variable void puede cambiar de tipo de dato, como dice el enunciado.
 ; Resultado: hola
-(display (evaluar-programa (scan&parse "GLOBALS { void dato = 5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { set dato -> \"hola\"; dato; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { void dato = 5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { dato -> \"hola\"; dato; }; } }")))
 (display "\n")
 
 
@@ -5826,12 +6378,12 @@ PROGRAM {
 ; P57 - Al modificar se valida con el tipo registrado: un float acepta un
 ; entero, igual que al declarar (const float valor2 = 20; del enunciado).
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { float f = 1.5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { set f -> 3; f; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { float f = 1.5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { f -> 3; f; }; } }")))
 (display "\n")
 
 ; P58 - Una variable de LOCALS se modifica con un valor de su mismo tipo.
 ; Resultado: Hola Ana
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string saludo = \"Hola\"; } { set saludo -> (saludo concat \" Ana\"); saludo; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string saludo = \"Hola\"; } { saludo -> concatenar(saludo, \" Ana\"); saludo; }; } }")))
 (display "\n")
 
 
@@ -5842,13 +6394,13 @@ PROGRAM {
 ; P59 - Paso por valor, como el ejemplo de la clase 16: p cambia su parametro
 ; x a 4, pero eso no cambia la variable a que se le paso, que sigue en 3.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return set x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { p(a); a; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { p(a); a; }; } }")))
 (display "\n")
 
 ; P60 - Dentro del procedimiento el parametro si cambia (es una referencia
 ; nueva, solo de esa invocacion): p devuelve 4 y a sigue en 3, asi que 4 + 3.
 ; Resultado: 7
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { set x -> 4; x; }; } } PROGRAM { proc main () { return (p(a) + a); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { x -> 4; x; }; } } PROGRAM { proc main () { return (p(a) + a); } }")))
 (display "\n")
 
 
@@ -5858,18 +6410,18 @@ PROGRAM {
 
 ; P61 - El ejemplo BLOCK del enunciado: un BLOCK dentro de square y otro en main.
 ; Resultado: Bienvenidos a LogicFusion, Funcion square y despues 100
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); (x * x); }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); square(a); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); x * x; }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); square(a); }; } }")))
 (display "\n")
 
 ; P62 - BLOCK no crea un ambiente nuevo: sus asignaciones cambian la variable
 ; de GLOBALS y se ejecutan en orden: (1 + 1) * 10.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { set a -> (a + 1); set a -> (a * 10); a; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { a -> a + 1; a -> a * 10; a; }; } }")))
 (display "\n")
 
 ; P63 - Un BLOCK con una sola expresion, el minimo que pide el enunciado.
 ; Resultado: 5
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { (2 + 3); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { 2 + 3; }; } }")))
 (display "\n")
 
 
@@ -5891,7 +6443,7 @@ PROGRAM {
 ; P66 - Varios print en un BLOCK con una asignacion en medio, como el ejemplo
 ; del factorial del enunciado.
 ; Resultado: El valor es: 1, El valor es: 5 y despues 5
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { print(\"El valor es: \", a); set a -> 5; print(\"El valor es: \", a); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { print(\"El valor es: \", a); a -> 5; print(\"El valor es: \", a); }; } }")))
 (display "\n")
 
 
@@ -5906,7 +6458,7 @@ PROGRAM {
 
 ; P68 - < y <= entre booleanos: False < True y True <= True.
 ; Resultado: True True  y despues #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print((False < True), \" \", (True <= True)); (True <= True); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(False < True, \" \", True <= True); True <= True; }; } }")))
 (display "\n")
 
 ; P69 - >= entre un booleano y un numero: False (0) no es mayor o igual que 0.5.
@@ -5928,25 +6480,25 @@ PROGRAM {
 ; P71 - El ejemplo while del enunciado: cuenta de 1 hasta max_num mostrando
 ; cada valor; al salir, count quedo en 6.
 ; Resultado: Cuenta : 1 ... Cuenta : 5  y despues 6
-(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; } PROGRAM { proc main () { return LOCALS { int count = 1; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; count; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; } PROGRAM { proc main () { return LOCALS { int count = 1; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; }; count; }; } }")))
 (display "\n")
 
 ; P72 - Factorial con while dentro de un procedimiento, con LOCALS.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while ((i <= num)) { set result -> (result * i); set i -> (i + 1); }; result; }; } } PROGRAM { proc main () { return factorial(5); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while (i <= num) { result -> result * i; i -> i + 1; }; result; }; } } PROGRAM { proc main () { return factorial(5); } }")))
 (display "\n")
 
 ; P73 - Si la condicion es falsa desde el principio, el cuerpo no se ejecuta.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 10; } { while ((x < 5)) { set x -> 0; }; x; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 10; } { while (x < 5) { x -> 0; }; x; }; } }")))
 (display "\n")
 
 ; P74 - La condicion puede ser una variable bool que el cuerpo cambia.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { set vueltas -> (vueltas + 1); set seguir -> (vueltas < 3); }; vueltas; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { vueltas -> vueltas + 1; seguir -> vueltas < 3; }; vueltas; }; } }")))
 (display "\n")
 
-; P75 - Como set, el while solo causa efectos y devuelve 1.
+; P75 - Como la asignacion, el while solo causa efectos y devuelve 1.
 ; Resultado: 1
 (display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return while (False) { 5; }; } }")))
 (display "\n")
@@ -5959,24 +6511,24 @@ PROGRAM {
 ; P76 - El programa de iteracion completo del enunciado: un while que cuenta
 ; hasta max_num y un factorial hecho con for.
 ; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120 y despues 120
-(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; set fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; }; fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
 (display "\n")
 
 ; P77 - El ejemplo for del adendo: resultado = 1 * 2 * 3 * 4 * 5.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; resultado; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; }; resultado; }; } }")))
 (display "\n")
 
 ; P78 - Orden del for: el cuerpo se ejecuta antes de la actualizacion, asi
 ; que muestra i = 1, 2 y 3, y al salir i quedo en 4.
 ; Resultado: i = 1, i = 2, i = 3 y despues 4
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; } { for (set i -> 1; (i <= 3); set i -> (i + 1)) { print(\"i = \", i); }; i; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; } { for (i -> 1; i <= 3; i -> i + 1) { print(\"i = \", i); }; i; }; } }")))
 (display "\n")
 
 ; P79 - Si la condicion es falsa desde la primera evaluacion, el cuerpo no se
 ; ejecuta, pero la inicializacion si (una vez): i = 10 y x sigue en 0.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; int x = 0; } { for (set i -> 10; (i < 5); set i -> (i + 1)) { set x -> 99; }; (i + x); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; int x = 0; } { for (i -> 10; i < 5; i -> i + 1) { x -> 99; }; i + x; }; } }")))
 (display "\n")
 
 
@@ -6038,7 +6590,7 @@ PROGRAM {
 
 ; P88 - Una variable sat se puede modificar con otra instancia SAT.
 ; Resultado: #(struct:una-instancia-sat 3 ((1 2 3)))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { set x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
 (display "\n")
 
 
@@ -6065,7 +6617,7 @@ PROGRAM {
 ; P92 - El resultado de solve es un valor void y se puede guardar en una
 ; variable; solve no modifica la instancia, que sigue igual.
 ; Resultado: (satisfactible (True))  y despues #(struct:una-instancia-sat 1 ((1)))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { set resultado -> solve(x); print(resultado); x; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { resultado -> solve(x); print(resultado); x; }; } }")))
 (display "\n")
 
 ; P93 - Validaciones que si pasan: una misma variable aparece varias veces,
@@ -6133,7 +6685,7 @@ PROGRAM {
 ; P101 - Los elementos son expresiones y list<float> acepta decimales, como
 ; list<float> nums2 = (1.5, 2.3, 3.8); del enunciado.
 ; Resultado: ((1.5 2.3 3.8) (5 6))
-(display (evaluar-programa (scan&parse "GLOBALS { list<float> nums2 = (1.5, 2.3, 3.8); int a = 2; } PROGRAM { proc main () { return (nums2, ((a + 3), (a * 3))); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { list<float> nums2 = (1.5, 2.3, 3.8); int a = 2; } PROGRAM { proc main () { return (nums2, (a + 3, a * 3)); } }")))
 (display "\n")
 
 ; P102 - 5.0.1 empty y 5.0.2 empty?: empty?(empty) da True y empty?((1, 2, 3)) da False.
@@ -6144,7 +6696,7 @@ PROGRAM {
 ; P103 - 5.0.3 make-list: nums = make-list(1, empty); y despues
 ; nums = make-list(2, nums); da (2 1).
 ; Resultado: (2 1)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return BLOCK { set nums -> make-list(2, nums); nums; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return BLOCK { nums -> make-list(2, nums); nums; }; } }")))
 (display "\n")
 
 ; P104 - 5.0.4 list?: list?(empty) da True y list?(42) da False; una instancia
@@ -6174,9 +6726,10 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(0, a)); print(tail(a)); print(append(a, a)); a; }; } }")))
 (display "\n")
 
-; P109 - Una lista de un solo elemento, listas de listas y print con booleanos.
+; P109 - Listas de un solo elemento (con make-list, porque (5) es el 5
+; agrupado), listas de listas y print con booleanos.
 ; Resultado: ((5) ((1 2) (3)))  y  (True False)
-(display (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), (3)); } PROGRAM { proc main () { return BLOCK { print((True, False)); ((5), m); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), make-list(3, empty)); } PROGRAM { proc main () { return BLOCK { print((True, False)); (make-list(5, empty), m); }; } }")))
 (display "\n")
 
 
@@ -6295,7 +6848,7 @@ PROGRAM {
 ; P128 - Los valores son mutables a traves de las claves: un procedimiento que
 ; recibe el diccionario y le hace set-dict cambia el mismo diccionario.
 ; Resultado: {Juan: 26}  y despues 26
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", (ref-dict(e, \"Juan\") + 1)); } } PROGRAM { proc main () { return BLOCK { cumplir(d); print(d); ref-dict(d, \"Juan\"); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", ref-dict(e, \"Juan\") + 1); } } PROGRAM { proc main () { return BLOCK { cumplir(d); print(d); ref-dict(d, \"Juan\"); }; } }")))
 (display "\n")
 
 ; P129 - Claves de tipo int, un diccionario adentro de un if y un diccionario
@@ -6324,12 +6877,61 @@ PROGRAM {
 ; P132 - Un parametro list<int> recibe una lista de enteros, en cada llamada
 ; recursiva.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { (head(l) + sumar(tail(l))) }; } } PROGRAM { proc main () { return sumar((1, 2, 3)); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { head(l) + sumar(tail(l)) }; } } PROGRAM { proc main () { return sumar((1, 2, 3)); } }")))
 (display "\n")
 
 ; P133 - Un parametro sat recibe una instancia SAT.
 ; Resultado: (satisfactible (#t #f))
 (display (evaluar-programa (scan&parse "GLOBALS { proc resolver = lambda (sat s) { return solve(s); } } PROGRAM { proc main () { return resolver(FNC 2 ((1) and (-2))); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  OPERACIONES Y PRECEDENCIA
+;; ---------------------------------------------------------------------------
+;; Las operaciones se escriben como en el enunciado: con el guion para la
+;; resta y sin parentesis obligatorios. El * y el / se hacen antes que el +
+;; y el -, y estos antes que los relacionales.
+
+; P134 - Precedencia: en 2 + 3 * 4 la multiplicacion se hace primero; con
+; parentesis, (2 + 3) * 4, primero la suma.
+; Resultado: 14  y despues 20
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(2 + 3 * 4); (2 + 3) * 4; }; } }")))
+(display "\n")
+
+; P135 - Dentro de un mismo nivel se opera de izquierda a derecha:
+; 10 - 4 - 3 es (10 - 4) - 3 y 100 / 10 / 4 es (100 / 10) / 4.
+; Resultado: 3  y despues 2.5
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(10 - 4 - 3); 100 / 10 / 4; }; } }")))
+(display "\n")
+
+; P136 - El area del ejemplo de LOCALS del enunciado: area -> base * height / 2.
+; Resultado: 25
+(display (evaluar-programa (scan&parse "GLOBALS { int base = 10; int height = 5; proc triangle = lambda (int base, int height) { return LOCALS { int area = 0; } { area -> base * height / 2; area; }; } } PROGRAM { proc main () { return triangle(base, height); } }")))
+(display "\n")
+
+; P137 - El menos unario: -5 + 3, la resta 4-5 escrita sin espacios,
+; 4 - -5 y -x con un flotante.
+; Resultado: -2 -1 9  y despues -2.5
+(display (evaluar-programa (scan&parse "GLOBALS { float x = 2.5; } PROGRAM { proc main () { return BLOCK { print(-5 + 3, \" \", 4-5, \" \", 4 - -5); -x; }; } }")))
+(display "\n")
+
+; P138 - Relacionales con operaciones a cada lado: primero se hacen las
+; operaciones y despues se compara, como en if (edad >= 18) del enunciado.
+; Resultado: True True  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { int edad = 17; int n = 6; } PROGRAM { proc main () { return BLOCK { print(edad + 1 >= 18, \" \", n * 2 == n + n); n - 1 < n; }; } }")))
+(display "\n")
+
+; P139 - La asignacion escrita como en el enunciado, con y sin espacios:
+; a ->9; b->True.
+; Resultado: 9 True  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 5; bool b = False; } PROGRAM { proc main () { return BLOCK { a ->9; b->True; print(a, \" \", b); }; } }")))
+(display "\n")
+
+; P140 - Las dos primitivas de cadenas del enunciado juntas: longitud de lo
+; que da concatenar.
+; Resultado: Hola Robinson  y despues 13
+(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return LOCALS { string saludo = concatenar(\"Hola \", nombre); } { print(saludo); longitud(saludo); }; } }")))
 (display "\n")
 
 
@@ -6404,23 +7006,23 @@ PROGRAM {
 
 ; X15 - Asignar a una variable que no existe.                      [ASIGNACION]
 ; Resultado: apply-env: Error, la variable no existe: w
-(evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return set w -> 3; } }"))
+(evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return w -> 3; } }"))
 
 ; X16 - Asignar un valor de otro tipo, el ejemplo del enunciado: a -> True.   [ASIGNACION] [TIPOS]
 ; Resultado: validar-tipo: La variable a es int y no puede guardar #t
-(evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return set a -> True; } }"))
+(evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a -> True; } }"))
 
 ; X17 - Modificar una constante.                                    [ASIGNACION] [CONSTANTES]
 ; Resultado: evaluar-expresion: La variable pi es const y no se puede modificar
-(evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { proc main () { return set pi -> 3; } }"))
+(evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { proc main () { return pi -> 3; } }"))
 
 ; X18 - Una constante de LOCALS tampoco se puede modificar.          [ASIGNACION] [CONSTANTES] [LOCALS]
 ; Resultado: evaluar-expresion: La variable limite es const y no se puede modificar
-(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { const int limite = 10; } { set limite -> 20; limite; }; } }"))
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { const int limite = 10; } { limite -> 20; limite; }; } }"))
 
 ; X19 - Un parametro tambien valida su tipo al modificarlo.          [ASIGNACION] [TIPOS] [PROCEDIMIENTOS]
 ; Resultado: validar-tipo: La variable x es int y no puede guardar "hola"
-(evaluar-programa (scan&parse "GLOBALS { proc p = lambda (int x) { return set x -> \"hola\"; } } PROGRAM { proc main () { return p(1); } }"))
+(evaluar-programa (scan&parse "GLOBALS { proc p = lambda (int x) { return x -> \"hola\"; } } PROGRAM { proc main () { return p(1); } }"))
 
 ; X20 - BLOCK sin ninguna expresion: el enunciado pide minimo una.  [BLOCK]
 ; La gramatica exige una expresion despues de BLOCK {, asi que lo revisa el parser.
@@ -6439,11 +7041,11 @@ PROGRAM {
 
 ; X23 - while con el cuerpo vacio: debe tener por lo menos una expresion.   [WHILE]
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "}"
-(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while ((x < 3)) { }; } }"))
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while (x < 3) { }; } }"))
 
 ; X24 - for sin uno de sus tres componentes: los tres son obligatorios.   [FOR]
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ";"
-(evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return for (set i -> 1; ; set i -> (i + 1)) { i; }; } }"))
+(evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return for (i -> 1; ; i -> i + 1) { i; }; } }"))
 
 ; X25 - switch sin default: el enunciado dice que "Debe incluir una clausula default".   [SWITCH]
 ; El parser esperaba otro case o la palabra default antes de la "}".
@@ -6464,7 +7066,7 @@ PROGRAM {
 
 ; X29 - Al modificar una variable sat tambien se valida el tipo.    [TIPOS] [INSTANCIAS SAT] [ASIGNACION]
 ; Resultado: validar-tipo: La variable x es sat y no puede guardar "hola"
-(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return set x -> \"hola\"; } }"))
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return x -> \"hola\"; } }"))
 
 ; X30 - "El numero de variables de la instancia debe ser un entero positivo".   [INSTANCIAS SAT]
 ; Resultado: evaluar-expresion: El numero de variables de la instancia SAT debe ser un entero positivo: 0
@@ -6579,7 +7181,7 @@ PROGRAM {
 
 ; X57 - make-dict con listas de distinto tamano.                    [DICCIONARIOS]
 ; Resultado: make-dict: Las claves y los valores deben ser del mismo tamano: 2 claves y 1 valores
-(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"a\", \"b\"), (1)); } PROGRAM { proc main () { return d; } }"))
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"a\", \"b\"), make-list(1, empty)); } PROGRAM { proc main () { return d; } }"))
 
 ; X58 - Las primitivas de diccionarios solo reciben diccionarios.   [DICCIONARIOS]
 ; Resultado: keys: Debe recibir un diccionario y recibio (1 2)
@@ -6595,7 +7197,7 @@ PROGRAM {
 
 ; X61 - Una lista de cadenas para un parametro list<int>.          [INVOCACION DE PROCEDIMIENTOS] [TIPOS COMPUESTOS]
 ; Resultado: validar-tipo: La variable l es list<int> y no puede guardar ("a" "b")
-(evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { (head(l) + sumar(tail(l))) }; } } PROGRAM { proc main () { return sumar((\"a\", \"b\")); } }"))
+(evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { head(l) + sumar(tail(l)) }; } } PROGRAM { proc main () { return sumar((\"a\", \"b\")); } }"))
 
 ; X62 - Un numero para un parametro sat.                           [INVOCACION DE PROCEDIMIENTOS] [INSTANCIAS SAT]
 ; Resultado: validar-tipo: La variable s es sat y no puede guardar 5
@@ -6604,10 +7206,31 @@ PROGRAM {
 ; X63 - Tambien se revisa en una llamada recursiva: f(1) pasa, pero adentro
 ; f(True) le manda un booleano al parametro int.                    [PROCEDIMIENTOS RECURSIVOS] [TIPOS]
 ; Resultado: validar-tipo: La variable n es int y no puede guardar #t
-(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { return if ((n == 0)) { 0 } else { f(True) }; } } PROGRAM { proc main () { return f(1); } }"))
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { return if (n == 0) { 0 } else { f(True) }; } } PROGRAM { proc main () { return f(1); } }"))
 
 ; X64 - Tambien en un procedimiento de LOCALS.                     [LOCALS] [TIPOS]
 ; Resultado: validar-tipo: La variable c es string y no puede guardar 7
-(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc saludar = lambda (string c) { return (\"Hola \" concat c); } } { saludar(7); }; } }"))
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc saludar = lambda (string c) { return concatenar(\"Hola \", c); } } { saludar(7); }; } }"))
+
+; X65 - A la izquierda del -> solo puede ir una variable, no una operacion.   [ASIGNACION]
+; Resultado: evaluar-asignacion: A la izquierda de -> solo puede ir el nombre de una variable
+(evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return a + 1 -> 5; } }"))
+
+; X66 - Tampoco una invocacion.                                      [ASIGNACION] [INVOCACION DE PROCEDIMIENTOS]
+; Resultado: evaluar-asignacion: A la izquierda de -> solo puede ir el nombre de una variable
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } } PROGRAM { proc main () { return f(2) -> 5; } }"))
+
+; X67 - El menos unario solo se aplica a numeros.                   [VALORES]
+; Resultado: evaluar-expresion: El menos unario solo se aplica a numeros y recibio #t
+(evaluar-programa (scan&parse "GLOBALS { bool activo = True; } PROGRAM { proc main () { return -activo; } }"))
+
+; X68 - concatenar solo recibe cadenas.                              [PRIMITIVAS DE CADENAS]
+; Resultado: string-append: contract violation ... 20
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return concatenar(\"Edad: \", 20); } }"))
+
+; X69 - (5) ya no es una lista: los parentesis solo agrupan, asi que es el
+; numero 5 y no cabe en un list<int>.                               [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable l es list<int> y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { list<int> l = (5); } PROGRAM { proc main () { return l; } }"))
 
 |#

@@ -14,13 +14,13 @@ gramática acepta hoy: ambientes con **valores denotados por referencia**
 (`Ref(valores expresados)`), valor de verdad, primitivas binarias y
 unarias, closures, aplicación de procedimientos, **procedimientos recursivos y
 recursión mutua**, las secuencias **`LOCALS`** (también con procedimientos
-recursivos adentro) y **`BLOCK`**, la **asignación** `set a -> 9`, los ciclos
+recursivos adentro) y **`BLOCK`**, la **asignación** `a -> 9`, los ciclos
 **`while`** y **`for`**, la estructura de control **`switch`**, evaluación de
 expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **133 pruebas** y **64 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **140 pruebas** y **69 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -42,20 +42,24 @@ lenguaje:
 - definición de expresiones como números, cadenas, booleanos, variables,
   primitivas binarias, primitivas unarias, condicionales, procedimientos e
   invocación de procedimientos
-- primitivas binarias aritméticas (`+ ~ * /`), de cadenas (`concat`) y
-  relacionales (`== != > < >= <=`)
+- primitivas binarias aritméticas (`+ - * /`) y relacionales
+  (`== != > < >= <=`), sin paréntesis obligatorios y con precedencia
+- primitivas de cadenas `longitud` y `concatenar`
 - primitivas unarias `add1`, `sub1`, `longitud`, `neg` y `print`
 
 Semántica de las primitivas binarias:
 
-- `aplicar-primitiva-binaria`, que recibe la primitiva y los dos valores ya
-  evaluados y hace la operación:
-  - aritméticas `+ ~ * /`; la división da un entero si es exacta y un decimal
-    si no, por ejemplo `(10 / 4)` da `2.5`
-  - `concat`, que pega dos cadenas en una sola
+- `aplicar-primitiva-aditiva`, `aplicar-primitiva-multiplicativa` y
+  `aplicar-primitiva-relacional` (al principio era una sola,
+  `aplicar-primitiva-binaria`), que reciben la primitiva y los dos valores ya
+  evaluados y hacen la operación:
+  - aritméticas `+ - * /`; la división da un entero si es exacta y un decimal
+    si no, por ejemplo `10 / 4` da `2.5`
   - relacionales `== != > < >= <=`, que devuelven `True` o `False`; `==` y `!=`
     tratan como iguales un entero y un flotante del mismo valor, por ejemplo
-    `(2 == 2.0)` da `True`
+    `2 == 2.0` da `True`
+- `concatenar`, que pega dos cadenas en una sola (al principio era el
+  operador `concat`)
 
 Validación de tipos y evaluación de programas:
 
@@ -392,6 +396,68 @@ Validación del tipo de los argumentos al invocar un procedimiento:
   `int`, una lista de cadenas para un `list<int>`, un número para un `sat`,
   una llamada recursiva con un booleano y un `proc` de `LOCALS`). Las pruebas
   que ya existían dan los mismos resultados
+
+Operaciones, asignación y cadenas escritas como en el enunciado:
+
+- antes la resta se escribía con `~` y toda operación binaria iba entre
+  paréntesis: `(n ~ 1)`, `((b * h) / 2)`. Ahora se escribe como en los
+  ejemplos del enunciado: `n - 1`, `count + 1`, `base * height / 2`,
+  `while (count <= max_num)`
+- la léxica ya no tiene reglas de número negativo: el guion es siempre un
+  token aparte. Entre dos operandos es la resta; adelante de un factor es el
+  menos unario (`exp-negativo`, que solo acepta números), así que `-5` sigue
+  dando `-5` y `4-5` da `-1`. Los literales negativos del SAT,
+  `(1 or -2 or 3)`, se arman en la gramática con `<literal>`
+  (`literal-positivo` y `literal-negativo`), y `literal->numero` los vuelve
+  los mismos números de antes
+- sin paréntesis obligatorios hace falta la precedencia. La gramática se
+  partió en niveles, uno por cada grupo de operadores: `<expresion>`
+  (relacionales `== != > < >= <=`), `<suma>` (`+ -`), `<producto>` (`* /`) y
+  `<factor>` (todo lo demás: números, variables, invocaciones, `if`,
+  `LOCALS`...). Cada nivel junta operandos del nivel de abajo con un `arbno`,
+  que arma dos listas paralelas (operadores y operandos), así que
+  `2 + 3 * 4` da `14`; dentro de un mismo nivel se opera de izquierda a
+  derecha (`10 - 4 - 3` da `3`). No hay choque de LL(1): en ninguna regla
+  viene un operador después de una expresión
+- `primitiva-binaria` se partió en `primitiva-aditiva`,
+  `primitiva-multiplicativa` y `primitiva-relacional`, cada una con su
+  función (los diccionarios y el `switch` usan `aplicar-primitiva-relacional`
+  con `primitiva-igual`). `evaluar-expresion`, `evaluar-suma` y
+  `evaluar-producto` evalúan cada nivel con `evaluar-operaciones`, que
+  recorre las dos listas con `null?`, `car` y `cdr` y recibe como argumentos
+  la función que evalúa los operandos y la que aplica los operadores (en
+  Racket los procedimientos son valores, como las closures del lenguaje). El
+  `cases` grande de antes quedó en `evaluar-factor`
+- los paréntesis ahora agrupan: `(2 + 3) * 4` da `20` y
+  `return (n * factorial(n - 1));` se escribe como en el enunciado.
+  `exp-parentesis` se quedó con dos restos: `)` (`resto-agrupacion`) o una
+  coma (`resto-lista`), así que una lista escrita con paréntesis tiene por lo
+  menos dos elementos: `(5)` es el `5` agrupado y una lista de un elemento se
+  escribe `make-list(5, empty)`
+- la asignación ya no lleva `set`: se escribe `a -> 9`, como en el
+  enunciado (también `a ->9` y `b->True`, sin espacios), y el `for` queda
+  `for (i -> 1; i <= num; i -> i + 1)`. Como `a` sola ya es una variable, se
+  factorizó igual que la lista y la invocación: primero se lee la operación y
+  después `resto-asignacion` decide; si sigue `->` (`con-asignacion`) es una
+  asignación. `variable-de-asignacion` revisa que a la izquierda haya solo el
+  nombre de una variable (si no, da error) y `evaluar-asignacion` hace lo
+  mismo que antes el caso `exp-asignacion`: error si es `const`,
+  `validar-tipo` y `setref!`, y devuelve `1`
+- `concat` se cambió por `concatenar`, el nombre que usa el enunciado
+  (*"Cadenas: deben soportar las primitivas longitud y concatenar"*). Se
+  escribe en notación prefija como `longitud`: `concatenar("Hola ", nombre)`;
+  es una primitiva de dos argumentos y usa `string-append`
+- los ejemplos de `scan&parse`, las pruebas y los casos de error se
+  reescribieron con la sintaxis nueva y sin los paréntesis que ya no hacen
+  falta; los resultados de las pruebas no cambiaron. Nuevos: los ejemplos
+  `E88`–`E93` (las producciones nuevas, la precedencia, el menos unario y
+  `a ->9; b->True`), las pruebas `P134`–`P140` y los casos de error
+  `X65`–`X69` (una operación o una invocación a la izquierda del `->`,
+  `-activo` con un `bool`, `concatenar` con un número y `(5)` en un
+  `list<int>`)
+- las secciones de los demás integrantes cuentan cómo quedó cada parte en su
+  momento; donde dicen `set a -> 9`, `(a ~ b)` o `(a concat b)`, hoy se
+  escribe `a -> 9`, `a - b` y `concatenar(a, b)`
 
 ### Sergio Andre Sánchez Ortiz
 
@@ -908,7 +974,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `set a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
+| Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
 | Bloques y control | ✅ terminado: `BLOCK`, `while`, `for` y `switch` |
 | Estructuras de datos | ✅ terminado: tipos `list<T>`, `vector<T>` y `dict<T,U>`, su validación, y las listas, los vectores y los diccionarios completos |
 | SAT | ✅ terminado: gramática `FNC`, estructura propia `instancia-sat`, tipo `sat`, validaciones, `solve` y su error |
@@ -917,9 +983,9 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 87 ejemplos
-   de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 133 pruebas de la semántica. Para ver además los
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 93 ejemplos
+   de `scan&parse`, por lo menos uno por cada producción de la gramática, y
+   después los resultados de las 140 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -936,58 +1002,65 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (deref (a-ref 1 (vector 10 4)))                                      ; da 4
    (valor-verdadero? 0)                                                 ; da #f
    (valor-verdadero? #t)                                                ; da #t
-   (aplicar-primitiva-binaria (primitiva-suma) 4 5)                     ; da 9
-   (aplicar-primitiva-binaria (primitiva-division) 10 4)                ; da 2.5
-   (aplicar-primitiva-binaria (primitiva-concatenar) "hola " "mundo")   ; da "hola mundo"
-   (aplicar-primitiva-binaria (primitiva-igual) 2 2.0)                  ; da #t
-   (aplicar-primitiva-binaria (primitiva-mayor) 5 9)                    ; da #f
+   (aplicar-primitiva-aditiva (primitiva-suma) 4 5)                     ; da 9
+   (aplicar-primitiva-aditiva (primitiva-resta) 4 -5)                   ; da 9
+   (aplicar-primitiva-multiplicativa (primitiva-division) 10 4)         ; da 2.5
+   (aplicar-primitiva-relacional (primitiva-igual) 2 2.0)               ; da #t
+   (aplicar-primitiva-relacional (primitiva-mayor) 5 9)                 ; da #f
+   (aplicar-primitiva-dos-argumentos (primitiva-concatenar) "hola " "mundo")  ; da "hola mundo"
    (aplicar-primitiva-unaria (primitiva-add1) 4)                        ; da 5
    (aplicar-primitiva-unaria (primitiva-longitud) "hola")               ; da 4
    (aplicar-primitiva-unaria (primitiva-negacion) #t)                   ; da #f
    (imprimir-valores (list "Activo: " #t))                              ; escribe Activo: True y devuelve #t
-   (procval? (closure (list (tipo-entero)) '(x) (exp-variable 'x '()) (vacio)))  ; da #t
+   (procval? (closure (list (tipo-entero)) '(x)
+                      (exp-operacion (una-suma (un-producto (exp-variable 'x '()) '() '()) '() '()) '() '() (sin-asignacion))
+                      (vacio)))                                         ; da #t
    (procval? 5)                                                         ; da #f
    (validar-tipo (tipo-flotante) 20 'valor2)                            ; da 20
    (validar-tipo (tipo-entero) "hola" 'a)                               ; error: a es int
    ```
 
-5. Para probar `evaluar-expresion`, en esa misma ventana:
+5. Para probar `evaluar-expresion` y `evaluar-factor`, en esa misma ventana.
+   Una expresión lleva sus tres niveles (`exp-operacion`, `una-suma` y
+   `un-producto`); lo de abajo del todo es un factor y se evalúa con
+   `evaluar-factor`:
 
    ```racket
-   ; (2 + 3) da 5
-   (evaluar-expresion (exp-parentesis (exp-numero 2) (resto-binaria (primitiva-suma) (exp-numero 3))) (vacio))
+   ; 2 + 3 da 5
+   (evaluar-expresion
+    (exp-operacion (una-suma (un-producto (exp-numero 2) '() '())
+                             (list (primitiva-suma))
+                             (list (un-producto (exp-numero 3) '() '())))
+                   '() '() (sin-asignacion))
+    (vacio))
 
-   ; la lista (1, 2, 3) da (1 2 3)
-   (evaluar-expresion (exp-parentesis (exp-numero 1) (resto-lista (list (exp-numero 2) (exp-numero 3)))) (vacio))
+   ; 10 - 4 - 3 da 3: evaluar-operaciones va de izquierda a derecha
+   (evaluar-operaciones 10
+                        (list (primitiva-resta) (primitiva-resta))
+                        (list (un-producto (exp-numero 4) '() '()) (un-producto (exp-numero 3) '() '()))
+                        evaluar-producto
+                        aplicar-primitiva-aditiva
+                        (vacio))
+
+   ; factores: un numero, el menos unario y una cadena (llega sin comillas)
+   (evaluar-factor (exp-numero 42) (vacio))                             ; da 42
+   (evaluar-factor (exp-negativo (exp-numero 5)) (vacio))               ; da -5
+   (evaluar-factor (exp-cadena "\"hola\"") (vacio))                    ; da "hola"
 
    ; la variable a, con a = 10, da 10
-   (evaluar-expresion (exp-variable 'a '()) (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) (vacio)))
-
-   ; la cadena "hola" llega sin comillas
-   (evaluar-expresion (exp-cadena "\"hola\"") (vacio))
-
-   ; if (False) { 1 } else { 2 } da 2
-   (evaluar-expresion (exp-condicional (exp-falso) (exp-numero 1) (exp-numero 2)) (vacio))
-
-   ; doble(21) da 42, con doble = lambda (int x) { return (x * 2); } en el ambiente
-   (evaluar-expresion
-    (exp-variable 'doble (list (list (exp-numero 21))))
-    (extender-ambiente '(doble) (list (tipo-void)) '(#f)
-                       (list (closure (list (tipo-entero)) '(x)
-                                      (exp-parentesis (exp-variable 'x '()) (resto-binaria (primitiva-multiplicacion) (exp-numero 2)))
-                                      (vacio)))
-                       (vacio)))
+   (evaluar-factor (exp-variable 'a '()) (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) (vacio)))
    ```
 
 6. Para ejecutar programas completos con `evaluar-programa`, en esa misma
    ventana:
 
    ```racket
-   (evaluar-programa (scan&parse "GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }"))                          ; da 5
-   (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { proc main () { return b; } }"))              ; da 20
-   (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return (\"Hola \" concat nombre); } }"))  ; da "Hola Robinson"
-   (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(21); } }"))  ; da 42
-   (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } PROGRAM { proc main () { return fact(5); } }"))  ; da 120
+   (evaluar-programa (scan&parse "GLOBALS { int a = 2; } PROGRAM { proc main () { return a + 3; } }"))                            ; da 5
+   (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = a * 2; } PROGRAM { proc main () { return b; } }"))                ; da 20
+   (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 2 + 3 * 4; } }"))                                  ; da 14
+   (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return concatenar(\"Hola \", nombre); } }"))  ; da "Hola Robinson"
+   (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return x * 2; } } PROGRAM { proc main () { return doble(21); } }"))  ; da 42
+   (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } PROGRAM { proc main () { return fact(5); } }"))  ; da 120
    (evaluar-programa (scan&parse "GLOBALS { int a = \"hola\"; } PROGRAM { proc main () { return a; } }"))                         ; error: a es int
    ```
 
@@ -998,11 +1071,11 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    archivo `lenguaje.txt` hay programas de ejemplo listos para copiar.
 
    ```
-   LogicFusion --> GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }
+   LogicFusion --> GLOBALS { int a = 2; } PROGRAM { proc main () { return a + 3; } }
    5
-   LogicFusion --> GLOBALS { string nombre = "Ana"; } PROGRAM { proc main () { return ("Hola " concat nombre); } }
+   LogicFusion --> GLOBALS { string nombre = "Ana"; } PROGRAM { proc main () { return concatenar("Hola ", nombre); } }
    "Hola Ana"
-   LogicFusion --> GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } PROGRAM { proc main () { return fact(5); } }
+   LogicFusion --> GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } PROGRAM { proc main () { return fact(5); } }
    120
    ```
 
@@ -1021,11 +1094,11 @@ GLOBALS {
   int a = 10;
   int b = 4;
   const int c = 2;
-  proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; }
+  proc mayor = lambda (int x, int y) { return if (x > y) { x } else { y }; }
 }
 PROGRAM {
   proc main () {
-    return (mayor(a, b) * c);
+    return mayor(a, b) * c;
   }
 }
 ```
@@ -1038,7 +1111,7 @@ Un procedimiento también puede llamarse a sí mismo:
 ```
 GLOBALS {
   proc fact = lambda (int n) {
-    return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) };
+    return if (n == 0) { 1 } else { n * fact(n - 1) };
   }
 }
 PROGRAM {
@@ -1054,8 +1127,8 @@ Y dos procedimientos pueden llamarse entre sí (recursión mutua):
 
 ```
 GLOBALS {
-  proc par   = lambda (int n) { return if ((n == 0)) { True }  else { impar((n ~ 1)) }; }
-  proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; }
+  proc par   = lambda (int n) { return if (n == 0) { True }  else { impar(n - 1) }; }
+  proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; }
 }
 PROGRAM {
   proc main () {
@@ -1065,6 +1138,27 @@ PROGRAM {
 ```
 
 Resultado: `True`, porque 4 es par.
+
+Las operaciones se escriben como en el enunciado, con el operador en la mitad
+y sin paréntesis obligatorios; el `*` y el `/` se hacen antes que el `+` y el
+`-`, y estos antes que los relacionales. La asignación usa `->`:
+
+```
+GLOBALS {
+  int max_num = 5;
+}
+PROGRAM {
+  proc main () {
+    return LOCALS { int count = 1; int result = 1; int i = 0; } {
+      while (count <= max_num) { print("Cuenta: ", count); count -> count + 1; };
+      for (i -> 1; i <= max_num; i -> i + 1) { result -> result * i; };
+      result;
+    };
+  }
+}
+```
+
+Resultado: escribe `Cuenta: 1` hasta `Cuenta: 5` y da `120`.
 
 ## Pruebas de la semántica
 
@@ -1076,7 +1170,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 |---|---|---|
 | Valores | `P01`–`P03` | números, cadenas sin comillas y `True` |
 | Variables, constantes y tipos | `P04`–`P10` | los cinco tipos, `const`, y que cada declaración ve las anteriores |
-| Primitivas binarias | `P11`–`P16` | aritméticas anidadas, división con decimal, `==` entre entero y flotante, `!=` y relacionales |
+| Primitivas binarias | `P11`–`P16` | paréntesis que agrupan, resta con `-`, división con decimal, `==` entre entero y flotante, `!=` y relacionales |
 | Primitivas unarias | `P17`–`P20` | `add1` y `sub1` anidados, `longitud`, `neg` y `print` |
 | Condicional | `P21`–`P23` | rama verdadera, condición `0` que es falsa e `if` anidado |
 | Procedimientos | `P24`–`P28` | uno, dos y cero parámetros, `lambda` invocado en su lugar e `if` dentro del cuerpo |
@@ -1087,8 +1181,8 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Función principal | `P43` | `main` escrito en varias líneas, con un `if` en su `return` |
 | `LOCALS` | `P44`–`P47` | variables locales en `main`, cuerpo de varias expresiones que devuelve la última, `LOCALS` dentro de una función y alcance de `LOCALS` anidados |
 | Procedimientos recursivos dentro de `LOCALS` | `P48`–`P51` | factorial local, `par`/`impar` locales, un `proc` local que usa uno de `GLOBALS` y una función global que se vuelve a llamar desde un `proc` local |
-| Asignación | `P52`–`P56` | `set area -> ...` como en el ejemplo `triangle` del enunciado, un procedimiento que cambia una variable de `GLOBALS`, asignar desde `LOCALS` a una variable de afuera, el `1` que devuelve la asignación y una variable `void` que cambia de tipo |
-| Validación de tipos al modificar | `P57`–`P58` | un `float` que recibe un entero con `set` y un `string` de `LOCALS` que se modifica con otro `string` |
+| Asignación | `P52`–`P56` | `area -> base * height / 2` como en el ejemplo `triangle` del enunciado, un procedimiento que cambia una variable de `GLOBALS`, asignar desde `LOCALS` a una variable de afuera, el `1` que devuelve la asignación y una variable `void` que cambia de tipo |
+| Validación de tipos al modificar | `P57`–`P58` | un `float` que recibe un entero con `->` y un `string` de `LOCALS` que se modifica con otro `string` |
 | Paso de parámetros por valor | `P59`–`P60` | un procedimiento cambia su parámetro a `4`, pero la variable que se le pasó sigue en `3` |
 | `BLOCK` | `P61`–`P63` | el ejemplo `square` del enunciado (un `BLOCK` en la función y otro en `main`), asignaciones en orden que cambian una variable de `GLOBALS` y un `BLOCK` de una sola expresión |
 | `print` con varios argumentos | `P64`–`P66` | `print("Cuenta : ", count)` como en el `while` del enunciado, valores de varios tipos con un booleano que sale como `True`, y varios `print` en un `BLOCK` con una asignación en medio |
@@ -1103,14 +1197,16 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Vectores (adendo 7) | `P110`–`P119` | los literales `[1, 2, 3]` y `[1.5, 2.3, 3.8]`, `vector?`, `make-vector` (con `0` y `False` según el tipo), `ref-vector`, `set-vector`, `append-vector`, `delete-val-vector`, `insert-val-vector`, que un procedimiento modifica el mismo vector y un `vector<void>`; cada una muestra el vector con `print`, como en el enunciado: `[10, 30, 40]` |
 | Diccionarios (adendo 6) | `P120`–`P129` | los dos diccionarios del enunciado (`{"Juan": 25, "Ana": 30}` y el `dict<string, void>`), `create-dict` y `dict?`, `ref-dict`, `set-dict` dos veces sobre la misma clave, `keys` y `values` (y `keys-dict` y `values-dict`), `append-dict`, `make-dict`, que un procedimiento modifica el mismo diccionario y claves `int`; cada una muestra el diccionario con `print`: `{Juan: 25, Ana: 30}` |
 | Tipos de los argumentos | `P130`–`P133` | un parámetro `float` que recibe enteros, un parámetro `void` que recibe un número y después una cadena, un parámetro `list<int>` en cada llamada recursiva y un parámetro `sat` que recibe una instancia |
+| Operaciones y precedencia | `P134`–`P140` | `2 + 3 * 4` da `14` y `(2 + 3) * 4` da `20`, izquierda a derecha (`10 - 4 - 3` y `100 / 10 / 4`), el área `base * height / 2` del enunciado, el menos unario (`-5 + 3`, `4-5`, `4 - -5`, `-x`), relacionales con operaciones a cada lado, `a ->9; b->True` y `longitud` de lo que da `concatenar` |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 184 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 197 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
-`P109`, `P110`, `P112`, `P114`–`P122`, `P124` y `P126`–`P128` usan `print` y ese texto
+`P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135` y
+`P137`–`P140` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X64` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X69` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1128,11 +1224,11 @@ ventana de abajo después de presionar **Run**:
 | `X12` | un `LOCALS` sin ninguna declaración local |
 | `X13` | usar una variable de `LOCALS` afuera de su `LOCALS` |
 | `X14` | una variable de `LOCALS` cuyo valor no coincide con su tipo |
-| `X15` | asignar con `set` a una variable que no existe |
-| `X16` | `set a -> True` con `int a`: el valor nuevo no coincide con el tipo registrado |
+| `X15` | asignar a una variable que no existe |
+| `X16` | `a -> True` con `int a`: el valor nuevo no coincide con el tipo registrado |
 | `X17` | modificar una `const` de `GLOBALS` |
 | `X18` | modificar una `const` de `LOCALS` |
-| `X19` | darle una cadena con `set` a un parámetro `int` |
+| `X19` | darle una cadena con `->` a un parámetro `int` |
 | `X20` | un `BLOCK` sin ninguna expresión: error de sintaxis de SLLGEN |
 | `X21` | un `print()` sin argumentos: error de sintaxis de SLLGEN |
 | `X22` | comparar una cadena con `>`: los relacionales de orden solo funcionan con `int`, `bool` y `float` |
@@ -1142,7 +1238,7 @@ ventana de abajo después de presionar **Run**:
 | `X26` | una instancia SAT sin cláusulas: error de sintaxis de SLLGEN |
 | `X27` | una cláusula sin literales: error de sintaxis de SLLGEN |
 | `X28` | `sat x = 5;`: una variable `sat` solo acepta instancias SAT |
-| `X29` | `set x -> "hola"` con `sat x`: también se valida al modificar |
+| `X29` | `x -> "hola"` con `sat x`: también se valida al modificar |
 | `X30` | `FNC 0 (...)`: el número de variables debe ser un entero positivo |
 | `X31` | el literal `3` con `n = 2`: los índices deben estar entre 1 y n |
 | `X32` | el literal `0`, que no es ninguna variable |
@@ -1170,7 +1266,7 @@ ventana de abajo después de presionar **Run**:
 | `X54` | `append-dict(d, "a", 2)` con una clave que ya existe |
 | `X55` | `{"Juan": 25, "Juan": 30}`: las claves deben ser únicas |
 | `X56` | `dict<string, int> edades = {"Juan": "veinte"}`: un valor no es `int` |
-| `X57` | `make-dict(("a", "b"), (1))`: las listas deben tener el mismo tamaño |
+| `X57` | `make-dict(("a", "b"), make-list(1, empty))`: las listas deben tener el mismo tamaño |
 | `X58` | `keys((1, 2))`: una lista no es un diccionario |
 | `X59` | `doble("hola")` con `doble = lambda (int x)`: el argumento no es `int` |
 | `X60` | `doble(2.5)`: un flotante tampoco es `int` |
@@ -1178,6 +1274,11 @@ ventana de abajo después de presionar **Run**:
 | `X62` | `resolver(5)` con un parámetro `sat` |
 | `X63` | `f(True)` en una llamada recursiva de `f = lambda (int n)` |
 | `X64` | `saludar(7)` con un parámetro `string`, en un `proc` de `LOCALS` |
+| `X65` | `a + 1 -> 5`: a la izquierda del `->` solo puede ir una variable |
+| `X66` | `f(2) -> 5`: una invocación tampoco |
+| `X67` | `-activo` con `bool activo`: el menos unario solo se aplica a números |
+| `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas |
+| `X69` | `list<int> l = (5);`: `(5)` es el número `5` agrupado, no una lista |
 
 ## Estado actual
 
@@ -1192,21 +1293,22 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
 | Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
-| Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
+| Operaciones | con el operador en la mitad y sin paréntesis obligatorios, como en el enunciado: `count + 1`, `n - 1`, `base * height / 2`, `count <= max_num`; precedencia en la gramática (`exp-operacion`, `una-suma`, `un-producto`) y paréntesis para agrupar: `(2 + 3) * 4` |
+| Primitivas binarias | `+` `-` `*` `/` `==` `!=` `>` `<` `>=` `<=`, y el menos unario `-x` |
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` `solve` `empty?` `list?` `head` `tail` `length` `vector?` `make-vector` `dict?` `keys` `values` `keys-dict` `values-dict` |
-| Primitivas de dos argumentos | `make-list` `append` `ref-list` `ref-vector` `append-vector` `delete-val-vector` `ref-dict` `make-dict` |
+| Primitivas de dos argumentos | `make-list` `append` `ref-list` `ref-vector` `append-vector` `delete-val-vector` `ref-dict` `make-dict` `concatenar` |
 | Primitivas de tres argumentos | `set-vector` `insert-val-vector` `set-dict` `append-dict` |
-| Listas | el literal `(1, 2, 3)` (también `(5)`, de un elemento) y la lista vacía `empty` |
+| Listas | el literal `(1, 2, 3)` (de dos o más elementos; `(5)` es el `5` agrupado) y la lista vacía `empty` |
 | Vectores | el literal `[1, 2, 3]` (también `[]`) |
 | Diccionarios | el literal `{"Juan": 25, "Ana": 30}` (también `{}`) y `create-dict()` |
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
 | Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }` |
 | Procedimientos | creación con `lambda` e invocación con `nombre(argumentos)`, como `cuadrado(4)`, incluidos los recursivos y la recursión mutua |
-| Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
+| Asignación | `<variable> -> <expresion>`, como en el enunciado: `area -> base * height / 2` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }` |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 79 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 85 producciones |
 
 ### Semántica implementada
 
@@ -1218,16 +1320,18 @@ Lo que ya **funciona** del intérprete:
 | Valores denotados | cada variable está ligada a una `Ref(valor expresado)`: tipo `referencia` con `a-ref`, `deref`, `setref!` y `apply-env-ref`, como en la clase 16 |
 | Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
-| Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=`; los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1) |
+| Operaciones y precedencia | `evaluar-expresion` (relacionales), `evaluar-suma` (`+ -`) y `evaluar-producto` (`* /`), cada nivel con `evaluar-operaciones`, de izquierda a derecha; el menos unario cambia el signo de un número |
+| Primitivas binarias | `aplicar-primitiva-aditiva` (`+ -`), `aplicar-primitiva-multiplicativa` (`* /`) y `aplicar-primitiva-relacional` (`== != > < >= <=`); los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1) |
 | Primitivas unarias | `aplicar-primitiva-unaria` con las diecisiete primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys`, `values`, `keys-dict` y `values-dict` |
 | Diccionarios | el literal `{"Juan": 25}` y `make-dict` arman la lista de pares `(clave valor)` con claves únicas (`armar-pares`); al guardarlo en `dict<T,U>` se guardan `T` y `U`; `ref-dict` busca una clave (`buscar-par`), `set-dict` inserta o cambia (`poner-par`), `append-dict` agrega uno nuevo, todos revisan los tipos, y `keys` y `values` dan las listas en el mismo orden; son mutables y `print` los muestra como `{Juan: 25, Ana: 30}` |
 | Vectores | el literal `[1, 2, 3]` crea un `vector-lf` con sus elementos en un vector de Racket, guardado en una casilla; al guardarlo en `vector<T>` se guarda `T` y `make-vector` llena sus posiciones con el valor inicial de `T`; `ref-vector` y `set-vector` leen y escriben la posición directamente, mientras que `append-vector`, `delete-val-vector` e `insert-val-vector` cambian el tamaño y dejan un vector nuevo en la casilla; todas revisan la posición y el tipo, y `print` los muestra como `[10, 20, 30]` |
 | Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `head` y `tail` dan error con la lista vacía; son inmutables |
+| Cadenas | `longitud` (`string-length`) y `concatenar` (`string-append`), como pide el enunciado |
 | `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`, también dentro de listas), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las diecisiete variantes: números, cadenas, booleanos, variables, asignación, primitivas, `print`, condicional, `lambda`, invocación, `LOCALS`, `BLOCK`, `while`, `for` y `switch` |
-| Asignación | `set a -> 9` evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
-| Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que un `set` a un parámetro no cambia la variable de quien llamó |
+| Evaluación de expresiones | `evaluar-expresion` con las operaciones y la asignación, y `evaluar-factor` con las veintitrés variantes de `<factor>`: números, menos unario, cadenas, booleanos, variables e invocación, paréntesis y listas, primitivas, vectores, diccionarios, `print`, condicional, `lambda`, `LOCALS`, `BLOCK`, `while`, `for`, `switch` y `FNC` |
+| Asignación | `a -> 9` (`evaluar-asignacion`) evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. A la izquierda del `->` solo puede ir una variable (`variable-de-asignacion`). Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
+| Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que una asignación a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
 | Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático |
 | Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
@@ -1237,14 +1341,14 @@ Lo que ya **funciona** del intérprete:
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
 | `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
-| Validación de tipos | `validar-tipo` al declarar variables y constantes, al modificarlas con `set` y al invocar un procedimiento (`validar-argumentos` revisa cada argumento contra el tipo de su parámetro): `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes, al modificarlas con `->` y al invocar un procedimiento (`validar-argumentos` revisa cada argumento contra el tipo de su parámetro): `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
 | Representación de los tipos compuestos | cada uno con la estructura de Racket que le corresponde: `list<T>` es la lista misma; `vector<T>` (`vector-lf`) guarda sus elementos en un vector de Racket, dentro de una casilla que permite cambiar el tamaño; `dict<T,U>` (`diccionario`) guarda su lista de pares `(clave valor)` en una casilla que se puede cambiar |
 | Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve. Se valida al crearla (n positivo y literales entre 1 y n) |
 | `solve` | `resolver-sat` prueba las 2ⁿ asignaciones con recursión (primero `True`, después `False`) y se detiene en la primera que satisface todas las cláusulas; da `(satisfactible (...))` o `(insatisfactible ())`, no modifica nada y da error si no recibe una instancia SAT |
-| Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
+| Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 133 pruebas y 64 casos de error que cubren toda la semántica anterior |
+| Pruebas | 140 pruebas y 69 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1274,35 +1378,35 @@ Lo que ya **funciona** del intérprete:
 - **Solo se invoca un nombre.** Un `lambda` no se invoca en el mismo lugar
   donde se escribe: se guarda en una variable (por ejemplo `void f = lambda
   (int x) { return add1(x); };`) y se invoca como `f(9)`.
-- **`concat` solo acepta cadenas.** `("Total: " concat 10)` da error porque
-  `10` es un número.
+- **`concatenar` solo acepta cadenas.** `concatenar("Total: ", 10)` da error
+  porque `10` es un número.
 - **Los nombres de los procedimientos se pueden reasignar.** Un `proc` queda
   en el ambiente con tipo `void` y sin marca de `const`, así que
-  `set fact -> 5` se acepta; el enunciado solo hace inmutables las `const`.
-- **La asignación lleva `set` adelante:** se escribe `set a -> 9` y no
-  `a -> 9`, porque SLLGEN es LL(1) y `a` sola ya es una variable.
-- **Los argumentos todavía no se validan contra el tipo del parámetro.** El
-  tipo de cada parámetro ya queda guardado en el ambiente, pero al invocar no
-  se revisa que el argumento coincida.
+  `fact -> 5` se acepta; el enunciado solo hace inmutables las `const`.
+- **Lo que va a la izquierda del `->` se revisa al evaluar, no al leer.**
+  Como la asignación se lee después de una operación completa (para que la
+  gramática siga siendo LL(1)), `a + 1 -> 5` pasa el parser y da error al
+  evaluarlo (`X65`).
+- **Una lista de un solo elemento no se escribe `(5)`**, porque los
+  paréntesis también agrupan, como en `(n * factorial(n - 1))`; se escribe
+  `make-list(5, empty)`.
 - **El interpretador muestra los booleanos como `#t` y `#f`**, porque escribe
   el valor tal como lo guarda Racket. Para verlos como `True` y `False` se usa
   `print(...)`.
 
 ### Lo que falta en la especificación léxica
 
-Casi nada. Las palabras reservadas que vienen después —`sat`, `FNC`, `and`,
+Nada. Las palabras reservadas que vienen después —`sat`, `FNC`, `and`,
 `or`, `solve`, `while`, `for`, `switch`, `BLOCK`, `list`, `vector`,
-`dict`— y el símbolo `->` **no se escriben en la léxica**: SLLGEN las convierte
-en tokens con solo verlas entre comillas dentro de la gramática.
+`dict`— y los símbolos `-` y `->` **no se escriben en la léxica**: SLLGEN los
+convierte en tokens con solo verlos entre comillas dentro de la gramática.
 
-Queda una sola decisión pendiente, la del guion:
-
-| Si se deja `~` para restar | Si se cambia a `-` como pide el enunciado |
-|---|---|
-| `-5` sigue siendo un número negativo | hay que borrar las dos reglas de número negativo |
-| los literales SAT `(1 or -2 or 3)` funcionan solos | los literales SAT negativos hay que armarlos desde la gramática |
-
-Dejar el `~` abarata la implementación del SAT.
+La decisión del guion ya se tomó: la resta se escribe con `-`, como pide el
+enunciado. Para eso se borraron las dos reglas de número negativo (si el
+guion fuera parte del número, `n -1` se leería como dos valores seguidos);
+los negativos salen del menos unario (`exp-negativo`) y los literales
+negativos del SAT, como `(1 or -2 or 3)`, se arman en la gramática con
+`<literal>`.
 
 ### Lo que falta en la especificación gramatical
 
@@ -1310,6 +1414,9 @@ Dejar el `~` abarata la implementación del SAT.
 |---|---|
 | Literales compuestos | ✅ ya están la lista `(1, 2, 3)`, el vector `[1, 2, 3]` y el diccionario `{"Juan": 25}` |
 | Primitivas nuevas | ✅ ya están las de listas, vectores y diccionarios |
+| Operaciones como en el enunciado | ✅ resta con `-`, sin paréntesis obligatorios y con precedencia |
+| Asignación como en el enunciado | ✅ `a -> 9`, sin `set` |
+| Primitivas de cadenas | ✅ `longitud` y `concatenar` |
 
 El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
 `return` de `main`, pero esa expresión puede ser un `LOCALS` o un `BLOCK` con
@@ -1333,7 +1440,7 @@ variables, y encima un `letrec` con todos los procedimientos":
 | Producción de `<programa>` | después de las variables, `{proc <id> = lambda ( {<tipo> <id>}*(,) ) { return <exp> ; }}*` arma cuatro listas paralelas: nombres, tipos, parámetros y cuerpos |
 | `extender-ambiente-recursivo` | es el `extend-env-recursively` de la clase 16: crea un `extendido` con los nombres de los procedimientos y un vector, y llena cada casilla con `vector-set!` con su `closure`, que guarda ese mismo ambiente |
 | Búsqueda con `apply-env` | cuando alguien busca `fact`, encuentra su referencia en ese vector y `deref` devuelve la `closure`, cuyo ambiente contiene a `fact` y a todos los demás procedimientos |
-| `ambiente-de-declaraciones` | pone un solo `extender-ambiente-recursivo` con todo el grupo encima de las variables del bloque; la usan `evaluar-programa` (para `GLOBALS`) y el caso `exp-locals` de `evaluar-expresion` (para `LOCALS`) |
+| `ambiente-de-declaraciones` | pone un solo `extender-ambiente-recursivo` con todo el grupo encima de las variables del bloque; la usan `evaluar-programa` (para `GLOBALS`) y el caso `exp-locals` de `evaluar-factor` (para `LOCALS`) |
 
 La recursión mutua no se programó aparte: como dijo el docente, es la
 naturaleza del `letrec`. En el código, todas las partes se encuentran
@@ -1341,14 +1448,24 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 
 ### Choques de LL(1) previstos
 
-- La lista `(1, 2, 3)` arranca con el mismo token que la primitiva binaria
+- La lista `(1, 2, 3)` arranca con el mismo token que una agrupación
   `(a + b)`. **Resuelto sin cambiar la sintaxis del enunciado**: las dos
   comparten el comienzo `( <expresion>` (`exp-parentesis`) y lo que sigue
-  (`resto-parentesis`) decide si es una operación o una lista.
-- En el `for`, la inicialización `i->1` y la condición `i <= num` arrancan las
-  dos con un identificador; se separan por posición, no por token. Con la
-  asignación escrita como `set i -> 1` este choque ya no ocurre, y el `for`
-  ya está hecho así.
+  (`resto-parentesis`) decide: si sigue `)` es una agrupación y si sigue una
+  coma es una lista.
+- La asignación `a -> 9` arranca con un identificador, igual que la variable
+  `a` y la invocación `f(2)`. **Resuelto sin cambiar la sintaxis del
+  enunciado**: primero se lee la operación y después `resto-asignacion`
+  decide; si sigue `->` es una asignación. Así el `for` del enunciado,
+  `for (i -> 1; i <= num; i -> i + 1)`, se escribe tal cual.
+- Las operaciones sin paréntesis obligatorios. **No hubo choque**: con la
+  gramática partida en niveles (`exp-operacion`, `una-suma`, `un-producto`),
+  en ninguna regla viene un operador después de una expresión.
+- El guion es la resta (`n - 1`), el menos unario (`-5`) y el literal
+  negativo del SAT (`-2`). **No hubo choque**: la resta solo aparece después
+  de un operando, el menos unario al comienzo de un factor y el literal
+  negativo adentro de una cláusula. El escáner separa `->` de `-` porque toma
+  el token más largo.
 - El diccionario `{"Juan": 25}` usa `{`, igual que los bloques. **No hubo
   choque**: en los bloques la `{` va después de una palabra reservada, y
   ninguna otra expresión empieza con `{`.
@@ -1381,8 +1498,9 @@ los requerimientos». Estos son los ajustes hechos y la razón de cada uno:
 
 | Enunciado | LogicFusion | Razón |
 |---|---|---|
-| `a - b` | `(a ~ b)` | el `-` ya lo usa la léxica para los números negativos, como `-5` |
-| `a -> 9;` | `set a -> 9` | `a` sola ya es una variable, así que la asignación necesita una palabra al inicio; se usó `set`, como en el intérprete de asignación de la clase 16 |
+| una lista de un solo elemento (el enunciado solo muestra `(1, 2, 3)`) | `make-list(5, empty)` | `(5)` es el `5` agrupado, como los paréntesis de `(n * factorial(n - 1))` |
 
-Los dos salen de la misma causa: SLLGEN es **LL(1)**, así que debe decidir en
-cuál producción está parado viendo únicamente el primer token.
+Antes había otros dos: la resta se escribía `(a ~ b)` y la asignación
+`set a -> 9`. Los dos venían de que SLLGEN es **LL(1)**; ahora se escriben
+como en el enunciado, `a - b` y `a -> 9`, factorizando la gramática (ver
+*Choques de LL(1) previstos*).
