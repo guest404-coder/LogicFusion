@@ -657,7 +657,8 @@ GLOBALS {
   después del `proc` daba error de parsing, y una variable no podía llamar un
   `proc` del mismo bloque (`la variable no existe: cuadrado`)
 - en la gramática, el `proc` pasó a ser una declaración más,
-  `dec-procedimiento`, junto a `dec-variable` y `dec-constante`. `GLOBALS` y
+  `dec-procedimiento`, junto a `dec-variable` y `dec-constante` (después un
+  `proc` pasó a ser un `dec-variable` con el tipo `proc`). `GLOBALS` y
   `LOCALS` quedan con un solo `(arbno declaracion)`, y `un-programa` y
   `exp-locals` ya no tienen las cuatro listas de los procedimientos. No hay
   choque de LL(1): SLLGEN mira la primera palabra, `proc`, `const` o un tipo
@@ -742,6 +743,49 @@ resultado numérico"*:
   casos de error `X84`–`X87` (`if ("hola")`, `while ("a")`, `if ((1, 2))`,
   un vector en el `for` y una cadena en el `if` de un `proc`). Las demás
   pruebas dan los mismos resultados
+
+`proc` es un tipo de dato, como sugiere el enunciado (pág. 2 y 3): *"Se le
+sugiere que las funciones proc las utilice como un tipo de dato más en el
+lenguaje"* y *"Las funciones pueden ser definidas como valores de tipo
+proc"*:
+
+```
+GLOBALS {
+  proc f = lambda (int x) { return x + 1; }
+  proc g = f;
+  proc aplicar = lambda (proc h, int y) { return h(y); }
+}
+```
+
+- antes `proc g = f;` y `lambda (proc h, int y)` daban error de parsing: el
+  `proc` solo podía ir seguido de un `lambda` y los parámetros que reciben un
+  procedimiento se tenían que declarar `void`
+- en la gramática, `proc` es una variante más de `<tipo>` (`tipo-proc`), así
+  que sirve al declarar, en los parámetros de un `lambda` y dentro de un tipo
+  compuesto (`list<proc>`). Para que no haya choque de LL(1) con un tipo que
+  empieza con `proc`, ya no hay una producción aparte para los
+  procedimientos: `proc f = lambda (...) { ... }` es un `dec-variable` con
+  el tipo `proc` y un `lambda` como valor. Como en el enunciado ese `proc`
+  no lleva `;` después de la `}`, el `;` del final de una declaración pasó a
+  ser opcional (`fin-declaracion`), igual que el del `return`
+- en la semántica, `validar-tipo` revisa con `procval?` que una variable o
+  un parámetro de tipo `proc` reciba un procedimiento, así que `proc p = 5`
+  da error, `f -> g` se acepta y `f -> 5` da error.
+  `extender-ambiente-recursivo` sigue poniendo desde el comienzo la
+  `closure` de cada `proc` cuyo valor es un `lambda` (`proc-con-lambda?`,
+  con `lambda-sola?`), como el `letrec`, así que la recursión, la recursión
+  mutua y llamar un `proc` antes de su declaración siguen igual. Un `proc`
+  con otro valor (`proc g = f;` o `proc sumar10 = sumador(10);`) se evalúa
+  en orden, como una variable
+- el ejemplo `E105`, las pruebas `P172`–`P175` (un `proc` que vale otro
+  `proc` escrito antes o después, con y sin `;`, un `proc` que vale lo que
+  devuelve otro, parámetros `proc` con un `lambda` escrito en la llamada,
+  `f -> g`, una `list<proc>`, `proc` en `LOCALS`, `const proc` y el ejemplo
+  de `GLOBALS` de la pág. 2 tal cual, que da `100`) y los casos de error
+  `X88`–`X90` (un parámetro `proc` que recibe `5`, `f -> 5` y un `proc` sin
+  `lambda` usado antes de su declaración). `X08` (`proc p = 5`) ahora da el
+  error de tipo en vez del de parsing, y la prueba que hacía `f -> 5` ahora
+  da error. Las demás pruebas dan los mismos resultados
 
 ### Sergio Andre Sánchez Ortiz
 
@@ -980,7 +1024,8 @@ necesita la asignación `->`:
   `extender-ambiente-recursivo`
 - los nombres de los procedimientos (`proc`) se guardan con tipo `void`,
   porque la gramática no tiene un tipo `proc`, y con `#f`, porque el enunciado
-  solo hace inmutables las declaraciones `const`
+  solo hace inmutables las declaraciones `const` (después `proc` pasó a ser
+  un tipo, ver la sección de Igino)
 - las 51 pruebas y los 14 casos de error dan lo mismo que antes del cambio
 
 Asignación de variables con el operador `->` del enunciado (*"Permiten cambiar
@@ -1270,9 +1315,9 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 104 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 105 ejemplos
    de `scan&parse`, por lo menos uno por cada producción de la gramática, y
-   después los resultados de las 171 pruebas de la semántica. Para ver además los
+   después los resultados de las 175 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -1485,6 +1530,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Declaraciones en cualquier orden | `P162`–`P166` | los dos ejemplos del adendo (pág. 11) tal cual (`int resultado = cuadrado(4);` y `int resultado = factorial(5);` después del `proc`, dan `16` y `120`), variables de `LOCALS` que llaman un `proc` local escrito antes o después, un `proc` que usa una variable escrita después, recursión mutua con una variable en medio, una variable de `LOCALS` que usa la de afuera con el mismo nombre, un `proc` que cambia una variable al declarar otra, una `const` después del `proc` que la usa y un vector llenado por un `proc` |
 | Ramas del `if` y del `switch` con varias expresiones | `P167`–`P170` | los tres ejemplos del adendo (pág. 10) tal cual (dan `Mayor de edad`, `Adolescente` y `Detente`), una rama con `print` y un valor con y sin `;` al final, que solo se ejecuta la rama escogida, una asignación dentro de una rama, un `if` al final de una rama, y `case` y `default` con varias expresiones |
 | Condiciones numéricas | `P171` | `if (0)` e `if (0.0)` van al `else`, un negativo es verdadero, una resta que da `0` es falsa, una comparación de cadenas da `True` y un `while (c)` que termina cuando `c` llega a `0` |
+| `proc` como tipo de dato | `P172`–`P175` | `proc g = f;` con `f` escrito antes o después, con y sin `;`, `proc sumar10 = sumador(10);`, parámetros `proc` (uno, dos y un `lambda` escrito en la llamada), `f -> g`, una `list<proc>`, `proc g = f;` en `LOCALS`, `const proc` y el ejemplo de `GLOBALS` de la pág. 2 tal cual (da `100`) |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1497,14 +1543,15 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 284 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 295 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
 `P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166` y `P168`–`P170` usan `print` y ese texto
 también aparece en pantalla, `P86`, `P162`, `P168` y `P169` muestran dos
-resultados, `P167` y `P170` muestran tres y `P171` muestra seis.
+resultados, `P167`, `P170`, `P172` y `P173` muestran tres, `P174` muestra
+cuatro y `P171` muestra seis.
 
-Los casos de error `X01`–`X87` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X90` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1515,7 +1562,7 @@ ventana de abajo después de presionar **Run**:
 | `X05` | una declaración que usa una variable declarada después |
 | `X06` | invocar un procedimiento con más argumentos de los que espera |
 | `X07` | invocar algo que no es un procedimiento |
-| `X08` | declarar con `proc` algo que no es un `lambda`: error de sintaxis de SLLGEN |
+| `X08` | `proc p = 5`: una variable de tipo `proc` tiene que guardar un procedimiento |
 | `X09` | dividir entre cero |
 | `X10` | `int a = b + 1; int b = 2;`: una variable existe desde que se evalúa su declaración |
 | `X11` | un programa sin la función principal `main`: error de sintaxis de SLLGEN |
@@ -1595,6 +1642,9 @@ ventana de abajo después de presionar **Run**:
 | `X85` | `while ("a")`: antes era un ciclo infinito, ahora da error en la primera vuelta |
 | `X86` | `if ((1, 2))`: una lista no es una condición |
 | `X87` | un vector como condición del `for` y una cadena en el `if` del cuerpo de un `proc` |
+| `X88` | `aplicar(5, 4)` con `lambda (proc h, int y)`: un parámetro `proc` necesita un procedimiento |
+| `X89` | `f -> 5` con `proc f`: una variable `proc` solo guarda procedimientos |
+| `X90` | `int r = g(1); proc g = f;`: un `proc` sin `lambda` se llena en orden, como una variable |
 
 ## Estado actual
 
@@ -1608,7 +1658,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp> }` |
 | `return` | `{ return <exp> }` en `main`, en los `proc` y en los `lambda`; el `;` después de la expresión es opcional (`fin-return`), como en el enunciado. El cuerpo también puede ser un `if` con un `return` en cada rama (`cuerpo-if`), como el factorial del adendo |
 | Declaraciones | variables, constantes con `const` y procedimientos con `proc`, en cualquier orden, en `GLOBALS` y en `LOCALS` (todo el bloque en un solo ambiente, como un `letrec`) |
-| Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
+| Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` y `proc` (los procedimientos son un tipo de dato más) |
 | Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
 | Operaciones | con el operador en la mitad y sin paréntesis obligatorios, como en el enunciado: `count + 1`, `n - 1`, `base * height / 2`, `count <= max_num`; precedencia en la gramática (`exp-operacion`, `una-suma`, `un-producto`) y paréntesis para agrupar: `(2 + 3) * 4` |
 | Primitivas binarias | `+` `-` `*` `/` `==` `!=` `>` `<` `>=` `<=`, y el menos unario `-x` |
@@ -1625,7 +1675,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 98 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 100 producciones |
 
 ### Semántica implementada
 
@@ -1659,14 +1709,14 @@ Lo que ya **funciona** del intérprete:
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
 | `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo la rama del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide, con `evaluar-rama` |
-| Validación de tipos | `validar-tipo` al declarar variables y constantes, al modificarlas con `->` y al invocar un procedimiento (`validar-argumentos` revisa cada argumento contra el tipo de su parámetro): `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes, al modificarlas con `->` y al invocar un procedimiento (`validar-argumentos` revisa cada argumento contra el tipo de su parámetro): `int`, `float`, `string`, `bool`, `sat` y `proc` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
 | Representación de los tipos compuestos | cada uno con la estructura de Racket que le corresponde: `list<T>` es la lista misma; `vector<T>` (`vector-lf`) guarda sus elementos en un vector de Racket, dentro de una casilla que permite cambiar el tamaño; `dict<T,U>` (`diccionario`) guarda su lista de pares `(clave valor)` en una casilla que se puede cambiar |
 | Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve. Se valida al crearla (n positivo y literales entre 1 y n) |
 | `solve` | `resolver-sat` prueba las 2ⁿ asignaciones con recursión (primero `True`, después `False`) y se detiene en la primera que satisface todas las cláusulas; da `(satisfactible (...))` o `(insatisfactible ())`, no modifica nada y da error si no recibe una instancia SAT |
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 171 pruebas y 87 casos de error que cubren toda la semántica anterior |
+| Pruebas | 175 pruebas y 90 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1698,18 +1748,23 @@ Lo que ya **funciona** del intérprete:
   pueden usar desde cualquier parte del bloque, pero una variable no se
   puede usar en una declaración anterior: `int a = b + 1; int b = 2;` da
   error (`X10`), igual que un `proc` que la use si se llama antes (`X81`).
-- **Después de `proc` siempre va un `lambda`**, como en el enunciado. Ya no
-  se puede escribir `proc sumar10 = sumador(10)`; el
-  procedimiento que devuelve `sumador` se invoca directamente:
-  `sumador(10)(5)`.
+- **Un `proc` sin `lambda` existe desde su declaración.** `proc g = f;` y
+  `proc sumar10 = sumador(10);` se evalúan en orden, como una variable, así
+  que no se pueden usar en una declaración anterior (`X90`); los `proc` con
+  `lambda` sí se pueden usar desde cualquier parte del bloque.
+- **El `;` después de una declaración es opcional.** Para que
+  `proc f = lambda (...) { ... }` siga sin `;`, como en el enunciado, ahora
+  que es una declaración con el tipo `proc`, también se acepta
+  `int a = 10` sin `;`.
 - **Solo se invoca un nombre.** Un `lambda` no se invoca en el mismo lugar
   donde se escribe: se guarda en una variable (por ejemplo `void f = lambda
   (int x) { return add1(x); };`) y se invoca como `f(9)`.
 - **`concatenar` solo acepta cadenas.** `concatenar("Total: ", 10)` da error
   porque `10` es un número.
-- **Los nombres de los procedimientos se pueden reasignar.** Un `proc` queda
-  en el ambiente con tipo `void` y sin marca de `const`, así que
-  `fact -> 5` se acepta; el enunciado solo hace inmutables las `const`.
+- **Los nombres de los procedimientos se pueden reasignar con otro
+  procedimiento.** Un `proc` queda en el ambiente con tipo `proc` y sin
+  marca de `const`, así que `f -> g` se acepta y `f -> 5` da error (`X89`);
+  `const proc` no se puede cambiar.
 - **Lo que va a la izquierda del `->` se revisa al evaluar, no al leer.**
   Como la asignación se lee después de una operación completa (para que la
   gramática siga siendo LL(1)), `a + 1 -> 5` pasa el parser y da error al
@@ -1763,8 +1818,8 @@ bloque `GLOBALS` (o `LOCALS`) queda en un solo ambiente, como un `letrec`:
 
 | Parte | Qué hace |
 |---|---|
-| Producción de `<declaracion>` | `dec-procedimiento`: `proc <id> = lambda ( {<tipo> <id>}*(,) ) { <cuerpo-proc> }` es una declaración más, junto a `dec-variable` y `dec-constante` |
-| `extender-ambiente-recursivo` | es el `extend-env-recursively` de la clase 16, pero con una casilla por cada declaración del bloque: crea un `extendido` con todos los nombres, sus tipos y sus marcas de `const` (`nombre-declaracion`, `tipo-declaracion` y `constante-declaracion?`) y un vector lleno de `'sin-valor`, y llena con `vector-set!` la casilla de cada `proc` con su `closure`, que guarda ese mismo ambiente |
+| Producción de `<declaracion>` | `proc <id> = lambda ( {<tipo> <id>}*(,) ) { <cuerpo-proc> }` es un `dec-variable` con el tipo `proc`, una declaración más junto a las variables y constantes |
+| `extender-ambiente-recursivo` | es el `extend-env-recursively` de la clase 16, pero con una casilla por cada declaración del bloque: crea un `extendido` con todos los nombres, sus tipos y sus marcas de `const` (`nombre-declaracion`, `tipo-declaracion` y `constante-declaracion?`) y un vector lleno de `'sin-valor`, y llena con `vector-set!` la casilla de cada `proc` con `lambda` (`proc-con-lambda?`) con su `closure`, que guarda ese mismo ambiente |
 | `ambiente-de-declaraciones` | revisa que no haya nombres repetidos, llama a `extender-ambiente-recursivo` y después `evaluar-declaraciones` evalúa las variables y constantes en orden y guarda cada valor en su casilla con `setref!`. La usan `evaluar-programa` (para `GLOBALS`) y el caso `exp-locals` de `evaluar-factor` (para `LOCALS`) |
 | Búsqueda con `apply-env` | cuando alguien busca `fact`, encuentra su referencia en ese vector y `deref` devuelve la `closure`, cuyo ambiente contiene a `fact`, a todos los demás procedimientos y a las variables del bloque. `posicion-en-nivel` salta las casillas que todavía tienen `'sin-valor`, así que una variable existe desde que se evalúa su declaración |
 

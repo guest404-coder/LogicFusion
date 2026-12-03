@@ -62,8 +62,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  validar-tipo, apply-env-ref y setref!)
 ;;   CONSTANTES ................... gramatica, ambiente, apply-env-constante?,
 ;;                                  evaluar-declaracion
-;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
-;;                                  validar-tipo, procval (tipos de parametros),
+;;   TIPOS ........................ gramatica (tambien tipo-proc), ambiente,
+;;                                  apply-env-tipo, validar-tipo, procval (tipos de parametros),
 ;;                                  validar-argumentos (tipos de los argumentos)
 ;;   TIPOS COMPUESTOS ............. gramatica (list, vector, dict), vector-lf,
 ;;                                  diccionario, crear-vector, crear-diccionario,
@@ -127,9 +127,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-factor,
 ;;                                  evaluar-invocaciones, aplicar-procedimiento,
 ;;                                  validar-argumentos
-;;   PROCEDIMIENTOS RECURSIVOS .... gramatica (dec-procedimiento),
-;;                                  extender-ambiente-recursivo, iota,
-;;                                  nombre-declaracion, tipo-declaracion,
+;;   PROCEDIMIENTOS RECURSIVOS .... gramatica (dec-variable con tipo-proc,
+;;                                  fin-declaracion), extender-ambiente-recursivo,
+;;                                  iota, nombre-declaracion, tipo-declaracion,
+;;                                  expresion-declaracion, proc-con-lambda?,
+;;                                  tipo-proc?, lambda-sola?, con-asignacion?,
 ;;                                  constante-declaracion?,
 ;;                                  revisar-nombres-repetidos,
 ;;                                  ambiente-de-declaraciones, evaluar-factor
@@ -245,8 +247,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;     }
 ;;   }
 ;;
-;; y un proc es una declaracion mas (dec-procedimiento), asi que se puede
-;; mezclar con las variables en cualquier orden, como en el adendo (pag. 11):
+;; y un proc es una declaracion mas (dec-variable con el tipo proc, porque el
+;; enunciado pide usar las funciones "como un tipo de dato mas"), asi que se
+;; puede mezclar con las variables en cualquier orden, como en el adendo
+;; (pag. 11):
 ;;
 ;;   GLOBALS {
 ;;     proc cuadrado = lambda (int x) { return x * x; }
@@ -332,13 +336,18 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <declaracion> ::= <dec-variable>
 ;;               ::= <dec-constante>
-;;               ::= <dec-procedimiento>
 ;;
-;; <dec-variable> ::= <tipo> <identificador> = <expresion> ;
+;; <dec-variable> ::= <tipo> <identificador> = <expresion> <fin-declaracion>
 ;;
-;; <dec-constante> ::= const <tipo> <identificador> = <expresion> ;
+;; <dec-constante> ::= const <tipo> <identificador> = <expresion> <fin-declaracion>
 ;;
-;; <dec-procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" <cuerpo-proc> "}"
+;;
+;; <fin-declaracion> ::= <declaracion-con-punto-y-coma>
+;;                   ::= <declaracion-sin-punto-y-coma>
+;;
+;; <declaracion-con-punto-y-coma> ::= ;
+;;
+;; <declaracion-sin-punto-y-coma> ::=
 ;;
 ;;
 ;; <tipo> ::= <tipo-entero>
@@ -347,6 +356,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;        ::= <tipo-booleano>
 ;;        ::= <tipo-void>
 ;;        ::= <tipo-sat>
+;;        ::= <tipo-proc>
 ;;        ::= <tipo-lista>
 ;;        ::= <tipo-vector>
 ;;        ::= <tipo-diccionario>
@@ -362,6 +372,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <tipo-void> ::= void
 ;;
 ;; <tipo-sat> ::= sat
+;;
+;; <tipo-proc> ::= proc
 ;;
 ;; <tipo-lista> ::= list "<" <tipo> ">"
 ;;
@@ -768,36 +780,40 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; Declarar una variable mutable: tipo, nombre, igual, valor y punto y coma.
     ; Ejemplos:  int a = 10;      string nombre = "Robinson";
-    (declaracion (tipo identificador "=" expresion ";")
+    ; Un procedimiento tambien se declara asi, porque el enunciado pide usar
+    ; las funciones "como un tipo de dato mas" y dice que "pueden ser
+    ; definidas como valores de tipo proc": proc es un tipo (ver TIPOS) y el
+    ; valor es un lambda, otro proc o algo que devuelva un proc.
+    ; Ejemplos:  proc doble = lambda (int x) { return (x * 2); }
+    ;            proc g = doble;
+    ; El ";" del final es opcional (ver FIN DE UNA DECLARACION), porque en el
+    ; enunciado el proc con lambda no lo lleva despues de la "}".
+    ; Todas las declaraciones de un bloque quedan en el mismo ambiente, como
+    ; en el letrec de clase (ver extender-ambiente-recursivo): cada
+    ; procedimiento ve a todos los demas y a todas las variables del bloque,
+    ; asi que la recursion y la recursion mutua salen solas.
+    (declaracion (tipo identificador "=" expresion fin-declaracion)
                  dec-variable)
 
     ;; ------------------------------- CONSTANTES ------------------------------
 
     ; Declarar una constante: lo mismo pero con const adelante.
     ; Ejemplo:  const float pi = 3.1415;
-    (declaracion ("const" tipo identificador "=" expresion ";")
+    (declaracion ("const" tipo identificador "=" expresion fin-declaracion)
                  dec-constante)
 
-    ;; ---------------- PROCEDIMIENTOS Y PROCEDIMIENTOS RECURSIVOS -------------
+    ;; ------------------------- FIN DE UNA DECLARACION ------------------------
 
-    ; Declarar un procedimiento, escrito como pide el enunciado:
-    ;   proc <nombre> = lambda (<tipo> <parametro>, ...) { return <cuerpo> }
-    ; Lo que va entre las llaves es un cuerpo-proc (ver CUERPO DE UN
-    ; PROCEDIMIENTO): un return o un if con un return en cada rama. El ";"
-    ; despues del return es opcional (ver FIN DE UN RETURN).
-    ; Es una declaracion mas, asi que en GLOBALS y en LOCALS se puede mezclar
-    ; con las variables en cualquier orden. No hay choque de LL(1): sllgen
-    ; mira la primera palabra, "proc", "const" o un tipo.
-    ; "(separated-list tipo identificador ",")" arma DOS listas paralelas: una
-    ; con los tipos de los parametros y otra con sus nombres.
-    ; Al evaluar el bloque, todos los proc quedan en el mismo ambiente que las
-    ; variables, como en el letrec de clase (ver extender-ambiente-recursivo):
-    ; cada procedimiento ve a todos los demas y a todas las variables del
-    ; bloque, asi que la recursion y la recursion mutua salen solas.
-    ; Ejemplo:  proc doble = lambda (int x) { return (x * 2); }
-    (declaracion ("proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                  "{" cuerpo-proc "}")
-                 dec-procedimiento)
+    ; Despues de una declaracion el ";" es opcional, como el del return (ver
+    ; FIN DE UN RETURN). No hay choque de LL(1): despues de una declaracion
+    ; viene otra (que empieza con un tipo o con const) o la "}" del bloque,
+    ; nunca un ";".
+    ; Ejemplos:  int a = 10;   y   proc f = lambda (int x) { return x; }
+    (fin-declaracion (";")
+                     declaracion-con-punto-y-coma)
+
+    (fin-declaracion ()
+                     declaracion-sin-punto-y-coma)
 
     ;; --------------------------------- TIPOS ---------------------------------
 
@@ -820,6 +836,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; La palabra sat marca una instancia del problema SAT, como pide el
     ; enunciado. Ejemplo: sat problema = FNC 3 ((1 or -2) and (2));
     (tipo ("sat") tipo-sat)
+
+    ; La palabra proc marca un procedimiento. El enunciado sugiere usar las
+    ; funciones "como un tipo de dato mas", asi que proc sirve en cualquier
+    ; lugar donde va un tipo: al declarar, en los parametros de un lambda o
+    ; adentro de un tipo compuesto.
+    ; Ejemplos:  proc g = f;   lambda (proc h, int y) { return h(y); }
+    (tipo ("proc") tipo-proc)
 
     ;; --------------------------- TIPOS COMPUESTOS ----------------------------
 
@@ -1656,11 +1679,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; una variable puede llamar un procedimiento del bloque. Las casillas de las
 ; variables quedan con 'sin-valor; las llena despues ambiente-de-declaraciones,
 ; en orden, con su valor ya evaluado.
-; Los nombres de los procedimientos se guardan con tipo void, porque la
-; gramatica no tiene un tipo proc, y no son const, porque el enunciado solo
-; hace inmutables las declaraciones const.
+; Un procedimiento es una declaracion de tipo proc cuyo valor es un lambda
+; (ver lambda-sola): esas casillas se llenan aqui con su closure. Un proc
+; cuyo valor es otra cosa, como  proc g = f;, se llena despues en orden, como
+; una variable.
 ; Ejemplo: con  proc cuadrado = lambda (int x) {...}  int r = cuadrado(4);  da
-;   (extendido '(cuadrado r) (list (tipo-void) (tipo-entero)) '(#f #f)
+;   (extendido '(cuadrado r) (list (tipo-proc) (tipo-entero)) '(#f #f)
 ;              (vector (closure (list (tipo-entero)) '(x) cuerpo <este mismo ambiente>) 'sin-valor)
 ;              amb-anterior).
 (define extender-ambiente-recursivo
@@ -1677,7 +1701,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; El ambiente nuevo: los nombres, los tipos y las marcas de const de
       ; todas las declaraciones, en el mismo orden, y ese vector.
       ; map arma una lista del mismo tamano que declaraciones.
-      ; Ejemplo: (extendido '(cuadrado r) (list (tipo-void) (tipo-entero)) '(#f #f) vec amb-anterior).
+      ; Ejemplo: (extendido '(cuadrado r) (list (tipo-proc) (tipo-entero)) '(#f #f) vec amb-anterior).
       (let ((amb (extendido (map nombre-declaracion declaraciones)
                             (map tipo-declaracion declaraciones)
                             (map constante-declaracion? declaraciones)
@@ -1691,19 +1715,20 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
          (lambda (posicion dec)
 
-           ; cases mira si la declaracion es un procedimiento.
-           (cases declaracion dec
+           ; proc-con-lambda? mira si la declaracion es un procedimiento.
+           (if (proc-con-lambda? dec)
 
-             ; Un proc: su casilla recibe la closure.
-             ; Ejemplo: proc cuadrado = lambda (int x) {...}  pone la closure en su casilla.
-             (dec-procedimiento (nombre tipos parametros cuerpo)
-                                (vector-set! vec posicion (closure tipos parametros cuerpo amb)))
+               ; Un proc con lambda: su casilla recibe la closure. Evaluar el
+               ; lambda en amb da la closure que guarda amb.
+               ; Ejemplo: proc cuadrado = lambda (int x) {...}  pone la closure en su casilla.
+               (vector-set! vec posicion (evaluar-expresion (expresion-declaracion dec) amb))
 
-             ; Una variable o una constante se llena despues, en ambiente-de-declaraciones.
-             ; Ejemplo: int r = cuadrado(4);  deja su casilla con 'sin-valor por ahora.
-             (else #t)
+               ; Una variable, una constante o un proc sin lambda se llena
+               ; despues, en ambiente-de-declaraciones.
+               ; Ejemplo: int r = cuadrado(4);  deja su casilla con 'sin-valor por ahora.
+               #t
 
-             ))
+               ))
 
          ; Las posiciones 0, 1, 2, ... y la lista de declaraciones.
          ; Ejemplo: (iota 2) da (0 1).
@@ -1731,9 +1756,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; cases saca el nombre de cada variante.
     (cases declaracion dec
-      (dec-variable (tipo-declarado nombre exp) nombre)
-      (dec-constante (tipo-declarado nombre exp) nombre)
-      (dec-procedimiento (nombre tipos parametros cuerpo) nombre)
+      (dec-variable (tipo-declarado nombre exp fin) nombre)
+      (dec-constante (tipo-declarado nombre exp fin) nombre)
       )
 
     )
@@ -1742,8 +1766,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ; Devuelve el tipo con que queda una declaracion en el ambiente: el tipo
-; declarado de una variable o constante, y void para un proc (no hay tipo proc).
-; Ejemplo: int a = 10;  da (tipo-entero)  y  proc doble = ...  da (tipo-void).
+; declarado, tambien proc para un procedimiento.
+; Ejemplo: int a = 10;  da (tipo-entero)  y  proc doble = ...  da (tipo-proc).
 (define tipo-declaracion
 
   ; Recibe la declaracion.
@@ -1752,9 +1776,131 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; cases saca el tipo de cada variante.
     (cases declaracion dec
-      (dec-variable (tipo-declarado nombre exp) tipo-declarado)
-      (dec-constante (tipo-declarado nombre exp) tipo-declarado)
-      (dec-procedimiento (nombre tipos parametros cuerpo) (tipo-void))
+      (dec-variable (tipo-declarado nombre exp fin) tipo-declarado)
+      (dec-constante (tipo-declarado nombre exp fin) tipo-declarado)
+      )
+
+    )
+
+  )
+
+
+; Devuelve la expresion que da el valor de una declaracion.
+; Ejemplo: int a = 10;  da 10  y  proc g = f;  da f.
+(define expresion-declaracion
+
+  ; Recibe la declaracion.
+  ; Ejemplo: dec = proc g = f;
+  (lambda (dec)
+
+    ; cases saca la expresion de cada variante.
+    (cases declaracion dec
+      (dec-variable (tipo-declarado nombre exp fin) exp)
+      (dec-constante (tipo-declarado nombre exp fin) exp)
+      )
+
+    )
+
+  )
+
+
+; Dice si una declaracion es un procedimiento escrito con lambda: de tipo
+; proc y con un lambda solo como valor. Esos son los que
+; extender-ambiente-recursivo pone en el ambiente desde el comienzo, como el
+; letrec de clase, para que se puedan llamar antes de su declaracion y entre
+; ellos.
+; Ejemplo: proc f = lambda (int x) {...}  da #t;  proc g = f;  da #f
+;   e  int a = 10;  da #f.
+(define proc-con-lambda?
+
+  ; Recibe la declaracion.
+  ; Ejemplo: dec = proc f = lambda (int x) { return x; }
+  (lambda (dec)
+
+    ; and: tiene que ser de tipo proc y su valor tiene que ser un lambda.
+    (and (tipo-proc? (tipo-declaracion dec))
+         (lambda-sola? (expresion-declaracion dec)))
+
+    )
+
+  )
+
+
+; Dice si un tipo es proc.
+; Ejemplo: (tipo-proc? (tipo-proc)) da #t y (tipo-proc? (tipo-entero)) da #f.
+(define tipo-proc?
+
+  ; Recibe el tipo.
+  ; Ejemplo: t = (tipo-proc).
+  (lambda (t)
+
+    ; cases: solo tipo-proc da #t.
+    (cases tipo t
+      (tipo-proc () #t)
+      (else #f)
+      )
+
+    )
+
+  )
+
+
+; Dice si una expresion es solo un lambda, sin operadores ni asignacion.
+; Usa factor-solo, que da el factor cuando la expresion no tiene operadores.
+; Ejemplo: lambda (int x) { return x; }  da #t;  f  da #f  y  sumador(10)
+;   da #f.
+(define lambda-sola?
+
+  ; Recibe la expresion.
+  ; Ejemplo: exp = lambda (int x) { return x; }
+  (lambda (exp)
+
+    ; cases abre la expresion para mirar su primera suma.
+    (cases expresion exp
+
+      (exp-operacion (primera-suma prims sumas resto)
+
+                     ; let guarda el factor, o #f si hay operadores.
+                     ; Ejemplo: en lambda (int x) {...} da ese factor.
+                     (let ((un-factor (factor-solo primera-suma prims)))
+
+                       ; Si hay operadores o una asignacion, no es un lambda solo.
+                       ; Ejemplo: f(1) + 2.
+                       (if (or (eqv? un-factor #f) (con-asignacion? resto))
+
+                           #f
+
+                           ; cases: solo exp-procedimiento es un lambda.
+                           (cases factor un-factor
+                             (exp-procedimiento (tipos parametros cuerpo) #t)
+                             (else #f)
+                             )
+
+                           )
+
+                       )
+
+                     )
+
+      )
+
+    )
+
+  )
+
+
+; Dice si despues de la operacion viene una asignacion (->).
+; Ejemplo: en a -> 9 da #t y en a da #f.
+(define con-asignacion?
+
+  ; Recibe el resto de la expresion.
+  ; Ejemplo: resto = (con-asignacion 9).
+  (lambda (resto)
+
+    ; cases mira cual de las dos variantes es.
+    (cases resto-asignacion resto
+      (con-asignacion (valor) #t)
+      (sin-asignacion () #f)
       )
 
     )
@@ -1772,7 +1918,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; cases: solo dec-constante es const.
     (cases declaracion dec
-      (dec-constante (tipo-declarado nombre exp) #t)
+      (dec-constante (tipo-declarado nombre exp fin) #t)
       (else #f)
       )
 
@@ -5753,6 +5899,28 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                 )
 
+      ;; --------------------------------- proc ---------------------------------
+
+      ; proc: el valor debe ser un procedimiento, es decir, la closure que da
+      ; un lambda al evaluarse (o que devuelve otro proc).
+      ; Ejemplo: proc g = f;  pasa si f es un proc, pero  proc p = 5;  no pasa.
+      (tipo-proc ()
+
+                 ; procval? es el predicado que crea define-datatype.
+                 ; Ejemplo: (procval? (closure '() '() cuerpo amb)) da #t.
+                 (if (procval? valor)
+
+                     ; Si es un procedimiento, devolvemos el valor tal cual.
+                     valor
+
+                     ; Si no, lanzamos el error con el nombre de la variable.
+                     ; Ejemplo: proc p = 5;  da "La variable p es proc y no puede guardar 5".
+                     (eopl:error 'validar-tipo "La variable ~s es proc y no puede guardar ~s" nombre valor)
+
+                     )
+
+                 )
+
       ;; ---------------------------- tipos compuestos --------------------------
 
       ; list<T>, vector<T> y dict<T,U>: tipo-coincide? revisa la estructura y
@@ -5890,6 +6058,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Una instancia SAT no tiene un valor inicial natural.
       (tipo-sat () (eopl:error 'make-vector "No se puede inicializar un vector<sat> con make-vector"))
 
+      ; Un procedimiento tampoco.
+      (tipo-proc () (eopl:error 'make-vector "No se puede inicializar un vector<proc> con make-vector"))
+
       (tipo-lista (tipo-elementos) '())
 
       (tipo-vector (tipo-elementos) (crear-vector '()))
@@ -5933,6 +6104,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; sat: una instancia SAT.
       (tipo-sat () (instancia-sat? valor))
+
+      ; proc: un procedimiento (una closure).
+      (tipo-proc () (procval? valor))
 
       ; list<T>: list? es la funcion de Racket que dice si algo es una lista
       ; (terminada en vacio); ademas cada elemento debe ser de tipo T.
@@ -6036,6 +6210,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       (tipo-sat () "sat")
 
+      (tipo-proc () "proc")
+
       (tipo-lista (tipo-elementos)
                   (string-append "list<" (nombre-tipo tipo-elementos) ">"))
 
@@ -6075,7 +6251,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: dec = int b = (a * 2);, posicion = 1 y amb ya tiene a = 10.
   (lambda (dec posicion amb)
 
-    ; cases mira cual de los tres tipos de declaracion llego.
+    ; Un procedimiento con lambda no se vuelve a evaluar: extender-ambiente-recursivo
+    ; ya puso su closure en la casilla.
+    ; Ejemplo: proc doble = lambda (int x) {...}  ya tiene su closure.
+    (if (proc-con-lambda? dec)
+
+        #t
+
+    ; cases mira cual de los dos tipos de declaracion llego.
     ; Ejemplo: int a = 10;  llega como (dec-variable ...).
     (cases declaracion dec
 
@@ -6083,9 +6266,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; Variable: se evalua su valor en el ambiente del bloque, se valida el
       ; tipo y se guarda en su casilla. Como el ambiente ya tiene las closures,
-      ; el valor puede llamar un proc del mismo bloque.
-      ; Ejemplo: int resultado = cuadrado(4);  deja resultado = 16.
-      (dec-variable (tipo-declarado nombre exp)
+      ; el valor puede llamar un proc del mismo bloque. Un proc sin lambda
+      ; tambien llega aqui: validar-tipo revisa que su valor sea un procedimiento.
+      ; Ejemplo: int resultado = cuadrado(4);  deja resultado = 16  y
+      ;   proc g = cuadrado;  deja en g la closure de cuadrado.
+      (dec-variable (tipo-declarado nombre exp fin)
 
                     ; setref! cambia lo que hay en la casilla de la variable.
                     ; Ejemplo: la casilla de a pasa de 'sin-valor a 10.
@@ -6108,7 +6293,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Constante: se guarda igual que una variable, con su tipo validado. La
       ; marca de const ya quedo en el ambiente (constante-declaracion?).
       ; Ejemplo: const float pi = 3.1415;  deja pi = 3.1415 en su casilla.
-      (dec-constante (tipo-declarado nombre exp)
+      (dec-constante (tipo-declarado nombre exp fin)
 
                      ; Igual que la variable: la casilla y el valor validado.
                      ; Ejemplo: (setref! (a-ref 0 vec) 3.1415).
@@ -6117,18 +6302,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                      )
 
-      ;; ---------------- PROCEDIMIENTOS Y PROCEDIMIENTOS RECURSIVOS -------------
-
-      ; Procedimiento: no hay nada que hacer, porque extender-ambiente-recursivo
-      ; ya puso su closure en la casilla.
-      ; Ejemplo: proc doble = lambda (int x) {...}  ya tiene su closure.
-      (dec-procedimiento (nombre tipos parametros cuerpo)
-
-                         #t
-
-                         )
-
       )
+
+        )
 
     )
 
@@ -6363,8 +6539,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;  EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
-;; 3 de <declaracion> (dec-variable en E03, dec-constante en E04 y
-;; dec-procedimiento en E05), 9 de <tipo> (tipo-sat en E54, tipo-lista en
+;; 2 de <declaracion> (dec-variable en E03 y E05, dec-constante en E04), 2
+;; de <fin-declaracion> (declaracion-con-punto-y-coma en E03 y
+;; declaracion-sin-punto-y-coma en E05), 10 de <tipo> (tipo-proc en E05 y
+;; E105, tipo-sat en E54, tipo-lista en
 ;; E56, tipo-vector en E57 y tipo-diccionario en E58), 1 de <expresion>
 ;; (exp-operacion en E88), 2 de <resto-asignacion> (sin-asignacion en E88 y
 ;; con-asignacion en E47 y E93), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
@@ -6389,7 +6567,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; y E98 y cuerpo-if en E99 y E100), 1 de <rama> (una-rama en E102-E104),
 ;; 2 de <resto-rama> (rama-con-punto-y-coma y rama-terminada en E102) y 2
 ;; de <despues-de-punto-y-coma> (rama-otra-expresion en E102 y rama-sin-mas
-;; en E103). E101 mezcla un proc y una variable que lo llama. E91 y E92
+;; en E103). E101 mezcla un proc y una variable que lo llama y E105 usa proc
+;; como tipo de un parametro y de una variable. E91 y E92
 ;; muestran la precedencia y el menos unario.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -6423,11 +6602,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { const int MAX = 100; } PROGRAM { proc main () { return MAX; } }"))
 (display "\n")
 
-; E05 - <declaracion> -> dec-procedimiento                         [PROCEDIMIENTOS]
-; Un proc es una declaracion mas de GLOBALS. No termina en ";" porque el cuerpo
-; del lambda ya cierra con "}". En el arbol sale (dec-procedimiento doble
-; ((tipo-entero)) (x) <cuerpo>), en la lista de declaraciones junto a la de a;
-; el cuerpo es un cuerpo-return, igual que el de main.
+; E05 - <declaracion> -> dec-variable con el tipo proc              [PROCEDIMIENTOS]
+; Un proc es una declaracion mas de GLOBALS, con el tipo proc y un lambda como
+; valor. No termina en ";" porque el cuerpo del lambda ya cierra con "}"
+; (declaracion-sin-punto-y-coma). En el arbol sale (dec-variable (tipo-proc)
+; doble <lambda> (declaracion-sin-punto-y-coma)), en la lista de declaraciones
+; junto a la de a; el cuerpo es un cuerpo-return, igual que el de main.
 (display (scan&parse "GLOBALS { int a = 5; proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(a); } }"))
 (display "\n")
 
@@ -6661,8 +6841,8 @@ PROGRAM {
 (display "\n")
 
 ; E46 - <factor> -> exp-locals, con un procedimiento recursivo      [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
-; Los proc de LOCALS salen como dec-procedimiento en la lista de declaraciones,
-; igual que en GLOBALS.
+; Los proc de LOCALS salen como dec-variable con tipo-proc en la lista de
+; declaraciones, igual que en GLOBALS.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } { fact(5); }; } }"))
 (display "\n")
 
@@ -6983,7 +7163,7 @@ PROGRAM {
 (display (scan&parse "GLOBALS { int n = 0; } PROGRAM { proc main () { if (n > 0) { return 1; } else { if (n == 0) { return 0; } else { return -1; } } } }"))
 (display "\n")
 
-; E101 - <declaracion> -> dec-procedimiento y dec-variable mezcladas, como
+; E101 - <declaracion> -> un proc y una variable mezclados, como
 ; en el adendo (pag. 11): la variable va despues del proc y lo llama.  [PROCEDIMIENTOS] [VARIABLES]
 (display (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x; } int resultado = cuadrado(4); } PROGRAM { proc main () { return resultado; } }"))
 (display "\n")
@@ -7002,6 +7182,12 @@ PROGRAM {
 ; E104 - Las ramas del switch son las mismas <rama> del if: un case y el
 ; default con varias expresiones.                                   [SWITCH]
 (display (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { print(\"caso rojo\"); \"Detente\" } default: { print(\"sin caso\"); \"Color desconocido\"; } }; } }"))
+(display "\n")
+
+; E105 - <tipo> -> tipo-proc: un parametro de tipo proc y un proc que vale
+; otro proc. El enunciado pide usar las funciones "como un tipo de dato mas".
+; proc g = doble; termina en ";" (declaracion-con-punto-y-coma).    [PROCEDIMIENTOS] [TIPOS]
+(display (scan&parse "GLOBALS { proc doble = lambda (int x) { return x * 2; } proc aplicar = lambda (proc h, int y) { return h(y); } proc g = doble; } PROGRAM { proc main () { return aplicar(g, 4); } }"))
 (display "\n")
 
 
@@ -8230,6 +8416,53 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { int c = 3; } PROGRAM { proc main () { return BLOCK { while (c) { c -> c - 1; } c; }; } }")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  proc COMO TIPO DE DATO
+;; ---------------------------------------------------------------------------
+;; El enunciado (pag. 2 y 3) sugiere usar las funciones "como un tipo de dato
+;; mas" y dice que "pueden ser definidas como valores de tipo proc". proc es
+;; un tipo: sirve para declarar, para los parametros de un lambda y adentro
+;; de un tipo compuesto, y validar-tipo revisa que el valor sea un
+;; procedimiento.
+
+; P172 - Un proc que vale otro proc, escrito antes o despues de el, con y
+; sin ";", y un proc que vale lo que devuelve otro proc.             [PROCEDIMIENTOS] [TIPOS]
+; Resultado: 2,  6  y despues 15
+(display (evaluar-programa (scan&parse "GLOBALS { proc g = f; proc f = lambda (int x) { return x + 1; } } PROGRAM { proc main () { return g(1); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x * 2; } proc g = f int a = 3 } PROGRAM { proc main () { return g(a); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int a) { return lambda (int b) { return a + b; }; } proc sumar10 = sumador(10); } PROGRAM { proc main () { return sumar10(5); } }")))
+(display "\n")
+
+; P173 - Parametros de tipo proc: uno, dos, y un lambda escrito en la
+; llamada.                                                          [PROCEDIMIENTOS] [TIPOS DE LOS ARGUMENTOS]
+; Resultado: 5,  11  y despues 36
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(f, 4); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc componer = lambda (proc f, proc g, int x) { return f(g(x)); } proc inc = lambda (int x) { return x + 1; } proc doble = lambda (int x) { return x * 2; } } PROGRAM { proc main () { return componer(inc, doble, 5); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(lambda (int z) { return z * z; }, 6); } }")))
+(display "\n")
+
+; P174 - Un proc se puede cambiar por otro con ->, guardar en una
+; list<proc>, declarar en LOCALS a partir de otro y ser const.       [PROCEDIMIENTOS] [ASIGNACION] [LISTAS] [LOCALS] [CONSTANTES]
+; Resultado: 200,  12,  9  y despues 9
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } proc g = lambda (int x) { return x * 100; } } PROGRAM { proc main () { return BLOCK { f -> g; f(2); }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc g = lambda (int x) { return x * 3; } list<proc> l = (f, g); proc h = head(tail(l)); } PROGRAM { proc main () { return h(4); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc f = lambda (int x) { return x - 1; } proc g = f; } { g(10); }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { const proc c = lambda (int x) { return x; } } PROGRAM { proc main () { return c(9); } }")))
+(display "\n")
+
+; P175 - El ejemplo de GLOBALS del enunciado (pag. 2), tal cual, con sus
+; saltos de linea.                                                  [PROGRAMA] [PROCEDIMIENTOS]
+; Resultado: 100
+(display (evaluar-programa (scan&parse "GLOBALS {\n   int a = 10;\n   float pi = 3.1415;\n   string nombre = \"Robinson\";\n   bool docente? = True;\n   void sinTipo = 5;\n   list<int> nums1 = (1, 2, 3);\n   list<float> nums2 = (1.5, 2.3, 3.8);\n   vector<int> nums3 = [1, 2, 3];\n   vector<float> nums4 = [1.5, 2.3, 3.8];\n   const int valor = 10;\n   const float valor2 = 20;\n   dict<string, int> edades = {\"Juan\": 25,\n       \"Ana\": 30};\n   dict<string, void> datos = {\"Nombre\": \"\n       Juan\", \"Edad\": 40, \"Casado\": True};\n\n   proc square = lambda (int x) {\n      return x * x;\n   }\n\n} PROGRAM{\n\n   proc main() {\n      return square(a);\n   }\n}")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -8268,8 +8501,9 @@ PROGRAM {
 ; Resultado: evaluar-invocaciones: No se puede invocar porque no es un procedimiento: 5
 (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a(2); } }"))
 
-; X08 - proc exige un lambda; ahora lo revisa el parser.           [PROCEDIMIENTOS]
-; Resultado: parsing: at line 1: looking for "lambda", found numero 5 in production ...
+; X08 - Una variable de tipo proc tiene que guardar un procedimiento: un
+; lambda, otro proc o algo que devuelva un proc.                     [PROCEDIMIENTOS] [TIPOS]
+; Resultado: validar-tipo: La variable p es proc y no puede guardar 5
 (evaluar-programa (scan&parse "GLOBALS { proc p = 5 } PROGRAM { proc main () { return p; } }"))
 
 ; X09 - Division entre cero.                                       [PRIMITIVAS BINARIAS]
@@ -8612,5 +8846,18 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { int i = 0; vector<int> v = [1, 2]; } PROGRAM { proc main () { return BLOCK { for (i -> 1; v; i -> i + 1) { print(i); } i; }; } }"))
 ; Resultado: valor-verdadero?: La condicion debe dar un numero o un booleano, pero dio una cadena: "a"
 (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (string s) { if (s) { return 1; } else { return 0; } } } PROGRAM { proc main () { return f(\"a\"); } }"))
+
+; X88 - Un parametro de tipo proc tiene que recibir un procedimiento. [PROCEDIMIENTOS] [TIPOS DE LOS ARGUMENTOS]
+; Resultado: validar-tipo: La variable h es proc y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(5, 4); } }"))
+
+; X89 - A una variable de tipo proc no se le puede asignar un numero.  [PROCEDIMIENTOS] [ASIGNACION]
+; Resultado: validar-tipo: La variable f es proc y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } } PROGRAM { proc main () { return BLOCK { f -> 5; f(1); }; } }"))
+
+; X90 - Un proc que vale otro proc (sin lambda) se llena en orden, como
+; una variable: no se puede usar antes de su declaracion.            [PROCEDIMIENTOS] [VARIABLES]
+; Resultado: apply-env: Error, la variable no existe: g
+(evaluar-programa (scan&parse "GLOBALS { int r = g(1); proc g = f; proc f = lambda (int x) { return x; } } PROGRAM { proc main () { return r; } }"))
 
 |#
