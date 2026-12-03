@@ -19,7 +19,7 @@ expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **66 pruebas** y **21 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **70 pruebas** y **22 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -190,6 +190,25 @@ de la clase 16 (`begin <expresion> {; <expresion>}* end`):
   argumentos)
 - no se usó nada nuevo: `map`, `cons`, `car`, `cdr`, `null?`, `let`,
   `display` y `boolean?`, que ya estaban en el intérprete
+
+Relacionales con `bool`, como pide el enunciado (*"Las comparaciones
+funcionan con int, bool y float"*):
+
+- `==` y `!=` ya funcionaban con booleanos; los que daban error eran los de
+  orden, `>`, `<`, `>=` y `<=`, porque Racket solo los acepta con números
+- `bool-a-numero`, una función auxiliar que vuelve un booleano número con la
+  misma regla del enunciado para las condiciones (*"el valor 0 se interpreta
+  como falso"*): `False` da `0` y `True` da `1`. Los números se devuelven tal
+  cual, así que `int` y `float` se comparan igual que antes
+- en `aplicar-primitiva-binaria`, los cuatro relacionales de orden pasan
+  primero sus dos valores por `bool-a-numero`. Así `(True > False)` da
+  `True`, `(False >= 0.5)` da `False` y el resultado de una comparación se
+  puede volver a comparar, como en `((3 > 2) > False)`
+- las pruebas `P67`–`P70` (`>` entre dos variables `bool`, `<` y `<=` entre
+  booleanos, `>=` entre un booleano y un flotante, y una comparación de
+  comparaciones) y el caso de error `X22` (comparar una cadena con `>`, que
+  el enunciado no pide)
+- solo se usaron `if` y `boolean?`, que ya estaban en el intérprete
 
 Revisión de lo usado en el intérprete: todo es lo visto en clase o funciones
 de Racket por defecto. Además, `print` usa `let` en vez de `begin` y
@@ -422,7 +441,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 2. Abrir `proyecto.rkt`.
 3. Presionar **Run**. En la ventana de abajo aparecen primero los 48 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 66 pruebas de la semántica. Para ver además los
+   resultados de las 70 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -591,12 +610,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Paso de parámetros por valor | `P59`–`P60` | un procedimiento cambia su parámetro a `4`, pero la variable que se le pasó sigue en `3` |
 | `BLOCK` | `P61`–`P63` | el ejemplo `square` del enunciado (un `BLOCK` en la función y otro en `main`), asignaciones en orden que cambian una variable de `GLOBALS` y un `BLOCK` de una sola expresión |
 | `print` con varios argumentos | `P64`–`P66` | `print("Cuenta : ", count)` como en el `while` del enunciado, valores de varios tipos con un booleano que sale como `True`, y varios `print` en un `BLOCK` con una asignación en medio |
+| Relacionales con `bool` | `P67`–`P70` | `>` entre dos variables `bool`, `<` y `<=` entre booleanos, `>=` entre un booleano y un flotante, y una comparación de comparaciones |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 76 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61` y
-`P64`–`P66` usan `print` y ese texto también aparece en pantalla.
+Al presionar **Run** salen 81 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+`P64`–`P66` y `P68` usan `print` y ese texto también aparece en pantalla.
 
-Los casos de error `X01`–`X21` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X22` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -621,6 +641,7 @@ ventana de abajo después de presionar **Run**:
 | `X19` | darle una cadena con `set` a un parámetro `int` |
 | `X20` | un `BLOCK` sin ninguna expresión: error de sintaxis de SLLGEN |
 | `X21` | un `print()` sin argumentos: error de sintaxis de SLLGEN |
+| `X22` | comparar una cadena con `>`: los relacionales de orden solo funcionan con `int`, `bool` y `float` |
 
 ## Estado actual
 
@@ -653,7 +674,7 @@ Lo que ya **funciona** del intérprete:
 | Valores denotados | cada variable está ligada a una `Ref(valor expresado)`: tipo `referencia` con `a-ref`, `deref`, `setref!` y `apply-env-ref`, como en la clase 16 |
 | Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
-| Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=` |
+| Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=`; los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1) |
 | Primitivas unarias | `aplicar-primitiva-unaria` con las cuatro primitivas: `add1`, `sub1`, `longitud` y `neg` |
 | `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
@@ -670,7 +691,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 66 pruebas de programas completos y 21 casos de error que cubren toda la semántica anterior |
+| Pruebas | 70 pruebas de programas completos y 22 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -763,8 +784,8 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 ### Además, pendiente
 
 - La FASE 1 (valores denotados, asignación, validación al modificar,
-  constantes y paso por valor) quedó completa. De la FASE 2 ya están `BLOCK`
-  y `print` con varios argumentos; siguen relacionales con `bool`, `while`,
+  constantes y paso por valor) quedó completa. De la FASE 2 ya están `BLOCK`,
+  `print` con varios argumentos y relacionales con `bool`; siguen `while`,
   `for` y `switch`.
 
 ## Ajustes de sintaxis frente al enunciado

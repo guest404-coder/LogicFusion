@@ -57,7 +57,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-declaracion
 ;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
 ;;                                  validar-tipo, procval (tipos de parametros)
-;;   PRIMITIVAS BINARIAS .......... gramatica, aplicar-primitiva-binaria,
+;;   PRIMITIVAS BINARIAS .......... gramatica, aplicar-primitiva-binaria, bool-a-numero,
 ;;                                  evaluar-expresion
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-expresion
@@ -1265,23 +1265,50 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                            )
 
+      ; Los cuatro relacionales de orden (> < >= <=) funcionan con int, float y
+      ; bool, como pide el enunciado: "Las comparaciones funcionan con int,
+      ; bool y float". Antes de comparar, bool-a-numero vuelve los booleanos
+      ; numeros (False = 0 y True = 1), la misma regla del enunciado para las
+      ; condiciones ("el valor 0 se interpreta como falso").
+
       ; Mayor: True si el de la izquierda es mas grande.
-      ; Ejemplo: (5 > 9) da #f.
-      (primitiva-mayor () (> valor1 valor2))
+      ; Ejemplo: (5 > 9) da #f y (True > False) da #t.
+      (primitiva-mayor () (> (bool-a-numero valor1) (bool-a-numero valor2)))
 
       ; Menor: True si el de la izquierda es mas pequeno.
-      ; Ejemplo: (5 < 9) da #t.
-      (primitiva-menor () (< valor1 valor2))
+      ; Ejemplo: (5 < 9) da #t y (False < True) da #t.
+      (primitiva-menor () (< (bool-a-numero valor1) (bool-a-numero valor2)))
 
       ; Mayor o igual: True si el de la izquierda es mas grande o igual.
-      ; Ejemplo: (18 >= 18) da #t.
-      (primitiva-mayor-igual () (>= valor1 valor2))
+      ; Ejemplo: (18 >= 18) da #t y (True >= True) da #t.
+      (primitiva-mayor-igual () (>= (bool-a-numero valor1) (bool-a-numero valor2)))
 
       ; Menor o igual: True si el de la izquierda es mas pequeno o igual.
-      ; Ejemplo: (7 <= 2) da #f.
-      (primitiva-menor-igual () (<= valor1 valor2))
+      ; Ejemplo: (7 <= 2) da #f y (False <= 0.5) da #t.
+      (primitiva-menor-igual () (<= (bool-a-numero valor1) (bool-a-numero valor2)))
 
       )
+
+    )
+
+  )
+
+
+; Funcion auxiliar de los relacionales: vuelve un booleano numero, con la
+; regla del enunciado (0 es falso): False da 0 y True da 1. Los numeros se
+; devuelven tal cual, asi que int y float siguen comparandose igual que antes.
+; Ejemplo: (bool-a-numero #t) da 1, (bool-a-numero #f) da 0 y (bool-a-numero 2.5) da 2.5.
+(define bool-a-numero
+
+  ; Recibe el valor que se va a comparar.
+  ; Ejemplo: valor = #t.
+  (lambda (valor)
+
+    ; Si es un booleano, True da 1 y False da 0; si no, se deja igual.
+    ; Ejemplo: #t da 1 y 7 da 7.
+    (if (boolean? valor)
+        (if valor 1 0)
+        valor)
 
     )
 
@@ -2937,6 +2964,32 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  PRIMITIVAS BINARIAS: RELACIONALES CON bool
+;; ---------------------------------------------------------------------------
+
+; P67 - > entre dos booleanos: True cuenta como 1 y False como 0.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { bool activo = True; bool inactivo = False; } PROGRAM { proc main () { return (activo > inactivo); } }")))
+(display "\n")
+
+; P68 - < y <= entre booleanos: False < True y True <= True.
+; Resultado: True True  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print((False < True), \" \", (True <= True)); (True <= True); }; } }")))
+(display "\n")
+
+; P69 - >= entre un booleano y un numero: False (0) no es mayor o igual que 0.5.
+; Resultado: #f
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (False >= 0.5); } }")))
+(display "\n")
+
+; P70 - El resultado de una comparacion es un bool y se puede volver a comparar:
+; (3 > 2) da True, y True > False.
+; Resultado: #t
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((3 > 2) > False); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3033,5 +3086,10 @@ PROGRAM {
 ; La gramatica exige por lo menos un argumento, asi que lo revisa el parser.
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ")"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return print(); } }"))
+
+; X22 - Los relacionales de orden solo funcionan con int, bool y float, como
+; dice el enunciado: una cadena no se puede comparar con >.   [PRIMITIVAS BINARIAS]
+; Resultado: >: contract violation ... "hola"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"hola\" > 1); } }"))
 
 |#
