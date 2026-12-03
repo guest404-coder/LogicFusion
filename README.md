@@ -323,6 +323,8 @@ mismo tipo"*), **representados con el vector nativo de Racket**:
   un `vector<void>`) y los casos de error `X43`–`X50`
 - `P95` ahora muestra el tipo guardado en el vector:
   `#(struct:un-vector #(#(1.5 2.3 3.8) #(struct:tipo-flotante)))`
+  (hoy las pruebas muestran el resultado con `mostrar-valor` y sale
+  `[1.5, 2.3, 3.8]`)
 - funciones de Racket por defecto que se usaron, comentadas en el código:
   `vector-set!` (cambia lo que hay en una posición de un vector de Racket,
   como en `setref!`), `vector-ref` (saca lo que hay en una posición, como en
@@ -835,6 +837,33 @@ La asignación también se escribe con `=`, como en el adendo 5 (pág. 7):
   `int a` y `MAX = 20` con `const int MAX`). Las demás pruebas dan los
   mismos resultados
 
+El resultado de `main` se muestra como en el enunciado (`# True`,
+`[10, 30, 40]`), y no como lo guarda Racket:
+
+- antes el `interpretador` y las pruebas de **Run** mostraban lo que
+  devuelve `main` tal como lo guarda Racket: `#t` y `#f`, y los vectores y
+  diccionarios como estructuras
+  (`#(struct:un-vector #(#(1.5 2.3 3.8) #(struct:tipo-flotante)))`). Solo
+  con `print` salían `True`, `[10, 20]` y `{Juan: 25}`
+- ahora se usa la misma función de `print`, `mostrar-valor`: las pruebas de
+  **Run** escriben `(mostrar-valor (evaluar-programa ...))` en vez de
+  `(display (evaluar-programa ...))`. `evaluar-programa` no cambió: sigue
+  devolviendo el valor de Racket, que es lo que usan las demás funciones
+- el `interpretador` ya no usa `sllgen:make-rep-loop`, porque ese ciclo
+  escribe el resultado con `write` y `write` muestra `#t`. Se armó con la
+  misma idea (mostrar el prompt, leer, evaluar, mostrar y volver a empezar):
+  `leer-programa` lee con `read-char` hasta que se cierra la llave de
+  `PROGRAM` (sin contar las llaves de las cadenas ni de los comentarios `%`),
+  así que el programa puede ir en una línea o en varias; después
+  `scan&parse`, `evaluar-programa` y `mostrar-valor`. Una cadena sale sin
+  comillas, como con `print`
+- las pruebas `P180` (los ejemplos de los adendos que dan un booleano:
+  `empty?`, `list?`, `dict?` y `vector?`, y una lista con booleanos) y `P181`
+  (`delete-val-vector`, `insert-val-vector` y `append-vector` del adendo 7
+  tal cual, `make-vector`, un vector vacío y diccionarios). Los resultados
+  escritos encima de las pruebas ahora dicen `True`, `False`, `[...]` y
+  `{...}`, y los valores de las pruebas no cambiaron
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1037,7 +1066,8 @@ Interpretador:
 
 - `interpretador`, el ciclo leer-evaluar-imprimir hecho con
   `sllgen:make-rep-loop`, como el de los ejemplos del docente y el del
-  Taller III:
+  Taller III (después se cambió por un ciclo propio que muestra el resultado
+  con `mostrar-valor`; ver la parte de Igino):
   - muestra el prompt `LogicFusion -->` y espera un programa escrito en la
     consola
   - lo convierte en árbol con `sllgen:make-stream-parser`, usando la misma
@@ -1367,7 +1397,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 2. Abrir `proyecto.rkt`.
 3. Presionar **Run**. En la ventana de abajo aparecen primero los 106 ejemplos
    de `scan&parse`, por lo menos uno por cada producción de la gramática, y
-   después los resultados de las 179 pruebas de la semántica. Para ver además los
+   después los resultados de las 181 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -1435,7 +1465,10 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    ```
 
 6. Para ejecutar programas completos con `evaluar-programa`, en esa misma
-   ventana:
+   ventana. Así se ve el valor tal como lo guarda Racket (`#t`, `#f`, la
+   estructura de un vector); para verlo como en el enunciado se escribe
+   `(mostrar-valor (evaluar-programa ...))`, como en las pruebas, o se usa el
+   `interpretador`:
 
    ```racket
    (evaluar-programa (scan&parse "GLOBALS { int a = 2; } PROGRAM { proc main () { return a + 3; } }"))                            ; da 5
@@ -1457,10 +1490,17 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    LogicFusion --> GLOBALS { int a = 2; } PROGRAM { proc main () { return a + 3; } }
    5
    LogicFusion --> GLOBALS { string nombre = "Ana"; } PROGRAM { proc main () { return concatenar("Hola ", nombre); } }
-   "Hola Ana"
+   Hola Ana
    LogicFusion --> GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } PROGRAM { proc main () { return fact(5); } }
    120
+   LogicFusion --> GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 1); } }
+   [10, 30, 40]
+   LogicFusion --> GLOBALS { } PROGRAM { proc main () { return list?(empty); } }
+   True
    ```
+
+   El resultado sale como con `print`: `True` y `False`, los vectores entre
+   corchetes y los diccionarios entre llaves.
 
    Para salir, presionar el botón **Stop** de DrRacket.
 
@@ -1583,6 +1623,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `proc` como tipo de dato | `P172`–`P175` | `proc g = f;` con `f` escrito antes o después, con y sin `;`, `proc sumar10 = sumador(10);`, parámetros `proc` (uno, dos y un `lambda` escrito en la llamada), `f -> g`, una `list<proc>`, `proc g = f;` en `LOCALS`, `const proc` y el ejemplo de `GLOBALS` de la pág. 2 tal cual (da `100`) |
 | `values` y `keys` como nombres | `P176`–`P177` | `vector<float> values = [1.0, 2.5, 3.8];` de la pág. 2 (escribe el vector y da `2.5`), una `list` llamada `keys`, un `int values` de `LOCALS`, un parámetro `values`, `values -> values + 4`, y `keys(d)` y `values(d)` del adendo con `set-dict`, dentro de un `proc` y junto a un vector `values` (con `values-dict`) |
 | Asignación con `=` | `P178`–`P179` | `nums = make-list(2, nums);` del adendo 5 (pág. 7) tal cual, con `nums` en `LOCALS` y en `GLOBALS` (da `(2 1)`), `=` junto con `->`, `a == 9` sigue comparando, `for (i = 1; i <= 4; i = i + 1)`, un `while` con `c = c + 1`, `=` en una rama del `if`, `f = g` entre `proc`, un `float` que recibe un `int` y `a = b = 3` |
+| Resultado de `main` como en el enunciado | `P180`–`P181` | `empty?(empty)`, `empty?([1, 2, 3])`, `list?(empty)`, `list?(42)`, `dict?(d)`, `dict?(42)`, `vector?(v)` y `vector?(42)` de los adendos (dan `True` y `False`), una lista `(True False 3)`, `delete-val-vector(v, 1)`, `insert-val-vector(v, 1, -5)` y `append-vector(v, 40)` del adendo 7 (dan `[10, 30, 40]`, `[10, -5, 20, 30, 40]` y `[10, 20, 30, 40]`), `make-vector(3)`, un vector vacío `[]`, `{Juan: 25, Ana: 30}` y `{}` |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1595,14 +1636,15 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 317 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 333 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
 `P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166`, `P168`–`P170`, `P176`, `P177` y `P179` usan `print` y ese texto
 también aparece en pantalla, `P86`, `P162`, `P168`, `P169` y `P178` muestran dos
 resultados, `P167`, `P170`, `P172` y `P173` muestran tres, `P174` muestra
 cuatro, `P177` muestra cuatro (con lo que escribe `print`), `P176` muestra siete,
-`P171` muestra seis y `P179` muestra nueve (con lo que escribe `print`).
+`P171` muestra seis, `P179` muestra nueve (con lo que escribe `print`),
+`P180` muestra nueve y `P181` muestra siete.
 
 Los casos de error `X01`–`X92` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
@@ -1770,8 +1812,8 @@ Lo que ya **funciona** del intérprete:
 | `solve` | `resolver-sat` prueba las 2ⁿ asignaciones con recursión (primero `True`, después `False`) y se detiene en la primera que satisface todas las cláusulas; da `(satisfactible (...))` o `(insatisfactible ())`, no modifica nada y da error si no recibe una instancia SAT |
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
-| Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 179 pruebas y 92 casos de error que cubren toda la semántica anterior |
+| Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola, en una o varias líneas; el resultado de `main` sale como en el enunciado (`True`, `[10, 30, 40]`, `{Juan: 25}`) |
+| Pruebas | 181 pruebas y 92 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1786,14 +1828,10 @@ Lo que ya **funciona** del intérprete:
   (`tipo-de-elementos`): `make-list("a", (1, 2))` da error porque `(1, 2)`
   tiene solo enteros. Para mezclar tipos se guarda primero la lista en una
   variable `list<void>`.
-- **El interpretador muestra los vectores y los diccionarios como
-  estructuras de Racket**; con `print` salen como en el enunciado,
-  `[10, 20, 30]` y `{Juan: 25, Ana: 30}`.
-
-- **El interpretador muestra una instancia SAT como estructura de Racket**,
-  por ejemplo `#(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))`, y el
-  resultado de `solve` con `#t`/`#f`. Con `print(solve(x))` sale igual que
-  en el enunciado: `(satisfactible (False True True True))`.
+- **Una instancia SAT se muestra como estructura de Racket**, por ejemplo
+  `#(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))`, porque el enunciado no
+  dice cómo se escribe. El resultado de `solve` sí sale como en el
+  enunciado: `(satisfactible (False True True True))`.
 
 - **En un mismo bloque no se puede declarar dos veces el mismo nombre.**
   Todas las declaraciones de `GLOBALS` (o de un `LOCALS`) quedan en el mismo
@@ -1827,9 +1865,6 @@ Lo que ya **funciona** del intérprete:
 - **Una lista de un solo elemento no se escribe `(5)`**, porque los
   paréntesis también agrupan, como en `(n * factorial(n - 1))`; se escribe
   `make-list(5, empty)`.
-- **El interpretador muestra los booleanos como `#t` y `#f`**, porque escribe
-  el valor tal como lo guarda Racket. Para verlos como `True` y `False` se usa
-  `print(...)`.
 
 ### Lo que falta en la especificación léxica
 

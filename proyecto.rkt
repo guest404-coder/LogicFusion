@@ -7247,26 +7247,118 @@ PROGRAM {
 ;; ============================================================================
 
 ; El ciclo que lee un programa, lo evalua y muestra el resultado, una y otra vez.
+; El resultado de main se muestra con mostrar-valor, igual que print, para que
+; salga como en el enunciado: True y False, [10, 20] y {Juan: 25}. El
+; sllgen:make-rep-loop de clase escribe el resultado con write, y write
+; muestra los booleanos como #t y #f; por eso el ciclo se arma aqui con la
+; misma idea: mostrar el prompt, leer, evaluar, mostrar y volver a empezar.
 ; Ejemplo: se escribe (interpretador) y luego  GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }
 (define interpretador
 
-  ; make-rep-loop arma el ciclo leer-evaluar-imprimir (read-eval-print loop).
-  ; Ejemplo: muestra el prompt, espera un programa, lo evalua y vuelve a empezar.
-  (sllgen:make-rep-loop
+  ; No recibe nada; se llama (interpretador), como antes.
+  (lambda ()
 
-   ; El texto que aparece cuando el interpretador espera un programa.
-   ; Ejemplo: LogicFusion --> GLOBALS { } PROGRAM { proc main () { return 42; } }
-   "LogicFusion --> "
+    ; Primero se muestra el prompt. flush-output hace que salga en pantalla
+    ; antes de esperar lo que se escribe.
+    ; Ejemplo: LogicFusion --> GLOBALS { } PROGRAM { proc main () { return 42; } }
+    (let ((prompt (display "LogicFusion --> ")))
+      (let ((salida (flush-output)))
 
-   ; La funcion que recibe el arbol de cada programa y lo evalua.
-   ; Ejemplo: el arbol de  GLOBALS { } PROGRAM { proc main () { return 42; } }  da 42.
-   (lambda (pgm) (evaluar-programa pgm))
+        ; leer-programa trae el texto del programa (puede ocupar varias lineas).
+        ; Ejemplo: "GLOBALS { } PROGRAM { proc main () { return True; } }".
+        (let ((texto (leer-programa '() 0 0 #f)))
 
-   ; El lector: parte en tokens lo que se escribe y arma el arbol con la gramatica.
-   ; Ejemplo: convierte el texto escrito en (un-programa () (exp-numero 42)).
-   (sllgen:make-stream-parser lexica gramatica)
+          ; Si ya no hay nada mas que leer, el ciclo termina.
+          (if (eof-object? texto)
 
-   )
+              #t
+
+              ; Se arma el arbol con scan&parse, se evalua, se muestra el
+              ; resultado y se vuelve a empezar.
+              ; Ejemplo: return True; muestra True.
+              (let ((mostrado (mostrar-valor (evaluar-programa (scan&parse texto)))))
+                (let ((salto (display "\n")))
+                  (interpretador)))
+
+              )
+
+          )
+
+        )
+
+      )
+
+    )
+
+  )
+
+
+; Lee un programa desde el teclado, caracter por caracter con read-char, hasta
+; que se cierra la llave del PROGRAM: un programa tiene dos bloques entre
+; llaves, GLOBALS { ... } y PROGRAM { ... }, asi que termina cuando se cierran
+; dos llaves de afuera. Las llaves dentro de una cadena o de un comentario
+; (% hasta el final de la linea, como en la lexica) no cuentan.
+; Ejemplo: GLOBALS { int a = 2; } PROGRAM { proc main () { return a; } }
+;          termina en la ultima }.
+(define leer-programa
+
+  ; leidos: los caracteres leidos hasta ahora, del ultimo al primero.
+  ; bloques: cuantos bloques de afuera ya se cerraron (0, 1 o 2).
+  ; profundidad: cuantas llaves estan abiertas.
+  ; modo: #f normal, 'cadena dentro de "..." o 'comentario despues de %.
+  ; Ejemplo: despues de  GLOBALS { }  llega bloques = 1 y profundidad = 0.
+  (lambda (leidos bloques profundidad modo)
+
+    (let ((c (read-char)))
+
+      (cond
+
+        ; Si se acabo la entrada antes de empezar un programa, se devuelve
+        ; el fin de archivo para que el ciclo termine.
+        [(eof-object? c) c]
+
+        ; Dentro de una cadena solo importa la comilla que la cierra.
+        ; Ejemplo: en "{a}" las llaves no cuentan.
+        [(eqv? modo 'cadena)
+         (leer-programa (cons c leidos) bloques profundidad
+                        (if (char=? c #\") #f 'cadena))]
+
+        ; Un comentario llega hasta el salto de linea.
+        [(eqv? modo 'comentario)
+         (leer-programa (cons c leidos) bloques profundidad
+                        (if (char=? c #\newline) #f 'comentario))]
+
+        ; Empieza una cadena.
+        [(char=? c #\")
+         (leer-programa (cons c leidos) bloques profundidad 'cadena)]
+
+        ; Empieza un comentario.
+        [(char=? c #\%)
+         (leer-programa (cons c leidos) bloques profundidad 'comentario)]
+
+        ; Se abre una llave.
+        [(char=? c #\{)
+         (leer-programa (cons c leidos) bloques (+ profundidad 1) #f)]
+
+        ; Se cierra una llave. Si era de afuera (queda profundidad 0) se
+        ; cuenta el bloque; con el segundo el programa ya esta completo y se
+        ; devuelve el texto en orden con reverse y list->string.
+        ; Ejemplo: la } final de PROGRAM { ... } devuelve todo el programa.
+        [(char=? c #\})
+         (if (= profundidad 1)
+             (if (= bloques 1)
+                 (list->string (reverse (cons c leidos)))
+                 (leer-programa (cons c leidos) (+ bloques 1) 0 #f))
+             (leer-programa (cons c leidos) bloques (- profundidad 1) #f))]
+
+        ; Cualquier otro caracter se guarda y se sigue leyendo.
+        [else (leer-programa (cons c leidos) bloques profundidad #f)]
+
+        )
+
+      )
+
+    )
 
   )
 
@@ -7276,7 +7368,9 @@ PROGRAM {
 ;;  PRUEBAS DE LA SEMANTICA
 ;; ============================================================================
 ;; Cada prueba ejecuta un programa completo con evaluar-programa y muestra el
-;; resultado. Encima de cada una esta el resultado que debe salir.
+;; resultado con mostrar-valor, la misma funcion de print, para que salga como
+;; en el enunciado: True y False, [10, 20] y {Juan: 25}. Encima de cada una
+;; esta el resultado que debe salir.
 
 
 ;; ---------------------------------------------------------------------------
@@ -7285,17 +7379,18 @@ PROGRAM {
 
 ; P01 - Un numero se evalua a si mismo.
 ; Resultado: 42
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 42; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 42; } }")))
 (display "\n")
 
 ; P02 - Una cadena pierde las comillas que deja el escaner.
 ; Resultado: hola mundo
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return \"hola mundo\"; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return \"hola mundo\"; } }")))
 (display "\n")
 
-; P03 - True se guarda como el booleano verdadero de Racket.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return True; } }")))
+; P03 - True se guarda como el booleano verdadero de Racket (#t) y se
+; muestra True, como en el enunciado.
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return True; } }")))
 (display "\n")
 
 
@@ -7305,37 +7400,37 @@ PROGRAM {
 
 ; P04 - Variable int declarada en GLOBALS y usada en PROGRAM.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return a; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 10; } PROGRAM { proc main () { return a; } }")))
 (display "\n")
 
 ; P05 - Una variable float puede guardar un entero.
 ; Resultado: 2
-(display (evaluar-programa (scan&parse "GLOBALS { float r = 2; } PROGRAM { proc main () { return r; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float r = 2; } PROGRAM { proc main () { return r; } }")))
 (display "\n")
 
 ; P06 - Una constante se declara y se usa igual que una variable.
 ; Resultado: 3.1415
-(display (evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { proc main () { return pi; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { proc main () { return pi; } }")))
 (display "\n")
 
 ; P07 - Variable string usada con concatenar, una de las primitivas de cadenas del enunciado.
 ; Resultado: Hola Robinson
-(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return concatenar(\"Hola \", nombre); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return concatenar(\"Hola \", nombre); } }")))
 (display "\n")
 
 ; P08 - Variable bool usada como condicion del if.
 ; Resultado: si
-(display (evaluar-programa (scan&parse "GLOBALS { bool docente = True; } PROGRAM { proc main () { return if (docente) { \"si\" } else { \"no\" }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { bool docente = True; } PROGRAM { proc main () { return if (docente) { \"si\" } else { \"no\" }; } }")))
 (display "\n")
 
 ; P09 - Una variable void acepta cualquier valor, aqui una cadena.
 ; Resultado: cualquier cosa
-(display (evaluar-programa (scan&parse "GLOBALS { void x = \"cualquier cosa\"; } PROGRAM { proc main () { return x; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { void x = \"cualquier cosa\"; } PROGRAM { proc main () { return x; } }")))
 (display "\n")
 
 ; P10 - Cada declaracion ve las anteriores: b usa el valor de a.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { proc main () { return b; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { proc main () { return b; } }")))
 (display "\n")
 
 
@@ -7345,32 +7440,32 @@ PROGRAM {
 
 ; P11 - Los parentesis agrupan la suma para que se haga antes: (2 + 3) * 4.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3) * 4; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3) * 4; } }")))
 (display "\n")
 
 ; P12 - Resta con el guion, como en el enunciado: 10 - 4.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 10 - 4; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 10 - 4; } }")))
 (display "\n")
 
 ; P13 - Division que no da exacta: queda en decimal.
 ; Resultado: 2.5
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (10 / 4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (10 / 4); } }")))
 (display "\n")
 
 ; P14 - == compara un entero y un flotante del mismo valor.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 == 2.0); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 == 2.0); } }")))
 (display "\n")
 
 ; P15 - != entre dos cadenas distintas.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"rojo\" != \"verde\"); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"rojo\" != \"verde\"); } }")))
 (display "\n")
 
 ; P16 - Relacional con variables: 18 >= 18.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 18; } PROGRAM { proc main () { return (edad >= 18); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int edad = 18; } PROGRAM { proc main () { return (edad >= 18); } }")))
 (display "\n")
 
 
@@ -7380,22 +7475,22 @@ PROGRAM {
 
 ; P17 - add1 y sub1 anidados: sub1(5) da 4 y add1(4) da 5.
 ; Resultado: 5
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return add1(sub1(5)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return add1(sub1(5)); } }")))
 (display "\n")
 
 ; P18 - longitud de una variable string.
 ; Resultado: 8
-(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return longitud(nombre); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return longitud(nombre); } }")))
 (display "\n")
 
 ; P19 - neg invierte False.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return neg(False); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return neg(False); } }")))
 (display "\n")
 
 ; P20 - print muestra el valor y ademas lo devuelve, por eso sale dos veces.
 ; Resultado: Bienvenidos a LogicFusion  (dos veces)
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return print(\"Bienvenidos a LogicFusion\"); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return print(\"Bienvenidos a LogicFusion\"); } }")))
 (display "\n")
 
 
@@ -7405,17 +7500,17 @@ PROGRAM {
 
 ; P21 - Condicion verdadera: toma la rama del if.
 ; Resultado: Mayor
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { return if (edad >= 18) { \"Mayor\" } else { \"Menor\" }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { return if (edad >= 18) { \"Mayor\" } else { \"Menor\" }; } }")))
 (display "\n")
 
 ; P22 - Condicion numerica en 0: es falsa y toma el else.
 ; Resultado: 2
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (4 - 4) { 1 } else { 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (4 - 4) { 1 } else { 2 }; } }")))
 (display "\n")
 
 ; P23 - if anidado dentro de otro if.
 ; Resultado: Adolescente
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 15; } PROGRAM { proc main () { return if (edad < 13) { \"Nino\" } else { if (edad < 18) { \"Adolescente\" } else { \"Adulto\" } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int edad = 15; } PROGRAM { proc main () { return if (edad < 13) { \"Nino\" } else { if (edad < 18) { \"Adolescente\" } else { \"Adulto\" } }; } }")))
 (display "\n")
 
 
@@ -7425,27 +7520,27 @@ PROGRAM {
 
 ; P24 - Procedimiento de un parametro declarado con proc.
 ; Resultado: 42
-(display (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(21); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(21); } }")))
 (display "\n")
 
 ; P25 - Procedimiento de dos parametros con variables como argumentos.
 ; Resultado: 14
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = 4; proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return suma(a, b); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = 4; proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return suma(a, b); } }")))
 (display "\n")
 
 ; P26 - Procedimiento sin parametros.
 ; Resultado: 7
-(display (evaluar-programa (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return siete(); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return siete(); } }")))
 (display "\n")
 
 ; P27 - Un lambda guardado en una variable void y luego invocado por su nombre.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { void f = lambda (int x) { return add1(x); }; } { f(9); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { void f = lambda (int x) { return add1(x); }; } { f(9); }; } }")))
 (display "\n")
 
 ; P28 - El if dentro de un procedimiento: el mayor de dos numeros.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if (x > y) { x } else { y }; } } PROGRAM { proc main () { return mayor(10, 4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if (x > y) { x } else { y }; } } PROGRAM { proc main () { return mayor(10, 4); } }")))
 (display "\n")
 
 
@@ -7455,18 +7550,18 @@ PROGRAM {
 
 ; P29 - La closure recuerda la variable n de GLOBALS.
 ; Resultado: 15
-(display (evaluar-programa (scan&parse "GLOBALS { int n = 10; proc sumarN = lambda (int x) { return (x + n); } } PROGRAM { proc main () { return sumarN(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int n = 10; proc sumarN = lambda (int x) { return (x + n); } } PROGRAM { proc main () { return sumarN(5); } }")))
 (display "\n")
 
 ; P30 - Un procedimiento que devuelve otro procedimiento: sumador recuerda n = 10.
 ; sumador(10) da el procedimiento de adentro y el (5) lo invoca.
 ; Resultado: 15
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { proc main () { return sumador(10)(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { proc main () { return sumador(10)(5); } }")))
 (display "\n")
 
 ; P31 - Un procedimiento que recibe otro procedimiento como argumento.
 ; Resultado: 21
-(display (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (void f, int x) { return f(x); } proc triple = lambda (int m) { return (m * 3); } } PROGRAM { proc main () { return aplicar(triple, 7); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (void f, int x) { return f(x); } proc triple = lambda (int m) { return (m * 3); } } PROGRAM { proc main () { return aplicar(triple, 7); } }")))
 (display "\n")
 
 
@@ -7476,7 +7571,7 @@ PROGRAM {
 
 ; P32 - Variables, constante, procedimiento, if e invocacion juntos.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "
+(mostrar-valor (evaluar-programa (scan&parse "
 % Programa de ejemplo del README
 GLOBALS {
   int a = 10;
@@ -7498,37 +7593,37 @@ PROGRAM {
 
 ; P33 - Factorial recursivo: 5 * 4 * 3 * 2 * 1.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } PROGRAM { proc main () { return fact(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } PROGRAM { proc main () { return fact(5); } }")))
 (display "\n")
 
 ; P34 - Fibonacci recursivo: se llama a si mismo dos veces.
 ; Resultado: 55
-(display (evaluar-programa (scan&parse "GLOBALS { proc fib = lambda (int n) { return if (n < 2) { n } else { fib(n - 1) + fib(n - 2) }; } } PROGRAM { proc main () { return fib(10); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc fib = lambda (int n) { return if (n < 2) { n } else { fib(n - 1) + fib(n - 2) }; } } PROGRAM { proc main () { return fib(10); } }")))
 (display "\n")
 
 ; P35 - Suma de 1 hasta 100 con recursion.
 ; Resultado: 5050
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return if (n == 0) { 0 } else { n + sumatoria(sub1(n)) }; } } PROGRAM { proc main () { return sumatoria(100); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return if (n == 0) { 0 } else { n + sumatoria(sub1(n)) }; } } PROGRAM { proc main () { return sumatoria(100); } }")))
 (display "\n")
 
 ; P36 - Recursion con dos parametros: 2 elevado a la 10.
 ; Resultado: 1024
-(display (evaluar-programa (scan&parse "GLOBALS { proc potencia = lambda (int b, int e) { return if (e == 0) { 1 } else { b * potencia(b, e - 1) }; } } PROGRAM { proc main () { return potencia(2, 10); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc potencia = lambda (int b, int e) { return if (e == 0) { 1 } else { b * potencia(b, e - 1) }; } } PROGRAM { proc main () { return potencia(2, 10); } }")))
 (display "\n")
 
 ; P37 - Recursion con cadenas que usa una variable de GLOBALS.
 ; Resultado: *****
-(display (evaluar-programa (scan&parse "GLOBALS { string estrella = \"*\"; proc repetir = lambda (int n) { return if (n == 0) { \"\" } else { concatenar(estrella, repetir(sub1(n))) }; } } PROGRAM { proc main () { return repetir(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string estrella = \"*\"; proc repetir = lambda (int n) { return if (n == 0) { \"\" } else { concatenar(estrella, repetir(sub1(n))) }; } } PROGRAM { proc main () { return repetir(5); } }")))
 (display "\n")
 
 ; P38 - Un procedimiento que usa a otro recursivo: combinaciones de 5 en 2.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } proc combinaciones = lambda (int n, int k) { return (fact(n) / (fact(k) * fact(n - k))); } } PROGRAM { proc main () { return combinaciones(5, 2); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } proc combinaciones = lambda (int n, int k) { return (fact(n) / (fact(k) * fact(n - k))); } } PROGRAM { proc main () { return combinaciones(5, 2); } }")))
 (display "\n")
 
 ; P39 - Maximo comun divisor de 48 y 18, restando el menor al mayor.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { proc mcd = lambda (int a, int b) { return if (a == b) { a } else { if (a > b) { mcd(a - b, b) } else { mcd(a, b - a) } }; } } PROGRAM { proc main () { return mcd(48, 18); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc mcd = lambda (int a, int b) { return if (a == b) { a } else { if (a > b) { mcd(a - b, b) } else { mcd(a, b - a) } }; } } PROGRAM { proc main () { return mcd(48, 18); } }")))
 (display "\n")
 
 
@@ -7537,18 +7632,18 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 
 ; P40 - par llama a impar e impar llama a par: 4 es par.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } PROGRAM { proc main () { return par(4); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } PROGRAM { proc main () { return par(4); } }")))
 (display "\n")
 
 ; P41 - El mismo grupo, preguntando a impar: 7 es impar.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } PROGRAM { proc main () { return impar(7); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } PROGRAM { proc main () { return impar(7); } }")))
 (display "\n")
 
 ; P42 - Un procedimiento usa a otro declarado DESPUES de el, en el mismo grupo.
 ; Resultado: 30
-(display (evaluar-programa (scan&parse "GLOBALS { proc triple_doble = lambda (int x) { return doble(x * 3); } proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return triple_doble(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc triple_doble = lambda (int x) { return doble(x * 3); } proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return triple_doble(5); } }")))
 (display "\n")
 
 
@@ -7558,7 +7653,7 @@ PROGRAM {
 
 ; P43 - main escrito en varias lineas, como en el enunciado, con un if en su return.
 ; Resultado: Mayor de edad
-(display (evaluar-programa (scan&parse "
+(mostrar-valor (evaluar-programa (scan&parse "
 GLOBALS {
   int edad = 20;
 }
@@ -7576,23 +7671,23 @@ PROGRAM {
 
 ; P44 - LOCALS dentro de main: variables locales y un cuerpo de una expresion.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { x * y; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { x * y; }; } }")))
 (display "\n")
 
 ; P45 - El cuerpo de LOCALS se ejecuta en orden y devuelve la ultima expresion.
 ; Resultado: primera, segunda y despues hola mundo
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string s = \"hola\"; } { print(\"primera\"); print(\"segunda\"); concatenar(s, \" mundo\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string s = \"hola\"; } { print(\"primera\"); print(\"segunda\"); concatenar(s, \" mundo\"); }; } }")))
 (display "\n")
 
 ; P46 - LOCALS dentro de una funcion, como el ejemplo triangle del enunciado.
 ; Resultado: Calculando el area y despues 33.6
-(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float bb = b; float hh = h; } { print(\"Calculando el area\"); (bb * hh) / 2; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float bb = b; float hh = h; } { print(\"Calculando el area\"); (bb * hh) / 2; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
 (display "\n")
 
 ; P47 - Alcance: primero se busca en el LOCALS de adentro, despues en el de
 ; afuera y por ultimo en GLOBALS. a = 3 del LOCALS interno y b = 10 del externo.
 ; Resultado: 13
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int a = 2; int b = 10; } { LOCALS { int a = 3; } { a + b; }; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int a = 2; int b = 10; } { LOCALS { int a = 3; } { a + b; }; }; } }")))
 (display "\n")
 
 
@@ -7602,24 +7697,24 @@ PROGRAM {
 
 ; P48 - Un procedimiento recursivo declarado en LOCALS, que usa una variable local.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int n = 5; proc fact = lambda (int k) { return if (k == 0) { 1 } else { k * fact(k - 1) }; } } { fact(n); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int n = 5; proc fact = lambda (int k) { return if (k == 0) { 1 } else { k * fact(k - 1) }; } } { fact(n); }; } }")))
 (display "\n")
 
 ; P49 - Recursion mutua dentro de LOCALS: par e impar en el mismo grupo.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } { par(10); }; } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc par = lambda (int n) { return if (n == 0) { True } else { impar(n - 1) }; } proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; } } { par(10); }; } }")))
 (display "\n")
 
 ; P50 - Un procedimiento recursivo de LOCALS que usa un procedimiento y una
 ; variable de GLOBALS: 2 elevado a la 10 duplicando.
 ; Resultado: 1024
-(display (evaluar-programa (scan&parse "GLOBALS { int base = 2; proc doble = lambda (int x) { return (x * base); } } PROGRAM { proc main () { return LOCALS { proc potencia = lambda (int e) { return if (e == 0) { 1 } else { doble(potencia(e - 1)) }; } } { potencia(10); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int base = 2; proc doble = lambda (int x) { return (x * base); } } PROGRAM { proc main () { return LOCALS { proc potencia = lambda (int e) { return if (e == 0) { 1 } else { doble(potencia(e - 1)) }; } } { potencia(10); }; } }")))
 (display "\n")
 
 ; P51 - Una funcion de GLOBALS con LOCALS adentro, cuyo procedimiento local
 ; llama otra vez a la funcion de GLOBALS: 4 + 3 + 2 + 1 + 0.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return LOCALS { int previo = 0; proc anterior = lambda (int k) { return sumatoria(k); } } { if (n == 0) { previo } else { n + anterior(sub1(n)) }; }; } } PROGRAM { proc main () { return sumatoria(4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return LOCALS { int previo = 0; proc anterior = lambda (int k) { return sumatoria(k); } } { if (n == 0) { previo } else { n + anterior(sub1(n)) }; }; } } PROGRAM { proc main () { return sumatoria(4); } }")))
 (display "\n")
 
 
@@ -7630,28 +7725,28 @@ PROGRAM {
 ; P52 - Asignacion dentro de LOCALS, como el ejemplo triangle del enunciado:
 ; area empieza en 0 y despues se le asigna (b * h) / 2.
 ; Resultado: 33.6
-(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { area -> (b * h) / 2; area; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { area -> (b * h) / 2; area; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
 (display "\n")
 
 ; P53 - Un procedimiento cambia una variable de GLOBALS: como la asignacion cambia la
 ; casilla de la referencia, el cambio se ve despues de cada invocacion.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return contador -> contador + 1; } } PROGRAM { proc main () { return LOCALS { int x = 0; } { incrementar(); incrementar(); incrementar(); contador; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return contador -> contador + 1; } } PROGRAM { proc main () { return LOCALS { int x = 0; } { incrementar(); incrementar(); incrementar(); contador; }; } }")))
 (display "\n")
 
 ; P54 - Desde un LOCALS se asigna a una variable de afuera (GLOBALS) y a una local.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int b = 2; } { a -> a + b; b -> 100; a; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return LOCALS { int b = 2; } { a -> a + b; b -> 100; a; }; } }")))
 (display "\n")
 
 ; P55 - La asignacion solo causa un efecto y devuelve 1, como el set de clase.
 ; Resultado: 1
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a -> 9; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a -> 9; } }")))
 (display "\n")
 
 ; P56 - Una variable void puede cambiar de tipo de dato, como dice el enunciado.
 ; Resultado: hola
-(display (evaluar-programa (scan&parse "GLOBALS { void dato = 5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { dato -> \"hola\"; dato; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { void dato = 5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { dato -> \"hola\"; dato; }; } }")))
 (display "\n")
 
 
@@ -7662,12 +7757,12 @@ PROGRAM {
 ; P57 - Al modificar se valida con el tipo registrado: un float acepta un
 ; entero, igual que al declarar (const float valor2 = 20; del enunciado).
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { float f = 1.5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { f -> 3; f; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float f = 1.5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { f -> 3; f; }; } }")))
 (display "\n")
 
 ; P58 - Una variable de LOCALS se modifica con un valor de su mismo tipo.
 ; Resultado: Hola Ana
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string saludo = \"Hola\"; } { saludo -> concatenar(saludo, \" Ana\"); saludo; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string saludo = \"Hola\"; } { saludo -> concatenar(saludo, \" Ana\"); saludo; }; } }")))
 (display "\n")
 
 
@@ -7678,13 +7773,13 @@ PROGRAM {
 ; P59 - Paso por valor, como el ejemplo de la clase 16: p cambia su parametro
 ; x a 4, pero eso no cambia la variable a que se le paso, que sigue en 3.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { p(a); a; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { p(a); a; }; } }")))
 (display "\n")
 
 ; P60 - Dentro del procedimiento el parametro si cambia (es una referencia
 ; nueva, solo de esa invocacion): p devuelve 4 y a sigue en 3, asi que 4 + 3.
 ; Resultado: 7
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { x -> 4; x; }; } } PROGRAM { proc main () { return (p(a) + a); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { x -> 4; x; }; } } PROGRAM { proc main () { return (p(a) + a); } }")))
 (display "\n")
 
 
@@ -7694,18 +7789,18 @@ PROGRAM {
 
 ; P61 - El ejemplo BLOCK del enunciado: un BLOCK dentro de square y otro en main.
 ; Resultado: Bienvenidos a LogicFusion, Funcion square y despues 100
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); x * x; }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); square(a); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); x * x; }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); square(a); }; } }")))
 (display "\n")
 
 ; P62 - BLOCK no crea un ambiente nuevo: sus asignaciones cambian la variable
 ; de GLOBALS y se ejecutan en orden: (1 + 1) * 10.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { a -> a + 1; a -> a * 10; a; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { a -> a + 1; a -> a * 10; a; }; } }")))
 (display "\n")
 
 ; P63 - Un BLOCK con una sola expresion, el minimo que pide el enunciado.
 ; Resultado: 5
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { 2 + 3; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { 2 + 3; }; } }")))
 (display "\n")
 
 
@@ -7716,18 +7811,18 @@ PROGRAM {
 ; P64 - print con dos argumentos, como en el ejemplo del while del enunciado:
 ; se muestran en la misma linea y devuelve el ultimo (count).
 ; Resultado: Cuenta : 1  y despues 1
-(display (evaluar-programa (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return print(\"Cuenta : \", count); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return print(\"Cuenta : \", count); } }")))
 (display "\n")
 
 ; P65 - print con valores de varios tipos: los booleanos salen como True y False.
 ; Resultado: Activo: True total: 2.5  y despues 2.5
-(display (evaluar-programa (scan&parse "GLOBALS { bool activo = True; float total = 2.5; } PROGRAM { proc main () { return print(\"Activo: \", activo, \" total: \", total); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { bool activo = True; float total = 2.5; } PROGRAM { proc main () { return print(\"Activo: \", activo, \" total: \", total); } }")))
 (display "\n")
 
 ; P66 - Varios print en un BLOCK con una asignacion en medio, como el ejemplo
 ; del factorial del enunciado.
 ; Resultado: El valor es: 1, El valor es: 5 y despues 5
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { print(\"El valor es: \", a); a -> 5; print(\"El valor es: \", a); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { print(\"El valor es: \", a); a -> 5; print(\"El valor es: \", a); }; } }")))
 (display "\n")
 
 
@@ -7736,24 +7831,24 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 
 ; P67 - > entre dos booleanos: True cuenta como 1 y False como 0.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { bool activo = True; bool inactivo = False; } PROGRAM { proc main () { return (activo > inactivo); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { bool activo = True; bool inactivo = False; } PROGRAM { proc main () { return (activo > inactivo); } }")))
 (display "\n")
 
 ; P68 - < y <= entre booleanos: False < True y True <= True.
-; Resultado: True True  y despues #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(False < True, \" \", True <= True); True <= True; }; } }")))
+; Resultado: True True  y despues True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(False < True, \" \", True <= True); True <= True; }; } }")))
 (display "\n")
 
 ; P69 - >= entre un booleano y un numero: False (0) no es mayor o igual que 0.5.
-; Resultado: #f
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (False >= 0.5); } }")))
+; Resultado: False
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (False >= 0.5); } }")))
 (display "\n")
 
 ; P70 - El resultado de una comparacion es un bool y se puede volver a comparar:
 ; (3 > 2) da True, y True > False.
-; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((3 > 2) > False); } }")))
+; Resultado: True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((3 > 2) > False); } }")))
 (display "\n")
 
 
@@ -7764,28 +7859,28 @@ PROGRAM {
 ; P71 - El ejemplo while del enunciado: cuenta de 1 hasta max_num mostrando
 ; cada valor; al salir, count quedo en 6.
 ; Resultado: Cuenta : 1 ... Cuenta : 5  y despues 6
-(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; } PROGRAM { proc main () { return LOCALS { int count = 1; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; }; count; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; } PROGRAM { proc main () { return LOCALS { int count = 1; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; }; count; }; } }")))
 (display "\n")
 
 ; P72 - Factorial con while dentro de un procedimiento, con LOCALS.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while (i <= num) { result -> result * i; i -> i + 1; }; result; }; } } PROGRAM { proc main () { return factorial(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while (i <= num) { result -> result * i; i -> i + 1; }; result; }; } } PROGRAM { proc main () { return factorial(5); } }")))
 (display "\n")
 
 ; P73 - Si la condicion es falsa desde el principio, el cuerpo no se ejecuta.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 10; } { while (x < 5) { x -> 0; }; x; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 10; } { while (x < 5) { x -> 0; }; x; }; } }")))
 (display "\n")
 
 ; P74 - La condicion puede ser una variable bool que el cuerpo cambia.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { vueltas -> vueltas + 1; seguir -> vueltas < 3; }; vueltas; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { vueltas -> vueltas + 1; seguir -> vueltas < 3; }; vueltas; }; } }")))
 (display "\n")
 
 ; P75 - Como la asignacion, el while solo causa efectos y devuelve 1. Si es
 ; la ultima instruccion del BLOCK, ese 1 es el resultado.
 ; Resultado: 1
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { while (False) { 5; } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { while (False) { 5; } }; } }")))
 (display "\n")
 
 
@@ -7796,24 +7891,24 @@ PROGRAM {
 ; P76 - El programa de iteracion completo del enunciado: un while que cuenta
 ; hasta max_num y un factorial hecho con for.
 ; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120 y despues 120
-(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; }; fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; }; fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
 (display "\n")
 
 ; P77 - El ejemplo for del adendo: resultado = 1 * 2 * 3 * 4 * 5.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; }; resultado; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; }; resultado; }; } }")))
 (display "\n")
 
 ; P78 - Orden del for: el cuerpo se ejecuta antes de la actualizacion, asi
 ; que muestra i = 1, 2 y 3, y al salir i quedo en 4.
 ; Resultado: i = 1, i = 2, i = 3 y despues 4
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; } { for (i -> 1; i <= 3; i -> i + 1) { print(\"i = \", i); }; i; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; } { for (i -> 1; i <= 3; i -> i + 1) { print(\"i = \", i); }; i; }; } }")))
 (display "\n")
 
 ; P79 - Si la condicion es falsa desde la primera evaluacion, el cuerpo no se
 ; ejecuta, pero la inicializacion si (una vez): i = 10 y x sigue en 0.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; int x = 0; } { for (i -> 10; i < 5; i -> i + 1) { x -> 99; }; i + x; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int i = 0; int x = 0; } { for (i -> 10; i < 5; i -> i + 1) { x -> 99; }; i + x; }; } }")))
 (display "\n")
 
 
@@ -7823,29 +7918,29 @@ PROGRAM {
 
 ; P80 - El ejemplo switch del enunciado con color = "rojo".
 ; Resultado: Detente
-(display (evaluar-programa (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
 (display "\n")
 
 ; P81 - Si ningun case coincide, se ejecuta el default.
 ; Resultado: Color desconocido
-(display (evaluar-programa (scan&parse "GLOBALS { string color = \"azul\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string color = \"azul\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
 (display "\n")
 
 ; P82 - switch con numeros: compara igual que ==, asi que 2.0 coincide con el case 2.
 ; Resultado: dos
-(display (evaluar-programa (scan&parse "GLOBALS { float opcion = 2.0; } PROGRAM { proc main () { return switch opcion { case 1: { \"uno\" } case 2: { \"dos\" } default: { \"otro\" } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float opcion = 2.0; } PROGRAM { proc main () { return switch opcion { case 1: { \"uno\" } case 2: { \"dos\" } default: { \"otro\" } }; } }")))
 (display "\n")
 
 ; P83 - Solo se ejecuta el bloque de la primera coincidencia: hay dos case 2,
 ; pero solo sale el print del primero.
 ; Resultado: primero  y despues primero
-(display (evaluar-programa (scan&parse "GLOBALS { int x = 2; } PROGRAM { proc main () { return switch x { case 1: { print(\"uno\") } case 2: { print(\"primero\") } case 2: { print(\"segundo\") } default: { print(\"otro\") } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int x = 2; } PROGRAM { proc main () { return switch x { case 1: { print(\"uno\") } case 2: { print(\"primero\") } case 2: { print(\"segundo\") } default: { print(\"otro\") } }; } }")))
 (display "\n")
 
 ; P84 - switch dentro de un procedimiento, con un BLOCK en un case para
 ; ejecutar varias instrucciones.
 ; Resultado: Avance  y despues 1
-(display (evaluar-programa (scan&parse "GLOBALS { proc semaforo = lambda (string c) { return switch c { case \"verde\": { BLOCK { print(\"Avance\"); 1; } } default: { 0 } }; } } PROGRAM { proc main () { return semaforo(\"verde\"); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc semaforo = lambda (string c) { return switch c { case \"verde\": { BLOCK { print(\"Avance\"); 1; } } default: { 0 } }; } } PROGRAM { proc main () { return semaforo(\"verde\"); } }")))
 (display "\n")
 
 
@@ -7857,25 +7952,25 @@ PROGRAM {
 ; al evaluarla queda la estructura instancia-sat, con el numero de variables
 ; y una lista de literales por clausula.
 ; Resultado: #(struct:una-instancia-sat 4 ((1 -2 3 4) (-2 3) (-1 -2 -3) (3 4) (2)))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return x; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return x; } }")))
 (display "\n")
 
 ; P86 - Es una estructura de datos, no una cadena: instancia-sat? la reconoce.
-; Resultado: #(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))  y despues #t
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }")))
+; Resultado: #(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))  y despues True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }")))
 (display "\n")
-(display (instancia-sat? (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }"))))
+(mostrar-valor (instancia-sat? (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }"))))
 (display "\n")
 
 ; P87 - Como valor expresado, una instancia sirve de argumento y de valor de
 ; retorno de un procedimiento con un parametro sat.
 ; Resultado: #(struct:una-instancia-sat 1 ((1) (-1)))
-(display (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return identidad(FNC 1 ((1) and (-1))); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return identidad(FNC 1 ((1) and (-1))); } }")))
 (display "\n")
 
 ; P88 - Una variable sat se puede modificar con otra instancia SAT.
 ; Resultado: #(struct:una-instancia-sat 3 ((1 2 3)))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
 (display "\n")
 
 
@@ -7885,31 +7980,31 @@ PROGRAM {
 
 ; P89 - Ejemplo 1 del enunciado: instancia satisfactible. print muestra el
 ; resultado como en el enunciado y despues sale el mismo valor como lista.
-; Resultado: (satisfactible (False True True True))  y despues (satisfactible (#f #t #t #t))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
+; Resultado: (satisfactible (False True True True))  y despues (satisfactible (False True True True))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
 (display "\n")
 
 ; P90 - Ejemplo 2 del enunciado: (x or y) and (no x) and (no y) no tiene solucion.
 ; Resultado: (insatisfactible ())  y despues (insatisfactible ())
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
 (display "\n")
 
 ; P91 - solve con la instancia escrita directamente como argumento.
-; Resultado: (satisfactible (#f #t))
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return solve(FNC 2 ((1 or 2) and (-1))); } }")))
+; Resultado: (satisfactible (False True))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return solve(FNC 2 ((1 or 2) and (-1))); } }")))
 (display "\n")
 
 ; P92 - El resultado de solve es un valor void y se puede guardar en una
 ; variable; solve no modifica la instancia, que sigue igual.
 ; Resultado: (satisfactible (True))  y despues #(struct:una-instancia-sat 1 ((1)))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { resultado -> solve(x); print(resultado); x; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { resultado -> solve(x); print(resultado); x; }; } }")))
 (display "\n")
 
 ; P93 - Validaciones que si pasan: una misma variable aparece varias veces,
 ; incluso con signos diferentes, y el literal mas alto es n. (1 or -1) siempre
 ; es verdadera y (3) obliga a que la variable 3 sea True.
-; Resultado: (satisfactible (#t #t #t))
-(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 3 ((1 or -1) and (3) and (3 or -2)); } PROGRAM { proc main () { return solve(x); } }")))
+; Resultado: (satisfactible (True True True))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 3 ((1 or -1) and (3) and (3 or -2)); } PROGRAM { proc main () { return solve(x); } }")))
 (display "\n")
 
 
@@ -7922,39 +8017,39 @@ PROGRAM {
 
 ; P94 - list<int> acepta una lista de enteros.
 ; Resultado: (1 2 3)
-(display (validar-tipo (tipo-lista (tipo-entero)) (list 1 2 3) 'nums))
+(mostrar-valor (validar-tipo (tipo-lista (tipo-entero)) (list 1 2 3) 'nums))
 (display "\n")
 
 ; P95 - vector<float> acepta un vector cuyos elementos son numeros, como
 ; vector<float> nums4 = [1.5, 2.3, 3.8]; del enunciado.
 ; Al pasar la validacion, el vector guarda su tipo (float) en la casilla.
-; Resultado: #(struct:un-vector #(#(1.5 2.3 3.8) #(struct:tipo-flotante)))
-(display (validar-tipo (tipo-vector (tipo-flotante)) (crear-vector (list 1.5 2.3 3.8)) 'nums4))
+; Resultado: [1.5, 2.3, 3.8]
+(mostrar-valor (validar-tipo (tipo-vector (tipo-flotante)) (crear-vector (list 1.5 2.3 3.8)) 'nums4))
 (display "\n")
 
 ; P96 - dict<string, int> acepta los pares del enunciado {"Juan": 25, "Ana": 30}.
 ; Al pasar la validacion, el diccionario guarda sus tipos (string e int).
-; Resultado: #(struct:un-diccionario #(((Juan 25) (Ana 30)) #(struct:tipo-cadena) #(struct:tipo-entero)))
-(display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))
-                       (crear-diccionario (list (list "Juan" 25) (list "Ana" 30))) 'edades))
+; Resultado: {Juan: 25, Ana: 30}
+(mostrar-valor (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))
+                             (crear-diccionario (list (list "Juan" 25) (list "Ana" 30))) 'edades))
 (display "\n")
 
 ; P97 - dict<string, void> acepta valores de cualquier tipo, como
 ; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
-; Resultado: #(struct:un-diccionario #(((Nombre Juan) (Edad 40) (Casado #t)) #(struct:tipo-cadena) #(struct:tipo-void)))
-(display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-void))
-                       (crear-diccionario (list (list "Nombre" "Juan") (list "Edad" 40) (list "Casado" #t))) 'datos))
+; Resultado: {Nombre: Juan, Edad: 40, Casado: True}
+(mostrar-valor (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-void))
+                             (crear-diccionario (list (list "Nombre" "Juan") (list "Edad" 40) (list "Casado" #t))) 'datos))
 (display "\n")
 
 ; P98 - Tipos compuestos dentro de otros: list<list<int>>.
 ; Resultado: ((1 2) () (3))
-(display (validar-tipo (tipo-lista (tipo-lista (tipo-entero))) (list (list 1 2) (list) (list 3)) 'matriz))
+(mostrar-valor (validar-tipo (tipo-lista (tipo-lista (tipo-entero))) (list (list 1 2) (list) (list 3)) 'matriz))
 (display "\n")
 
 ; P99 - En un programa: el resultado de solve es una lista, asi que se puede
 ; guardar en una variable list<void>.
-; Resultado: (satisfactible (#t))
-(display (evaluar-programa (scan&parse "GLOBALS { list<void> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }")))
+; Resultado: (satisfactible (True))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }")))
 (display "\n")
 
 
@@ -7964,57 +8059,57 @@ PROGRAM {
 
 ; P100 - El literal de lista del enunciado: list<int> nums1 = (1, 2, 3);
 ; Resultado: (1 2 3)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums1 = (1, 2, 3); } PROGRAM { proc main () { return nums1; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> nums1 = (1, 2, 3); } PROGRAM { proc main () { return nums1; } }")))
 (display "\n")
 
 ; P101 - Los elementos son expresiones y list<float> acepta decimales, como
 ; list<float> nums2 = (1.5, 2.3, 3.8); del enunciado.
 ; Resultado: ((1.5 2.3 3.8) (5 6))
-(display (evaluar-programa (scan&parse "GLOBALS { list<float> nums2 = (1.5, 2.3, 3.8); int a = 2; } PROGRAM { proc main () { return (nums2, (a + 3, a * 3)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<float> nums2 = (1.5, 2.3, 3.8); int a = 2; } PROGRAM { proc main () { return (nums2, (a + 3, a * 3)); } }")))
 (display "\n")
 
 ; P102 - 5.0.1 empty y 5.0.2 empty?: empty?(empty) da True y empty?((1, 2, 3)) da False.
-; Resultado: (() #t #f)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return (nums, empty?(empty), empty?((1, 2, 3))); } }")))
+; Resultado: (() True False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return (nums, empty?(empty), empty?((1, 2, 3))); } }")))
 (display "\n")
 
 ; P103 - 5.0.3 make-list: nums = make-list(1, empty); y despues
 ; nums = make-list(2, nums); da (2 1).
 ; Resultado: (2 1)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return BLOCK { nums -> make-list(2, nums); nums; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return BLOCK { nums -> make-list(2, nums); nums; }; } }")))
 (display "\n")
 
 ; P104 - 5.0.4 list?: list?(empty) da True y list?(42) da False; una instancia
 ; SAT tampoco es una lista.
-; Resultado: (#t #f #f)
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (list?(empty), list?(42), list?(FNC 1 ((1)))); } }")))
+; Resultado: (True False False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (list?(empty), list?(42), list?(FNC 1 ((1)))); } }")))
 (display "\n")
 
 ; P105 - 5.0.5 head y 5.0.6 tail con nums = (10, 20, 30).
 ; Resultado: (10 (20 30))
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (head(nums), tail(nums)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (head(nums), tail(nums)); } }")))
 (display "\n")
 
 ; P106 - 5.0.7 append: a = (1, 2) y b = (3, 4) dan (1 2 3 4).
 ; Resultado: (1 2 3 4)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); list<int> b = (3, 4); } PROGRAM { proc main () { return append(a, b); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); list<int> b = (3, 4); } PROGRAM { proc main () { return append(a, b); } }")))
 (display "\n")
 
 ; P107 - 5.0.8 ref-list y 5.0.9 length con nums = (10, 20, 30).
 ; Resultado: (20 3)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (ref-list(nums, 1), length(nums)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (ref-list(nums, 1), length(nums)); } }")))
 (display "\n")
 
 ; P108 - 5.0.10 Las listas son inmutables: make-list, tail y append dan
 ; listas nuevas y la original no cambia.
 ; Resultado: (0 1 2), (2), (1 2 1 2)  y despues (1 2)
-(display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(0, a)); print(tail(a)); print(append(a, a)); a; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(0, a)); print(tail(a)); print(append(a, a)); a; }; } }")))
 (display "\n")
 
 ; P109 - Listas de un solo elemento (con make-list, porque (5) es el 5
 ; agrupado), listas de listas y print con booleanos.
 ; Resultado: ((5) ((1 2) (3)))  y  (True False)
-(display (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), make-list(3, empty)); } PROGRAM { proc main () { return BLOCK { print((True, False)); (make-list(5, empty), m); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), make-list(3, empty)); } PROGRAM { proc main () { return BLOCK { print((True, False)); (make-list(5, empty), m); }; } }")))
 (display "\n")
 
 
@@ -8028,58 +8123,58 @@ PROGRAM {
 ; P110 - Los literales de vector del enunciado:
 ; vector<int> nums3 = [1, 2, 3];  y  vector<float> nums4 = [1.5, 2.3, 3.8];
 ; Resultado: [1, 2, 3] [1.5, 2.3, 3.8]  y despues 3
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; vector<float> nums4 = [1.5, 2.3, 3.8]; } PROGRAM { proc main () { return BLOCK { print(nums3, \" \", nums4); ref-vector(nums3, 2); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; vector<float> nums4 = [1.5, 2.3, 3.8]; } PROGRAM { proc main () { return BLOCK { print(nums3, \" \", nums4); ref-vector(nums3, 2); }; } }")))
 (display "\n")
 
 ; P111 - 7.0.1 vector?: vector?(v) da True y vector?(42) da False; una lista
 ; no es un vector.
-; Resultado: (#t #f #f)
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return (vector?(v), vector?(42), vector?((1, 2))); } }")))
+; Resultado: (True False False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return (vector?(v), vector?(42), vector?((1, 2))); } }")))
 (display "\n")
 
 ; P112 - 7.0.2 make-vector(n): las posiciones se inician segun el tipo
 ; declarado: 0 para int y False para bool.
 ; Resultado: [0, 0, 0] [False, False]  y despues 3
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(3); vector<bool> b = make-vector(2); } PROGRAM { proc main () { return BLOCK { print(v, \" \", b); length((ref-vector(v, 0), ref-vector(v, 1), ref-vector(v, 2))); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(3); vector<bool> b = make-vector(2); } PROGRAM { proc main () { return BLOCK { print(v, \" \", b); length((ref-vector(v, 0), ref-vector(v, 1), ref-vector(v, 2))); }; } }")))
 (display "\n")
 
 ; P113 - 7.0.3 ref-vector: v = [10, 20, 30] y ref-vector(v, 1) da 20.
 ; Resultado: 20
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 1); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 1); } }")))
 (display "\n")
 
 ; P114 - 7.0.4 set-vector: set-vector(v, 1, 50); ref-vector(v, 1) da 50.
 ; Resultado: [10, 50, 30]  y despues 50
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { set-vector(v, 1, 50); print(v); ref-vector(v, 1); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { set-vector(v, 1, 50); print(v); ref-vector(v, 1); }; } }")))
 (display "\n")
 
 ; P115 - 7.0.5 append-vector: append-vector(v, 40) deja [10, 20, 30, 40].
 ; Resultado: [10, 20, 30, 40]  y despues 40
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { append-vector(v, 40); print(v); ref-vector(v, 3); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { append-vector(v, 40); print(v); ref-vector(v, 3); }; } }")))
 (display "\n")
 
 ; P116 - 7.0.6 delete-val-vector: delete-val-vector(v, 1) deja [10, 30, 40].
 ; Resultado: [10, 30, 40]  y despues 30
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { delete-val-vector(v, 1); print(v); ref-vector(v, 1); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { delete-val-vector(v, 1); print(v); ref-vector(v, 1); }; } }")))
 (display "\n")
 
 ; P117 - 7.0.7 insert-val-vector: insert-val-vector(v, 1, -5) deja
 ; [10, -5, 20, 30, 40]; con la posicion igual al tamano, queda al final.
 ; Resultado: [10, -5, 20, 30, 40], [10, -5, 20, 30, 40, 50]  y despues -5
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { insert-val-vector(v, 1, -5); print(v); insert-val-vector(v, 5, 50); print(v); ref-vector(v, 1); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { insert-val-vector(v, 1, -5); print(v); insert-val-vector(v, 5, 50); print(v); ref-vector(v, 1); }; } }")))
 (display "\n")
 
 ; P118 - 7.0.8 Los vectores son mutables y las operaciones "modifican
 ; directamente el vector recibido": un procedimiento que recibe v y le hace
 ; set-vector cambia el mismo vector.
 ; Resultado: [99, 20]  y despues 99
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20]; proc poner = lambda (vector<int> w) { return set-vector(w, 0, 99); } } PROGRAM { proc main () { return BLOCK { poner(v); print(v); ref-vector(v, 0); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20]; proc poner = lambda (vector<int> w) { return set-vector(w, 0, 99); } } PROGRAM { proc main () { return BLOCK { poner(v); print(v); ref-vector(v, 0); }; } }")))
 (display "\n")
 
 ; P119 - vector<void> acepta valores de cualquier tipo, como dice el enunciado
 ; ("excepto cuando se utiliza el tipo de dato void"); un vector puede empezar vacio.
-; Resultado: [1, hola, True]  y despues #t
-(display (evaluar-programa (scan&parse "GLOBALS { vector<void> v = []; } PROGRAM { proc main () { return BLOCK { append-vector(v, 1); append-vector(v, \"hola\"); append-vector(v, True); print(v); ref-vector(v, 2); }; } }")))
+; Resultado: [1, hola, True]  y despues True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<void> v = []; } PROGRAM { proc main () { return BLOCK { append-vector(v, 1); append-vector(v, \"hola\"); append-vector(v, True); print(v); ref-vector(v, 2); }; } }")))
 (display "\n")
 
 
@@ -8090,56 +8185,56 @@ PROGRAM {
 
 ; P120 - El literal del enunciado: dict<string, int> edades = {"Juan": 25, "Ana": 30};
 ; Resultado: {Juan: 25, Ana: 30}  y despues 30
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { print(edades); ref-dict(edades, \"Ana\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { print(edades); ref-dict(edades, \"Ana\"); }; } }")))
 (display "\n")
 
 ; P121 - dict<string, void> acepta valores de cualquier tipo, como
 ; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
 ; Resultado: {Nombre: Juan, Edad: 40, Casado: True}  y despues 40
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, void> datos = {\"Nombre\": \"Juan\", \"Edad\": 40, \"Casado\": True}; } PROGRAM { proc main () { return BLOCK { print(datos); ref-dict(datos, \"Edad\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, void> datos = {\"Nombre\": \"Juan\", \"Edad\": 40, \"Casado\": True}; } PROGRAM { proc main () { return BLOCK { print(datos); ref-dict(datos, \"Edad\"); }; } }")))
 (display "\n")
 
 ; P122 - 6.0.1 create-dict() y 6.0.2 dict?: dict?(d) da True y dict?(42) da False.
-; Resultado: {}  y despues (#t #f)
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { print(d); (dict?(d), dict?(42)); }; } }")))
+; Resultado: {}  y despues (True False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { print(d); (dict?(d), dict?(42)); }; } }")))
 (display "\n")
 
 ; P123 - 6.0.3 ref-dict: set-dict(d, "edad", 34); ref-dict(d, "edad") da 34.
 ; Resultado: 34
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); ref-dict(d, \"edad\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); ref-dict(d, \"edad\"); }; } }")))
 (display "\n")
 
 ; P124 - 6.0.4 set-dict: con 34 y despues 35, la clave queda con 35.
 ; Resultado: {edad: 35}  y despues 35
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"edad\", 35); print(d); ref-dict(d, \"edad\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"edad\", 35); print(d); ref-dict(d, \"edad\"); }; } }")))
 (display "\n")
 
 ; P125 - 6.0.5 keys y 6.0.6 values: las claves y los valores, en el orden
 ; correspondiente; keys-dict y values-dict hacen lo mismo.
 ; Resultado: ((Juan Ana) (25 30) (Juan Ana) (25 30))
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return (keys(d), values(d), keys-dict(d), values-dict(d)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return (keys(d), values(d), keys-dict(d), values-dict(d)); } }")))
 (display "\n")
 
 ; P126 - append-dict agrega un par nuevo al final.
 ; Resultado: {Juan: 25, Ana: 30, Luis: 18}  y despues 18
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { append-dict(d, \"Luis\", 18); print(d); ref-dict(d, \"Luis\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { append-dict(d, \"Luis\", 18); print(d); ref-dict(d, \"Luis\"); }; } }")))
 (display "\n")
 
 ; P127 - make-dict crea un diccionario "con claves y valores especificos".
 ; Resultado: {Juan: 25, Ana: 30}  y despues 25
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return BLOCK { print(d); ref-dict(d, \"Juan\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return BLOCK { print(d); ref-dict(d, \"Juan\"); }; } }")))
 (display "\n")
 
 ; P128 - Los valores son mutables a traves de las claves: un procedimiento que
 ; recibe el diccionario y le hace set-dict cambia el mismo diccionario.
 ; Resultado: {Juan: 26}  y despues 26
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", ref-dict(e, \"Juan\") + 1); } } PROGRAM { proc main () { return BLOCK { cumplir(d); print(d); ref-dict(d, \"Juan\"); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", ref-dict(e, \"Juan\") + 1); } } PROGRAM { proc main () { return BLOCK { cumplir(d); print(d); ref-dict(d, \"Juan\"); }; } }")))
 (display "\n")
 
 ; P129 - Claves de tipo int, un diccionario adentro de un if y un diccionario
 ; vacio con {}: la "{" no choca con las llaves de los bloques.
 ; Resultado: (dos 0)
-(display (evaluar-programa (scan&parse "GLOBALS { dict<int, string> numeros = {1: \"uno\", 2: \"dos\"}; } PROGRAM { proc main () { return (ref-dict(numeros, 2), length(keys(if (False) { {1: 1} } else { {} }))); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<int, string> numeros = {1: \"uno\", 2: \"dos\"}; } PROGRAM { proc main () { return (ref-dict(numeros, 2), length(keys(if (False) { {1: 1} } else { {} }))); } }")))
 (display "\n")
 
 
@@ -8151,23 +8246,23 @@ PROGRAM {
 
 ; P130 - Un parametro float recibe enteros, igual que  const float valor2 = 20;
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { proc area = lambda (float b, float h) { return ((b * h) / 2); } } PROGRAM { proc main () { return area(3, 4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc area = lambda (float b, float h) { return ((b * h) / 2); } } PROGRAM { proc main () { return area(3, 4); } }")))
 (display "\n")
 
 ; P131 - Un parametro void no se valida: recibe un numero y despues una cadena.
 ; Resultado: (5 hola)
-(display (evaluar-programa (scan&parse "GLOBALS { proc mismo = lambda (void x) { return x; } } PROGRAM { proc main () { return (mismo(5), mismo(\"hola\")); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc mismo = lambda (void x) { return x; } } PROGRAM { proc main () { return (mismo(5), mismo(\"hola\")); } }")))
 (display "\n")
 
 ; P132 - Un parametro list<int> recibe una lista de enteros, en cada llamada
 ; recursiva.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { head(l) + sumar(tail(l)) }; } } PROGRAM { proc main () { return sumar((1, 2, 3)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { head(l) + sumar(tail(l)) }; } } PROGRAM { proc main () { return sumar((1, 2, 3)); } }")))
 (display "\n")
 
 ; P133 - Un parametro sat recibe una instancia SAT.
-; Resultado: (satisfactible (#t #f))
-(display (evaluar-programa (scan&parse "GLOBALS { proc resolver = lambda (sat s) { return solve(s); } } PROGRAM { proc main () { return resolver(FNC 2 ((1) and (-2))); } }")))
+; Resultado: (satisfactible (True False))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc resolver = lambda (sat s) { return solve(s); } } PROGRAM { proc main () { return resolver(FNC 2 ((1) and (-2))); } }")))
 (display "\n")
 
 
@@ -8181,83 +8276,83 @@ PROGRAM {
 ; P134 - Precedencia: en 2 + 3 * 4 la multiplicacion se hace primero; con
 ; parentesis, (2 + 3) * 4, primero la suma.
 ; Resultado: 14  y despues 20
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(2 + 3 * 4); (2 + 3) * 4; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(2 + 3 * 4); (2 + 3) * 4; }; } }")))
 (display "\n")
 
 ; P135 - Dentro de un mismo nivel se opera de izquierda a derecha:
 ; 10 - 4 - 3 es (10 - 4) - 3 y 100 / 10 / 4 es (100 / 10) / 4.
 ; Resultado: 3  y despues 2.5
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(10 - 4 - 3); 100 / 10 / 4; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { print(10 - 4 - 3); 100 / 10 / 4; }; } }")))
 (display "\n")
 
 ; P136 - El area del ejemplo de LOCALS del enunciado: area -> base * height / 2.
 ; Resultado: 25
-(display (evaluar-programa (scan&parse "GLOBALS { int base = 10; int height = 5; proc triangle = lambda (int base, int height) { return LOCALS { int area = 0; } { area -> base * height / 2; area; }; } } PROGRAM { proc main () { return triangle(base, height); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int base = 10; int height = 5; proc triangle = lambda (int base, int height) { return LOCALS { int area = 0; } { area -> base * height / 2; area; }; } } PROGRAM { proc main () { return triangle(base, height); } }")))
 (display "\n")
 
 ; P137 - El menos unario: -5 + 3, la resta 4-5 escrita sin espacios,
 ; 4 - -5 y -x con un flotante.
 ; Resultado: -2 -1 9  y despues -2.5
-(display (evaluar-programa (scan&parse "GLOBALS { float x = 2.5; } PROGRAM { proc main () { return BLOCK { print(-5 + 3, \" \", 4-5, \" \", 4 - -5); -x; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float x = 2.5; } PROGRAM { proc main () { return BLOCK { print(-5 + 3, \" \", 4-5, \" \", 4 - -5); -x; }; } }")))
 (display "\n")
 
 ; P138 - Relacionales con operaciones a cada lado: primero se hacen las
 ; operaciones y despues se compara, como en if (edad >= 18) del enunciado.
-; Resultado: True True  y despues #t
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 17; int n = 6; } PROGRAM { proc main () { return BLOCK { print(edad + 1 >= 18, \" \", n * 2 == n + n); n - 1 < n; }; } }")))
+; Resultado: True True  y despues True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int edad = 17; int n = 6; } PROGRAM { proc main () { return BLOCK { print(edad + 1 >= 18, \" \", n * 2 == n + n); n - 1 < n; }; } }")))
 (display "\n")
 
 ; P139 - La asignacion escrita como en el enunciado, con y sin espacios:
 ; a ->9; b->True.
-; Resultado: 9 True  y despues #t
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 5; bool b = False; } PROGRAM { proc main () { return BLOCK { a ->9; b->True; print(a, \" \", b); }; } }")))
+; Resultado: 9 True  y despues True
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 5; bool b = False; } PROGRAM { proc main () { return BLOCK { a ->9; b->True; print(a, \" \", b); }; } }")))
 (display "\n")
 
 ; P140 - Las dos primitivas de cadenas del enunciado juntas: longitud de lo
 ; que da concatenar.
 ; Resultado: Hola Robinson  y despues 13
-(display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return LOCALS { string saludo = concatenar(\"Hola \", nombre); } { print(saludo); longitud(saludo); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return LOCALS { string saludo = concatenar(\"Hola \", nombre); } { print(saludo); longitud(saludo); }; } }")))
 (display "\n")
 
 ; P141 - El programa de iteracion del enunciado escrito tal cual: despues de
 ; la } del while y del for no hay ";".                             [WHILE] [FOR]
 ; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120  y despues 120
-(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (i -> 1; i <= num; i -> i + 1) { result -> result * i; } result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; } fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (i -> 1; i <= num; i -> i + 1) { result -> result * i; } result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; } fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
 (display "\n")
 
 ; P142 - El for del adendo escrito tal cual, sin ";" despues de la }.   [FOR]
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; } resultado; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; } resultado; }; } }")))
 (display "\n")
 
 ; P143 - El while del adendo escrito tal cual, y un while dentro de otro:
 ; el de adentro tampoco lleva ";".                                 [WHILE]
 ; Resultado: Iteracion: 0 ... Iteracion: 4  y despues 6
-(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; } PROGRAM { proc main () { return LOCALS { int total = 0; int j = 0; } { while (contador < 5) { print(\"Iteracion: \", contador); contador -> contador + 1; } contador -> 0; while (contador < 3) { j -> 0; while (j < 2) { total -> total + 1; j -> j + 1; } contador -> contador + 1; } total; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int contador = 0; } PROGRAM { proc main () { return LOCALS { int total = 0; int j = 0; } { while (contador < 5) { print(\"Iteracion: \", contador); contador -> contador + 1; } contador -> 0; while (contador < 3) { j -> 0; while (j < 2) { total -> total + 1; j -> j + 1; } contador -> contador + 1; } total; }; } }")))
 (display "\n")
 
 ; P144 - make-list con un elemento del mismo tipo que los de la lista, en
 ; cadenas y en booleanos.                                           [LISTAS]
-; Resultado: (z a b)  y despues (#f #t #f)
-(display (evaluar-programa (scan&parse "GLOBALS { list<string> s = (\"a\", \"b\"); list<bool> b = (True, False); } PROGRAM { proc main () { return BLOCK { print(make-list(\"z\", s)); make-list(False, b); }; } }")))
+; Resultado: (z a b)  y despues (False True False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<string> s = (\"a\", \"b\"); list<bool> b = (True, False); } PROGRAM { proc main () { return BLOCK { print(make-list(\"z\", s)); make-list(False, b); }; } }")))
 (display "\n")
 
 ; P145 - Un float acepta enteros, igual que en las declaraciones: un entero
 ; entra en una lista de float y una lista de int se une con una de float.   [LISTAS]
 ; Resultado: (1 1.5 2.5)  y despues (1 2 1.5 2.5)
-(display (evaluar-programa (scan&parse "GLOBALS { list<float> f = (1.5, 2.5); } PROGRAM { proc main () { return BLOCK { print(make-list(1, f)); append((1, 2), f); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<float> f = (1.5, 2.5); } PROGRAM { proc main () { return BLOCK { print(make-list(1, f)); append((1, 2), f); }; } }")))
 (display "\n")
 
 ; P146 - Una lista vacia se junta con cualquier tipo: es el caso base de las
 ; funciones recursivas que arman listas.                           [LISTAS] [PROCEDIMIENTOS RECURSIVOS]
 ; Resultado: (4 3 2 1)
-(display (evaluar-programa (scan&parse "GLOBALS { proc rango = lambda (int n) { return if (n == 0) { empty } else { make-list(n, rango(n - 1)) }; } } PROGRAM { proc main () { return append(empty, rango(4)); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc rango = lambda (int n) { return if (n == 0) { empty } else { make-list(n, rango(n - 1)) }; } } PROGRAM { proc main () { return append(empty, rango(4)); } }")))
 (display "\n")
 
 ; P147 - Una lista void puede mezclar tipos, asi que make-list y append no la
 ; revisan.                                                          [LISTAS] [TIPOS COMPUESTOS]
-; Resultado: (#t 1 dos #f #f)
-(display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, \"dos\"); } PROGRAM { proc main () { return append(make-list(True, l), (False, False)); } }")))
+; Resultado: (True 1 dos False False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, \"dos\"); } PROGRAM { proc main () { return append(make-list(True, l), (False, False)); } }")))
 (display "\n")
 
 ; P148 - Una list<void> no se revisa aunque todos sus elementos sean del
@@ -8265,25 +8360,25 @@ PROGRAM {
 ; tiene adentro. "a la variables de tipo void no se les debe hacer
 ; validacion de tipo alguna".                                      [LISTAS] [TIPOS COMPUESTOS]
 ; Resultado: (a 1 2)  y despues (1 2 x y)
-(display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", l)); append(l, (\"x\", \"y\")); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", l)); append(l, (\"x\", \"y\")); }; } }")))
 (display "\n")
 
 ; P149 - Una list<float> que solo tiene enteros sigue siendo de float, asi
 ; que acepta un decimal.                                           [LISTAS] [TIPOS COMPUESTOS]
 ; Resultado: (1.5 1 2)
-(display (evaluar-programa (scan&parse "GLOBALS { list<float> f = (1, 2); } PROGRAM { proc main () { return make-list(1.5, f); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<float> f = (1, 2); } PROGRAM { proc main () { return make-list(1.5, f); } }")))
 (display "\n")
 
 ; P150 - Tambien sirve con el tipo de un parametro y con una variable de
 ; LOCALS que se va cambiando con ->.                               [LISTAS] [PROCEDIMIENTOS] [LOCALS]
-; Resultado: (x 1 2)  y despues (a 1 2 #t #f)
-(display (evaluar-programa (scan&parse "GLOBALS { proc agregar = lambda (list<void> l) { return make-list(\"x\", l); } } PROGRAM { proc main () { return LOCALS { list<void> l = (1, 2); } { print(agregar((1, 2))); l -> make-list(\"a\", l); l -> append(l, (True, False)); l; }; } }")))
+; Resultado: (x 1 2)  y despues (a 1 2 True False)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc agregar = lambda (list<void> l) { return make-list(\"x\", l); } } PROGRAM { proc main () { return LOCALS { list<void> l = (1, 2); } { print(agregar((1, 2))); l -> make-list(\"a\", l); l -> append(l, (True, False)); l; }; } }")))
 (display "\n")
 
 ; P151 - Un make-list o un append dentro de otro conserva el tipo de la
 ; list<void>, y una variable void que guarda una lista tampoco se revisa.   [LISTAS] [TIPOS COMPUESTOS]
-; Resultado: (a 1 1 2)  y despues (z #t 3)
-(display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); void x = (True, 3); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", make-list(1, append(l, empty)))); make-list(\"z\", x); }; } }")))
+; Resultado: (a 1 1 2)  y despues (z True 3)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); void x = (True, 3); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", make-list(1, append(l, empty)))); make-list(\"z\", x); }; } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8295,29 +8390,29 @@ PROGRAM {
 
 ; P152 - Ejemplo de BLOCK del enunciado (pag. 3), tal cual.          [RETURN] [BLOCK]
 ; Resultado: escribe Bienvenidos a LogicFusion y Funcion square, y da 100
-(display (evaluar-programa (scan&parse "GLOBALS {\n int a = 10;\n proc square = lambda (int x) {\n return BLOCK {\n print(\"Funcion square\");\n x * x;\n }\n }\n } % End of Globals\nPROGRAM{\n proc main() {\n return BLOCK {\n print(\"Bienvenidos a LogicFusion\");\n square(a);\n }\n }\n}")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n int a = 10;\n proc square = lambda (int x) {\n return BLOCK {\n print(\"Funcion square\");\n x * x;\n }\n }\n } % End of Globals\nPROGRAM{\n proc main() {\n return BLOCK {\n print(\"Bienvenidos a LogicFusion\");\n square(a);\n }\n }\n}")))
 (display "\n")
 
 ; P153 - Ejemplo de LOCALS del enunciado (pag. 4), tal cual.          [RETURN] [LOCALS]
 ; Resultado: escribe las dos instrucciones del cuerpo y da 33.6
-(display (evaluar-programa (scan&parse "GLOBALS {\n float base = 10.5;\n proc triangle = lambda (float base, float height) {\n return LOCALS {\n float area = 0;\n float b = base;\n float h = height;\n } {\n print(\"Esta es la primera instruccion del cuerpo\");\n print(\"Esta es la segunda instruccion y la siguiente es la tercera\");\n area -> base * height / 2;\n area;\n } % end of locals returns the area\n } % end of triangle\n} % End of Globals\nPROGRAM{\n proc main() {\n return triangle(base, 6.4);\n }\n}")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n float base = 10.5;\n proc triangle = lambda (float base, float height) {\n return LOCALS {\n float area = 0;\n float b = base;\n float h = height;\n } {\n print(\"Esta es la primera instruccion del cuerpo\");\n print(\"Esta es la segunda instruccion y la siguiente es la tercera\");\n area -> base * height / 2;\n area;\n } % end of locals returns the area\n } % end of triangle\n} % End of Globals\nPROGRAM{\n proc main() {\n return triangle(base, 6.4);\n }\n}")))
 (display "\n")
 
 ; P154 - Ejemplo de iteracion del enunciado (pag. 4), tal cual.       [RETURN] [WHILE] [FOR]
 ; Resultado: escribe Cuenta: 1 hasta Cuenta: 5 y El factorial de 5 es: 120, y da 120
-(display (evaluar-programa (scan&parse "GLOBALS {\n int max_num = 5;\n proc factorial = lambda (int num) {\n return LOCALS {\n int result = 1;\n int i = 1;\n } {\n for (i ->1; i <= num; i -> i+1) {\n result -> result * i;\n }\n result; % Retorna el factorial\n } % End of locals\n } % End factorial\n} % End globals\n\nPROGRAM {\n proc main() {\n return LOCALS {\n int count = 1;\n int fact = 0;\n } {\n while (count <= max_num) {\n print(\"Cuenta: \", count);\n count -> count + 1;\n }\n\n fact -> factorial(5);\n print(\"El factorial de 5 es: \", fact);\n } % End of locals\n } % end of main\n} % end of Program")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n int max_num = 5;\n proc factorial = lambda (int num) {\n return LOCALS {\n int result = 1;\n int i = 1;\n } {\n for (i ->1; i <= num; i -> i+1) {\n result -> result * i;\n }\n result; % Retorna el factorial\n } % End of locals\n } % End factorial\n} % End globals\n\nPROGRAM {\n proc main() {\n return LOCALS {\n int count = 1;\n int fact = 0;\n } {\n while (count <= max_num) {\n print(\"Cuenta: \", count);\n count -> count + 1;\n }\n\n fact -> factorial(5);\n print(\"El factorial de 5 es: \", fact);\n } % End of locals\n } % end of main\n} % end of Program")))
 (display "\n")
 
 ; P155 - La forma general  { return <cuerpo> }  sin ";", en un proc, en un
 ; lambda que se devuelve, en un proc de LOCALS y en main.            [RETURN] [PROCEDIMIENTOS] [LOCALS]
 ; Resultado: 9  y despues 15  y despues 24
-(display (evaluar-programa (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x } proc sumador = lambda (int n) { return lambda (int m) { return n + m } } } PROGRAM { proc main () { return LOCALS { proc triple = lambda (int x) { return x * 3 } } { print(cuadrado(3)); print(sumador(10)(5)); triple(8); } } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x } proc sumador = lambda (int n) { return lambda (int m) { return n + m } } } PROGRAM { proc main () { return LOCALS { proc triple = lambda (int x) { return x * 3 } } { print(cuadrado(3)); print(sumador(10)(5)); triple(8); } } }")))
 (display "\n")
 
 ; P156 - Con ";" y sin ";" se pueden mezclar en el mismo programa, y la
 ; recursion funciona igual.                                          [RETURN] [PROCEDIMIENTOS RECURSIVOS]
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc uno = lambda () { return 1; } proc fact = lambda (int n) { return if (n == 0) { uno() } else { n * fact(n - 1) } } } PROGRAM { proc main () { return fact(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc uno = lambda () { return 1; } proc fact = lambda (int n) { return if (n == 0) { uno() } else { n * fact(n - 1) } } } PROGRAM { proc main () { return fact(5); } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8329,31 +8424,31 @@ PROGRAM {
 ; P157 - Factorial recursivo del adendo (pag. 11), tal cual, con sus saltos de
 ; linea. El resultado se guarda en una variable de LOCALS.          [RETURN] [PROCEDIMIENTOS RECURSIVOS]
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS {\n proc factorial = lambda (int n) {\n if (n <= 1) {\n return 1;\n } else {\n return (n * factorial(n - 1));\n }\n }\n} PROGRAM { proc main () { return LOCALS { int resultado = factorial(5); } { resultado; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n proc factorial = lambda (int n) {\n if (n <= 1) {\n return 1;\n } else {\n return (n * factorial(n - 1));\n }\n }\n} PROGRAM { proc main () { return LOCALS { int resultado = factorial(5); } { resultado; }; } }")))
 (display "\n")
 
 ; P158 - Un if dentro de la rama del else: cada rama tiene su return. Los
 ; return tambien pueden ir sin ";".                                  [RETURN] [CONDICIONALES]
 ; Resultado: escribe positivo y cero, y da negativo
-(display (evaluar-programa (scan&parse "GLOBALS { proc signo = lambda (int n) { if (n > 0) { return \"positivo\" } else { if (n == 0) { return \"cero\" } else { return \"negativo\" } } } } PROGRAM { proc main () { return BLOCK { print(signo(3)); print(signo(0)); signo(-2); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc signo = lambda (int n) { if (n > 0) { return \"positivo\" } else { if (n == 0) { return \"cero\" } else { return \"negativo\" } } } } PROGRAM { proc main () { return BLOCK { print(signo(3)); print(signo(0)); signo(-2); }; } }")))
 (display "\n")
 
 ; P159 - main tambien puede tener un if con un return en cada rama, como el
 ; ejemplo de la edad del adendo.                                     [RETURN] [CONDICIONALES]
 ; Resultado: Mayor de edad
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { if (edad >= 18) { return \"Mayor de edad\"; } else { return \"Menor de edad\"; } } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { if (edad >= 18) { return \"Mayor de edad\"; } else { return \"Menor de edad\"; } } }")))
 (display "\n")
 
 ; P160 - Recursion mutua con if y return en las ramas, en procs de LOCALS, y
 ; un lambda guardado en una variable con el mismo cuerpo.            [RETURN] [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
 ; Resultado: True  y despues 7
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { void abs = lambda (int x) { if (x < 0) { return -x; } else { return x; } }; proc par = lambda (int n) { if (n == 0) { return True; } else { return impar(n - 1); } } proc impar = lambda (int n) { if (n == 0) { return False; } else { return par(n - 1); } } } { print(par(4)); abs(-7); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { void abs = lambda (int x) { if (x < 0) { return -x; } else { return x; } }; proc par = lambda (int n) { if (n == 0) { return True; } else { return impar(n - 1); } } proc impar = lambda (int n) { if (n == 0) { return False; } else { return par(n - 1); } } } { print(par(4)); abs(-7); }; } }")))
 (display "\n")
 
 ; P161 - La rama puede devolver un BLOCK, y la recursion llega a 1000 niveles
 ; igual que con  return if (...) { ... } else { ... }.               [RETURN] [BLOCK] [PROCEDIMIENTOS RECURSIVOS]
 ; Resultado: escribe rama si, da 20  y despues 1000
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { return BLOCK { print(\"rama si\"); n * 10; } } else { return 0; } } proc cuenta = lambda (int n) { if (n == 0) { return 0; } else { return 1 + cuenta(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f(2)); cuenta(1000); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { return BLOCK { print(\"rama si\"); n * 10; } } else { return 0; } } proc cuenta = lambda (int n) { if (n == 0) { return 0; } else { return 1 + cuenta(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f(2)); cuenta(1000); }; } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8365,34 +8460,34 @@ PROGRAM {
 ; P162 - Los dos ejemplos del adendo (pag. 11), tal cual, con sus saltos de
 ; linea: int resultado va despues del proc y lo llama.               [PROCEDIMIENTOS] [VARIABLES]
 ; Resultado: 16  y despues 120
-(display (evaluar-programa (scan&parse "GLOBALS {\n proc cuadrado = lambda (int x) {\n return x * x;\n }\n int resultado = cuadrado(4);\n} PROGRAM { proc main () { return resultado; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n proc cuadrado = lambda (int x) {\n return x * x;\n }\n int resultado = cuadrado(4);\n} PROGRAM { proc main () { return resultado; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS {\n proc factorial = lambda (int n) {\n if (n <= 1) {\n return 1;\n } else {\n return (n * factorial(n - 1));\n }\n }\n int resultado = factorial(5);\n} PROGRAM { proc main () { return resultado; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n proc factorial = lambda (int n) {\n if (n <= 1) {\n return 1;\n } else {\n return (n * factorial(n - 1));\n }\n }\n int resultado = factorial(5);\n} PROGRAM { proc main () { return resultado; } }")))
 (display "\n")
 
 ; P163 - En LOCALS una variable llama un proc del mismo LOCALS, escrito
 ; antes o despues de ella: "variables locales (tambien funciones)". [LOCALS] [PROCEDIMIENTOS]
 ; Resultado: 8  y despues 8
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc doble = lambda (int x) { return x * 2; } int r = doble(4); int s = triple(0) + 8; proc triple = lambda (int x) { return x * 3; } } { print(r); s; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc doble = lambda (int x) { return x * 2; } int r = doble(4); int s = triple(0) + 8; proc triple = lambda (int x) { return x * 3; } } { print(r); s; }; } }")))
 (display "\n")
 
 ; P164 - Un proc usa una variable escrita despues de el, y dos proc con
 ; recursion mutua tienen una variable en medio.                      [PROCEDIMIENTOS RECURSIVOS] [VARIABLES]
 ; Resultado: escribe 42 y False, y da 1
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda () { return base * 2; } int base = 21; proc par = lambda (int n) { if (n == 0) { return True; } else { return impar(n - 1); } } int k = 7; proc impar = lambda (int n) { if (n == 0) { return False; } else { return par(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f()); print(par(k)); 1; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda () { return base * 2; } int base = 21; proc par = lambda (int n) { if (n == 0) { return True; } else { return impar(n - 1); } } int k = 7; proc impar = lambda (int n) { if (n == 0) { return False; } else { return par(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f()); print(par(k)); 1; }; } }")))
 (display "\n")
 
 ; P165 - Las variables siguen en orden: cada una ve las anteriores, una
 ; variable de LOCALS puede usar la de afuera con el mismo nombre, y un proc
 ; que cambia una variable se puede llamar al declarar otra.          [VARIABLES] [LOCALS] [ASIGNACION]
 ; Resultado: 11  y despues 2
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; int c = 0; proc inc = lambda () { return c -> c + 1; } int x = inc(); int y = inc(); } PROGRAM { proc main () { return BLOCK { print(LOCALS { int a = a + 10; } { a; }); c; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; int c = 0; proc inc = lambda () { return c -> c + 1; } int x = inc(); int y = inc(); } PROGRAM { proc main () { return BLOCK { print(LOCALS { int a = a + 10; } { a; }); c; }; } }")))
 (display "\n")
 
 ; P166 - Una const escrita despues del proc que la usa, y un vector que un
 ; proc llena al declarar otra variable.                              [CONSTANTES] [VECTORES]
 ; Resultado: [9, 0]  y despues 101
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (int x) { return x + MAX; } const int MAX = 100; proc llenar = lambda (vector<int> v) { return set-vector(v, 0, 9); } vector<int> w = make-vector(2); int z = BLOCK { llenar(w); sumar(1); }; } PROGRAM { proc main () { return BLOCK { print(w); z; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (int x) { return x + MAX; } const int MAX = 100; proc llenar = lambda (vector<int> v) { return set-vector(v, 0, 9); } vector<int> w = make-vector(2); int z = BLOCK { llenar(w); sumar(1); }; } PROGRAM { proc main () { return BLOCK { print(w); z; }; } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8406,38 +8501,38 @@ PROGRAM {
 ; P167 - Los tres ejemplos del adendo (pag. 10), tal cual, con sus saltos
 ; de linea: el if, el if anidado y el switch.                        [CONDICIONALES] [SWITCH]
 ; Resultado: Mayor de edad,  Adolescente  y despues Detente
-(display (evaluar-programa (scan&parse "GLOBALS {\nint edad = 20;\n} PROGRAM { proc main () {\nreturn if (edad >= 18) {\n    \"Mayor de edad\"\n} else {\n    \"Menor de edad\"\n}\n} }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\nint edad = 20;\n} PROGRAM { proc main () {\nreturn if (edad >= 18) {\n    \"Mayor de edad\"\n} else {\n    \"Menor de edad\"\n}\n} }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS {\nint edad = 15;\n} PROGRAM { proc main () {\nreturn if (edad < 13) {\n    \"Nino\"\n} else {\n    if (edad < 18) {\n        \"Adolescente\"\n    } else {\n        \"Adulto\"\n    }\n}\n} }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\nint edad = 15;\n} PROGRAM { proc main () {\nreturn if (edad < 13) {\n    \"Nino\"\n} else {\n    if (edad < 18) {\n        \"Adolescente\"\n    } else {\n        \"Adulto\"\n    }\n}\n} }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS {\nstring color = \"rojo\";\n} PROGRAM { proc main () {\nreturn switch color {\n    case \"rojo\": {\n        \"Detente\"\n    }\n    case \"amarillo\": {\n        \"Precaucion\"\n    }\n    case \"verde\": {\n        \"Sigue\"\n    }\n    default: {\n        \"Color desconocido\"\n    }\n}\n} }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\nstring color = \"rojo\";\n} PROGRAM { proc main () {\nreturn switch color {\n    case \"rojo\": {\n        \"Detente\"\n    }\n    case \"amarillo\": {\n        \"Precaucion\"\n    }\n    case \"verde\": {\n        \"Sigue\"\n    }\n    default: {\n        \"Color desconocido\"\n    }\n}\n} }")))
 (display "\n")
 
 ; P168 - Una rama con varias expresiones da el valor de la ultima, con o
 ; sin ";" al final, y solo se ejecuta la rama elegida.               [CONDICIONALES]
 ; Resultado: escribe rama si, da Mayor de edad,  escribe si  y da 2
-(display (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { return if (edad >= 18) { print(\"rama si\"); \"Mayor de edad\" } else { \"Menor de edad\" }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int edad = 20; } PROGRAM { proc main () { return if (edad >= 18) { print(\"rama si\"); \"Mayor de edad\" } else { \"Menor de edad\" }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (False) { print(\"no\"); 1; } else { print(\"si\"); 2; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (False) { print(\"no\"); 1; } else { print(\"si\"); 2; }; } }")))
 (display "\n")
 
 ; P169 - En una rama se puede asignar y despues usar el nuevo valor, y la
 ; rama puede terminar en otro if.                                    [CONDICIONALES] [ASIGNACION]
 ; Resultado: 22  y despues escribe mayor a 5 y da mayor a 6
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return if (a > 5) { 100 } else { a -> a + 10; a * 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return if (a > 5) { 100 } else { a -> a + 10; a * 2 }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int x = 7; } PROGRAM { proc main () { return if (x > 5) { print(\"mayor a 5\"); if (x > 6) { \"mayor a 6\" } else { \"6\" } } else { \"chico\" }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int x = 7; } PROGRAM { proc main () { return if (x > 5) { print(\"mayor a 5\"); if (x > 6) { \"mayor a 6\" } else { \"6\" } } else { \"chico\" }; } }")))
 (display "\n")
 
 ; P170 - En el switch cada case y el default tienen varias expresiones, y
 ; solo se ejecutan las del case que coincide.                        [SWITCH]
 ; Resultado: escribe caso rojo, da Detente,  escribe dos, da 20  y escribe
 ; sin caso, da Color desconocido
-(display (evaluar-programa (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { print(\"caso rojo\"); \"Detente\" } case \"verde\": { print(\"caso verde\"); \"Sigue\" } default: { print(\"sin caso\"); \"Color desconocido\" } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { print(\"caso rojo\"); \"Detente\" } case \"verde\": { print(\"caso verde\"); \"Sigue\" } default: { print(\"sin caso\"); \"Color desconocido\" } }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int n = 2; } PROGRAM { proc main () { return switch n { case 1: { \"uno\"; } case 2: { print(\"dos\"); n * 10; } default: { 0 } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int n = 2; } PROGRAM { proc main () { return switch n { case 1: { \"uno\"; } case 2: { print(\"dos\"); n * 10; } default: { 0 } }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { string c = \"azul\"; } PROGRAM { proc main () { return switch c { case \"rojo\": { \"Detente\" } default: { print(\"sin caso\"); \"Color desconocido\" } }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { string c = \"azul\"; } PROGRAM { proc main () { return switch c { case \"rojo\": { \"Detente\" } default: { print(\"sin caso\"); \"Color desconocido\" } }; } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8451,17 +8546,17 @@ PROGRAM {
 ; negativo es verdadero, una resta que da 0 es falsa, y un while cuya
 ; condicion es un numero termina cuando llega a 0.                   [CONDICIONALES] [WHILE]
 ; Resultado: 2,  2,  1,  2,  1  y despues 0
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (0) { 1 } else { 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (0) { 1 } else { 2 }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (0.0) { 1 } else { 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (0.0) { 1 } else { 2 }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (-3) { 1 } else { 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (-3) { 1 } else { 2 }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (4 - 4) { 1 } else { 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (4 - 4) { 1 } else { 2 }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (\"a\" == \"a\") { 1 } else { 2 }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (\"a\" == \"a\") { 1 } else { 2 }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int c = 3; } PROGRAM { proc main () { return BLOCK { while (c) { c -> c - 1; } c; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int c = 3; } PROGRAM { proc main () { return BLOCK { while (c) { c -> c - 1; } c; }; } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8476,39 +8571,39 @@ PROGRAM {
 ; P172 - Un proc que vale otro proc, escrito antes o despues de el, con y
 ; sin ";", y un proc que vale lo que devuelve otro proc.             [PROCEDIMIENTOS] [TIPOS]
 ; Resultado: 2,  6  y despues 15
-(display (evaluar-programa (scan&parse "GLOBALS { proc g = f; proc f = lambda (int x) { return x + 1; } } PROGRAM { proc main () { return g(1); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc g = f; proc f = lambda (int x) { return x + 1; } } PROGRAM { proc main () { return g(1); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x * 2; } proc g = f int a = 3 } PROGRAM { proc main () { return g(a); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x * 2; } proc g = f int a = 3 } PROGRAM { proc main () { return g(a); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int a) { return lambda (int b) { return a + b; }; } proc sumar10 = sumador(10); } PROGRAM { proc main () { return sumar10(5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int a) { return lambda (int b) { return a + b; }; } proc sumar10 = sumador(10); } PROGRAM { proc main () { return sumar10(5); } }")))
 (display "\n")
 
 ; P173 - Parametros de tipo proc: uno, dos, y un lambda escrito en la
 ; llamada.                                                          [PROCEDIMIENTOS] [TIPOS DE LOS ARGUMENTOS]
 ; Resultado: 5,  11  y despues 36
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(f, 4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(f, 4); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc componer = lambda (proc f, proc g, int x) { return f(g(x)); } proc inc = lambda (int x) { return x + 1; } proc doble = lambda (int x) { return x * 2; } } PROGRAM { proc main () { return componer(inc, doble, 5); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc componer = lambda (proc f, proc g, int x) { return f(g(x)); } proc inc = lambda (int x) { return x + 1; } proc doble = lambda (int x) { return x * 2; } } PROGRAM { proc main () { return componer(inc, doble, 5); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(lambda (int z) { return z * z; }, 6); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (proc h, int y) { return h(y); } } PROGRAM { proc main () { return aplicar(lambda (int z) { return z * z; }, 6); } }")))
 (display "\n")
 
 ; P174 - Un proc se puede cambiar por otro con ->, guardar en una
 ; list<proc>, declarar en LOCALS a partir de otro y ser const.       [PROCEDIMIENTOS] [ASIGNACION] [LISTAS] [LOCALS] [CONSTANTES]
 ; Resultado: 200,  12,  9  y despues 9
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } proc g = lambda (int x) { return x * 100; } } PROGRAM { proc main () { return BLOCK { f -> g; f(2); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } proc g = lambda (int x) { return x * 100; } } PROGRAM { proc main () { return BLOCK { f -> g; f(2); }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc g = lambda (int x) { return x * 3; } list<proc> l = (f, g); proc h = head(tail(l)); } PROGRAM { proc main () { return h(4); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc g = lambda (int x) { return x * 3; } list<proc> l = (f, g); proc h = head(tail(l)); } PROGRAM { proc main () { return h(4); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc f = lambda (int x) { return x - 1; } proc g = f; } { g(10); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc f = lambda (int x) { return x - 1; } proc g = f; } { g(10); }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { const proc c = lambda (int x) { return x; } } PROGRAM { proc main () { return c(9); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { const proc c = lambda (int x) { return x; } } PROGRAM { proc main () { return c(9); } }")))
 (display "\n")
 
 ; P175 - El ejemplo de GLOBALS del enunciado (pag. 2), tal cual, con sus
 ; saltos de linea.                                                  [PROGRAMA] [PROCEDIMIENTOS]
 ; Resultado: 100
-(display (evaluar-programa (scan&parse "GLOBALS {\n   int a = 10;\n   float pi = 3.1415;\n   string nombre = \"Robinson\";\n   bool docente? = True;\n   void sinTipo = 5;\n   list<int> nums1 = (1, 2, 3);\n   list<float> nums2 = (1.5, 2.3, 3.8);\n   vector<int> nums3 = [1, 2, 3];\n   vector<float> nums4 = [1.5, 2.3, 3.8];\n   const int valor = 10;\n   const float valor2 = 20;\n   dict<string, int> edades = {\"Juan\": 25,\n       \"Ana\": 30};\n   dict<string, void> datos = {\"Nombre\": \"\n       Juan\", \"Edad\": 40, \"Casado\": True};\n\n   proc square = lambda (int x) {\n      return x * x;\n   }\n\n} PROGRAM{\n\n   proc main() {\n      return square(a);\n   }\n}")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\n   int a = 10;\n   float pi = 3.1415;\n   string nombre = \"Robinson\";\n   bool docente? = True;\n   void sinTipo = 5;\n   list<int> nums1 = (1, 2, 3);\n   list<float> nums2 = (1.5, 2.3, 3.8);\n   vector<int> nums3 = [1, 2, 3];\n   vector<float> nums4 = [1.5, 2.3, 3.8];\n   const int valor = 10;\n   const float valor2 = 20;\n   dict<string, int> edades = {\"Juan\": 25,\n       \"Ana\": 30};\n   dict<string, void> datos = {\"Nombre\": \"\n       Juan\", \"Edad\": 40, \"Casado\": True};\n\n   proc square = lambda (int x) {\n      return x * x;\n   }\n\n} PROGRAM{\n\n   proc main() {\n      return square(a);\n   }\n}")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8524,25 +8619,25 @@ PROGRAM {
 ; list, un int de LOCALS y un parametro que se llaman keys o values. [DICCIONARIOS] [VECTORES] [VARIABLES]
 ; Resultado: escribe [1.0, 2.5, 3.8] y da 2.5,  a,  escribe (1) y da 8,
 ; 42  y despues 5
-(display (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0, 2.5, 3.8]; } PROGRAM { proc main () { return BLOCK { print(values); ref-vector(values, 1); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0, 2.5, 3.8]; } PROGRAM { proc main () { return BLOCK { print(values); ref-vector(values, 1); }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { list<string> keys = (\"a\", \"b\"); } PROGRAM { proc main () { return head(keys); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<string> keys = (\"a\", \"b\"); } PROGRAM { proc main () { return head(keys); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"x\": 1}; } PROGRAM { proc main () { return BLOCK { print(values(d)); LOCALS { int values = 7; } { values + 1; }; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"x\": 1}; } PROGRAM { proc main () { return BLOCK { print(values(d)); LOCALS { int values = 7; } { values + 1; }; }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int values) { return values * 2; } } PROGRAM { proc main () { return f(21); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int values) { return values * 2; } } PROGRAM { proc main () { return f(21); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int values = 1; } PROGRAM { proc main () { return BLOCK { values -> values + 4; values; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int values = 1; } PROGRAM { proc main () { return BLOCK { values -> values + 4; values; }; } }")))
 (display "\n")
 
 ; P177 - keys(d) y values(d) del adendo 6 siguen funcionando: con set-dict,
 ; dentro de un proc, y con values-dict cuando values es un vector.   [DICCIONARIOS]
 ; Resultado: escribe (edad peso) y da (34 70),  (a b)  y despues (5)
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"peso\", 70); print(keys(d)); values(d); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"peso\", 70); print(keys(d)); values(d); }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc claves = lambda (dict<string, int> d) { return keys(d); } } PROGRAM { proc main () { return claves({\"a\": 1, \"b\": 2}); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc claves = lambda (dict<string, int> d) { return keys(d); } } PROGRAM { proc main () { return claves({\"a\": 1, \"b\": 2}); } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0]; dict<string, int> d = {\"x\": 5}; } PROGRAM { proc main () { return values-dict(d); } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0]; dict<string, int> d = {\"x\": 5}; } PROGRAM { proc main () { return values-dict(d); } }")))
 (display "\n")
 
 ;; ---------------------------------------------------------------------------
@@ -8556,29 +8651,78 @@ PROGRAM {
 ; P178 - El ejemplo del adendo 5 (pag. 7) tal cual, con nums en LOCALS y
 ; con nums en GLOBALS.                                              [ASIGNACION] [LISTAS]
 ; Resultado: (2 1)  y despues (2 1)
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS {\nlist<int> nums = make-list(1, empty);\n} {\nnums = make-list(2, nums);\nnums;\n}; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS {\nlist<int> nums = make-list(1, empty);\n} {\nnums = make-list(2, nums);\nnums;\n}; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS {\nlist<int> nums = make-list(1, empty);\n} PROGRAM { proc main () { return BLOCK {\nnums = make-list(2, nums);\nnums;\n}; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS {\nlist<int> nums = make-list(1, empty);\n} PROGRAM { proc main () { return BLOCK {\nnums = make-list(2, nums);\nnums;\n}; } }")))
 (display "\n")
 
 ; P179 - = en un BLOCK junto con ->, en el for y el while, en una rama del
 ; if, entre procs, un float que recibe un int y a = b = 3.           [ASIGNACION] [CICLOS] [PROCEDIMIENTOS]
-; Resultado: 20,  #t,  10,  3,  14,  30,  2,  escribe 3 y da 1
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; int b = 2; } PROGRAM { proc main () { return BLOCK { a = 10; b -> a * 2; b; }; } }")))
+; Resultado: 20,  True,  10,  3,  14,  30,  2,  escribe 3 y da 1
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 1; int b = 2; } PROGRAM { proc main () { return BLOCK { a = 10; b -> a * 2; b; }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 9; } PROGRAM { proc main () { return a == 9; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 9; } PROGRAM { proc main () { return a == 9; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int i = 0; int s = 0; } PROGRAM { proc main () { return BLOCK { for (i = 1; i <= 4; i = i + 1) { s = s + i; } s; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int i = 0; int s = 0; } PROGRAM { proc main () { return BLOCK { for (i = 1; i <= 4; i = i + 1) { s = s + i; } s; }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int c = 0; } PROGRAM { proc main () { return BLOCK { while (c < 3) { c = c + 1; } c; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int c = 0; } PROGRAM { proc main () { return BLOCK { while (c < 3) { c = c + 1; } c; }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 0; } PROGRAM { proc main () { return BLOCK { if (True) { a = 7; a * 2 } else { 0 }; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 0; } PROGRAM { proc main () { return BLOCK { if (True) { a = 7; a * 2 } else { 0 }; }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc g = lambda (int x) { return x * 10; } } PROGRAM { proc main () { return BLOCK { f = g; f(3); }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc g = lambda (int x) { return x * 10; } } PROGRAM { proc main () { return BLOCK { f = g; f(3); }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { float x = 1.5; } PROGRAM { proc main () { return BLOCK { x = 2; x; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { float x = 1.5; } PROGRAM { proc main () { return BLOCK { x = 2; x; }; } }")))
 (display "\n")
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 0; int b = 0; } PROGRAM { proc main () { return BLOCK { a = b = 3; print(b); a; }; } }")))
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { int a = 0; int b = 0; } PROGRAM { proc main () { return BLOCK { a = b = 3; print(b); a; }; } }")))
+(display "\n")
+
+;; ---------------------------------------------------------------------------
+;;  RESULTADO DE main COMO EN EL ENUNCIADO
+;; ---------------------------------------------------------------------------
+;; En los adendos el resultado se escribe # True, # False, [10, 30, 40] y
+;; (2 1). Lo que devuelve main se muestra con mostrar-valor, como print, y no
+;; como lo guarda Racket (#t, #f o la estructura del vector).
+
+; P180 - Los ejemplos de los adendos que dan un booleano, tal cual: empty?,
+; list?, dict? y vector? (pags. 7, 8 y 9), y un booleano dentro de una lista. [VALORES] [LISTAS] [DICCIONARIOS] [VECTORES]
+; Resultado: True,  False,  True,  False,  True,  False,  True,  False
+;            y despues (True False 3)
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return empty?(empty); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return empty?([1, 2, 3]); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return list?(empty); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return list?(42); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return dict?(d); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return dict?(42); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return vector?(v); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return vector?(42); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { list<void> l = (True, False, 3); } PROGRAM { proc main () { return l; } }")))
+(display "\n")
+
+; P181 - main devuelve un vector o un diccionario: los ejemplos del adendo 7
+; (pag. 9) tal cual, un vector vacio y el diccionario edades de la pag. 2. [VECTORES] [DICCIONARIOS]
+; Resultado: [10, 30, 40],  [10, -5, 20, 30, 40],  [10, 20, 30, 40],  [0, 0, 0],
+;            [],  {Juan: 25, Ana: 30}  y despues {}
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 1); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 1, -5); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return append-vector(v, 40); } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(3); } PROGRAM { proc main () { return v; } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(0); } PROGRAM { proc main () { return v; } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return edades; } }")))
+(display "\n")
+(mostrar-valor (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return d; } }")))
 (display "\n")
 
 
