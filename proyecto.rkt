@@ -56,7 +56,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   CONSTANTES ................... gramatica, ambiente, apply-env-constante?,
 ;;                                  evaluar-declaracion
 ;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
-;;                                  validar-tipo, procval (tipos de parametros)
+;;                                  validar-tipo, procval (tipos de parametros),
+;;                                  validar-argumentos (tipos de los argumentos)
 ;;   TIPOS COMPUESTOS ............. gramatica (list, vector, dict), vector-lf,
 ;;                                  diccionario, crear-vector, crear-diccionario,
 ;;                                  validar-tipo-compuesto, tipo-coincide?,
@@ -96,7 +97,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-expresion,
 ;;                                  evaluar-programa
 ;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-expresion,
-;;                                  evaluar-invocaciones, aplicar-procedimiento
+;;                                  evaluar-invocaciones, aplicar-procedimiento,
+;;                                  validar-argumentos
 ;;   PROCEDIMIENTOS RECURSIVOS .... gramatica, extender-ambiente-recursivo, iota,
 ;;                                  ambiente-de-declaraciones, evaluar-expresion
 ;;                                  (LOCALS) (recursion mutua incluida)
@@ -4095,6 +4097,44 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Revisa que cada argumento coincida con el tipo de su parametro, antes de
+; ejecutar el cuerpo del procedimiento. Al invocar, cada parametro es una
+; variable nueva cuyo valor inicial es el argumento, y el enunciado pide que
+; "al momento de la creacion de variables se debera verificar que el tipo de
+; dato indicado para una variable ... coincida con su valor inicial asignado.
+; En caso que no exista coincidencia, se debera lanzar algun mensaje de error".
+; Es la misma revision del interpretador de chequeo de tipos de clase
+; (Clase19): en type-of-application, si el operador tiene tipo
+; (t1 t2 ... tn -> t), "el tipo del i-esimo operando debe ser ti", y eso se
+; hace con  (for-each check-equal-type! rand-types arg-types rands).
+; Aqui los argumentos ya son valores, asi que en lugar de check-equal-type!
+; se usa validar-tipo, la misma que revisa las declaraciones; por eso un
+; parametro void acepta cualquier argumento y uno float acepta un entero.
+; Devuelve la lista de argumentos ya revisados.
+; Ejemplo: (validar-argumentos (list (tipo-entero)) '(21) '(x)) da (21).
+;          (validar-argumentos (list (tipo-entero)) '("hola") '(x)) da el error
+;          "La variable x es int y no puede guardar "hola"".
+(define validar-argumentos
+
+  ; Recibe las tres listas paralelas: los tipos de los parametros, los
+  ; argumentos ya evaluados y los nombres de los parametros.
+  ; Ejemplo: tipos = ((tipo-entero) (tipo-entero)), args = (3 4), parametros = (x y).
+  (lambda (tipos args parametros)
+
+    ; map con tres listas recorre las tres a la vez, como el for-each de
+    ; clase con rand-types, arg-types y rands: a validar-tipo le llega el
+    ; primer tipo con el primer argumento y el primer parametro, luego los
+    ; segundos, y asi. validar-tipo devuelve el mismo valor si el tipo
+    ; coincide, asi que map arma la lista de los argumentos revisados.
+    ; Ejemplo: tipos = ((tipo-entero) (tipo-cadena)), args = (3 "a") y
+    ;   parametros = (x s) dan (3 "a").
+    (map validar-tipo tipos args parametros)
+
+    )
+
+  )
+
+
 ; Ejecuta una closure con los valores de los argumentos.
 ; Ejemplo: la closure de doble con args = (21) da 42.
 (define aplicar-procedimiento
@@ -4120,12 +4160,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                    ; extendido con cada parametro ligado a su argumento. Cada
                    ; parametro queda con su tipo declarado y no es const (#f),
                    ; asi que se podra modificar dentro del procedimiento.
-                   ; Ejemplo: (x * 2) se evalua con x = 21 (int) y da 42.
+                   ; Antes de ligarlos, validar-argumentos revisa que cada
+                   ; argumento coincida con el tipo de su parametro.
+                   ; Ejemplo: (x * 2) se evalua con x = 21 (int) y da 42;
+                   ;   con x = "hola" da error antes de evaluar el cuerpo.
                    (evaluar-expresion cuerpo
                                       (extender-ambiente parametros
                                                          tipos
                                                          (map (lambda (parametro) #f) parametros)
-                                                         args
+                                                         (validar-argumentos tipos args parametros)
                                                          amb))
 
                    ; Si no coinciden, lanzamos un error, como en el Taller III.
@@ -4179,7 +4222,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Revisa que el valor de una variable coincida con el tipo que se declaro.
 ; Si coincide devuelve el mismo valor; si no, lanza un error.
 ; Se usa en los dos momentos que pide el enunciado: al declarar la variable
-; (evaluar-declaracion) y al modificarla con set (exp-asignacion).
+; (evaluar-declaracion) y al modificarla con set (exp-asignacion). Tambien al
+; invocar un procedimiento (validar-argumentos), porque cada parametro es una
+; variable nueva que se crea con el argumento como valor inicial.
 ; Ejemplo: int a = 10;  pasa, pero  int a = "hola";  y  set a -> True  dan error.
 (define validar-tipo
 
@@ -6261,6 +6306,34 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  TIPOS DE LOS ARGUMENTOS AL INVOCAR UN PROCEDIMIENTO
+;; ---------------------------------------------------------------------------
+;; Cada parametro es una variable nueva cuyo valor inicial es el argumento,
+;; asi que validar-argumentos lo revisa con validar-tipo, como una declaracion.
+
+; P130 - Un parametro float recibe enteros, igual que  const float valor2 = 20;
+; Resultado: 6
+(display (evaluar-programa (scan&parse "GLOBALS { proc area = lambda (float b, float h) { return ((b * h) / 2); } } PROGRAM { proc main () { return area(3, 4); } }")))
+(display "\n")
+
+; P131 - Un parametro void no se valida: recibe un numero y despues una cadena.
+; Resultado: (5 hola)
+(display (evaluar-programa (scan&parse "GLOBALS { proc mismo = lambda (void x) { return x; } } PROGRAM { proc main () { return (mismo(5), mismo(\"hola\")); } }")))
+(display "\n")
+
+; P132 - Un parametro list<int> recibe una lista de enteros, en cada llamada
+; recursiva.
+; Resultado: 6
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { (head(l) + sumar(tail(l))) }; } } PROGRAM { proc main () { return sumar((1, 2, 3)); } }")))
+(display "\n")
+
+; P133 - Un parametro sat recibe una instancia SAT.
+; Resultado: (satisfactible (#t #f))
+(display (evaluar-programa (scan&parse "GLOBALS { proc resolver = lambda (sat s) { return solve(s); } } PROGRAM { proc main () { return resolver(FNC 2 ((1) and (-2))); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -6511,5 +6584,30 @@ PROGRAM {
 ; X58 - Las primitivas de diccionarios solo reciben diccionarios.   [DICCIONARIOS]
 ; Resultado: keys: Debe recibir un diccionario y recibio (1 2)
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return keys((1, 2)); } }"))
+
+; X59 - Un argumento cadena para un parametro int.                 [INVOCACION DE PROCEDIMIENTOS] [TIPOS]
+; Resultado: validar-tipo: La variable x es int y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(\"hola\"); } }"))
+
+; X60 - Un argumento flotante para un parametro int.               [INVOCACION DE PROCEDIMIENTOS] [TIPOS]
+; Resultado: validar-tipo: La variable x es int y no puede guardar 2.5
+(evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(2.5); } }"))
+
+; X61 - Una lista de cadenas para un parametro list<int>.          [INVOCACION DE PROCEDIMIENTOS] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable l es list<int> y no puede guardar ("a" "b")
+(evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (list<int> l) { return if (empty?(l)) { 0 } else { (head(l) + sumar(tail(l))) }; } } PROGRAM { proc main () { return sumar((\"a\", \"b\")); } }"))
+
+; X62 - Un numero para un parametro sat.                           [INVOCACION DE PROCEDIMIENTOS] [INSTANCIAS SAT]
+; Resultado: validar-tipo: La variable s es sat y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { proc resolver = lambda (sat s) { return solve(s); } } PROGRAM { proc main () { return resolver(5); } }"))
+
+; X63 - Tambien se revisa en una llamada recursiva: f(1) pasa, pero adentro
+; f(True) le manda un booleano al parametro int.                    [PROCEDIMIENTOS RECURSIVOS] [TIPOS]
+; Resultado: validar-tipo: La variable n es int y no puede guardar #t
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { return if ((n == 0)) { 0 } else { f(True) }; } } PROGRAM { proc main () { return f(1); } }"))
+
+; X64 - Tambien en un procedimiento de LOCALS.                     [LOCALS] [TIPOS]
+; Resultado: validar-tipo: La variable c es string y no puede guardar 7
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc saludar = lambda (string c) { return (\"Hola \" concat c); } } { saludar(7); }; } }"))
 
 |#

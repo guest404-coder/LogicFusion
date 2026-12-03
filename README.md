@@ -20,7 +20,7 @@ expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **129 pruebas** y **58 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **133 pruebas** y **64 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -364,6 +364,34 @@ suministrando los argumentos correspondientes"*: `int resultado = cuadrado(4);`)
 - todos los ejemplos de `scan&parse`, las pruebas, los casos de error y este
   README se reescribieron con la sintaxis nueva; los resultados de las
   pruebas no cambiaron
+
+Validación del tipo de los argumentos al invocar un procedimiento:
+
+- al invocar, cada parámetro es una variable nueva cuyo valor inicial es el
+  argumento, y el enunciado pide que *"al momento de la creación de variables
+  se deberá verificar que el tipo de dato indicado para una variable ...
+  coincida con su valor inicial asignado"*. Antes solo se revisaba si después
+  se modificaba el parámetro con `set`; ahora se revisa al invocar
+- la función nueva `validar-argumentos` hace la misma revisión del
+  intérprete de chequeo de tipos de clase (Clase19): en `type-of-application`,
+  si el operador tiene tipo `(t1 t2 ... tn -> t)`, *"el tipo del i-ésimo
+  operando debe ser ti"*, y eso se hace con
+  `(for-each check-equal-type! rand-types arg-types rands)`. Aquí los
+  argumentos ya son valores, así que en lugar de `check-equal-type!` se usa
+  `validar-tipo`, la misma de las declaraciones, con `map` sobre las tres
+  listas paralelas (tipos, argumentos y nombres de los parámetros)
+- `aplicar-procedimiento` liga los parámetros con lo que devuelve
+  `validar-argumentos`, después de revisar que la cantidad de argumentos sea
+  la correcta. Como se usa `validar-tipo`, un parámetro `void` acepta
+  cualquier argumento y uno `float` acepta un entero
+- se revisa en toda invocación: en `GLOBALS`, en `LOCALS` y en cada llamada
+  recursiva
+- las pruebas `P130`–`P133` (un `float` que recibe enteros, un `void` que
+  recibe un número y una cadena, un `list<int>` en una función recursiva y un
+  `sat`) y los casos de error `X59`–`X64` (una cadena y un flotante para un
+  `int`, una lista de cadenas para un `list<int>`, un número para un `sat`,
+  una llamada recursiva con un booleano y un `proc` de `LOCALS`). Las pruebas
+  que ya existían dan los mismos resultados
 
 ### Sergio Andre Sánchez Ortiz
 
@@ -891,7 +919,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 2. Abrir `proyecto.rkt`.
 3. Presionar **Run**. En la ventana de abajo aparecen primero los 87 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 129 pruebas de la semántica. Para ver además los
+   resultados de las 133 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -1074,14 +1102,15 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Listas (adendo 5) | `P100`–`P109` | el literal `(1, 2, 3)`, `list<float>` con elementos que son expresiones, `empty` y `empty?`, `make-list`, `list?`, `head` y `tail`, `append`, `ref-list` y `length`, la inmutabilidad (las operaciones dan listas nuevas) y listas de listas |
 | Vectores (adendo 7) | `P110`–`P119` | los literales `[1, 2, 3]` y `[1.5, 2.3, 3.8]`, `vector?`, `make-vector` (con `0` y `False` según el tipo), `ref-vector`, `set-vector`, `append-vector`, `delete-val-vector`, `insert-val-vector`, que un procedimiento modifica el mismo vector y un `vector<void>`; cada una muestra el vector con `print`, como en el enunciado: `[10, 30, 40]` |
 | Diccionarios (adendo 6) | `P120`–`P129` | los dos diccionarios del enunciado (`{"Juan": 25, "Ana": 30}` y el `dict<string, void>`), `create-dict` y `dict?`, `ref-dict`, `set-dict` dos veces sobre la misma clave, `keys` y `values` (y `keys-dict` y `values-dict`), `append-dict`, `make-dict`, que un procedimiento modifica el mismo diccionario y claves `int`; cada una muestra el diccionario con `print`: `{Juan: 25, Ana: 30}` |
+| Tipos de los argumentos | `P130`–`P133` | un parámetro `float` que recibe enteros, un parámetro `void` que recibe un número y después una cadena, un parámetro `list<int>` en cada llamada recursiva y un parámetro `sat` que recibe una instancia |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 180 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 184 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124` y `P126`–`P128` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X58` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X64` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1143,6 +1172,12 @@ ventana de abajo después de presionar **Run**:
 | `X56` | `dict<string, int> edades = {"Juan": "veinte"}`: un valor no es `int` |
 | `X57` | `make-dict(("a", "b"), (1))`: las listas deben tener el mismo tamaño |
 | `X58` | `keys((1, 2))`: una lista no es un diccionario |
+| `X59` | `doble("hola")` con `doble = lambda (int x)`: el argumento no es `int` |
+| `X60` | `doble(2.5)`: un flotante tampoco es `int` |
+| `X61` | `sumar(("a", "b"))` con un parámetro `list<int>` |
+| `X62` | `resolver(5)` con un parámetro `sat` |
+| `X63` | `f(True)` en una llamada recursiva de `f = lambda (int n)` |
+| `X64` | `saludar(7)` con un parámetro `string`, en un `proc` de `LOCALS` |
 
 ## Estado actual
 
@@ -1202,14 +1237,14 @@ Lo que ya **funciona** del intérprete:
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
 | `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
-| Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes, al modificarlas con `set` y al invocar un procedimiento (`validar-argumentos` revisa cada argumento contra el tipo de su parámetro): `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
 | Representación de los tipos compuestos | cada uno con la estructura de Racket que le corresponde: `list<T>` es la lista misma; `vector<T>` (`vector-lf`) guarda sus elementos en un vector de Racket, dentro de una casilla que permite cambiar el tamaño; `dict<T,U>` (`diccionario`) guarda su lista de pares `(clave valor)` en una casilla que se puede cambiar |
 | Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve. Se valida al crearla (n positivo y literales entre 1 y n) |
 | `solve` | `resolver-sat` prueba las 2ⁿ asignaciones con recursión (primero `True`, después `False`) y se detiene en la primera que satisface todas las cláusulas; da `(satisfactible (...))` o `(insatisfactible ())`, no modifica nada y da error si no recibe una instancia SAT |
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 129 pruebas y 58 casos de error que cubren toda la semántica anterior |
+| Pruebas | 133 pruebas y 64 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
