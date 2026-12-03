@@ -79,12 +79,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  primitiva-relacional),
 ;;                                  aplicar-primitiva-aditiva,
 ;;                                  aplicar-primitiva-multiplicativa,
-;;                                  aplicar-primitiva-relacional, bool-a-numero
+;;                                  aplicar-primitiva-relacional, bool-a-numero,
+;;                                  revisar-numero (errores propios y division
+;;                                  entre cero)
 ;;   PARENTESIS Y LISTAS .......... gramatica (exp-parentesis,
 ;;                                  resto-agrupacion, resto-lista),
 ;;                                  evaluar-factor
 ;;   PRIMITIVAS DE CADENAS ........ gramatica (longitud y concatenar),
-;;                                  aplicar-primitiva-unaria,
+;;                                  aplicar-primitiva-unaria, revisar-cadena,
 ;;                                  aplicar-primitiva-dos-argumentos
 ;;   LISTAS ....................... gramatica (resto-lista, exp-vacia, primitivas
 ;;                                  unarias y de dos argumentos), evaluar-factor,
@@ -2272,8 +2274,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Dice con palabras que clase de valor es, para los mensajes de error. Un
 ; vector, un diccionario o un procedimiento se guardan como estructuras
 ; grandes, asi que de esos solo se dice la clase. string-append es la funcion
-; de Racket que pega varias cadenas en una sola.
-; Ejemplo: (describir-valor "hola") da "una cadena: \"hola\"" y
+; de Racket que pega varias cadenas en una sola. La usan las condiciones y
+; los errores de las operaciones (revisar-numero, revisar-cadena y
+; bool-a-numero).
+; Ejemplo: (describir-valor "hola") da "una cadena: \"hola\"",
+;   (describir-valor 20) da "un numero: 20" y
 ;   (describir-valor (crear-vector '(1 2))) da "un vector".
 (define describir-valor
 
@@ -2287,6 +2292,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Una cadena se muestra con sus comillas.
       ; Ejemplo: "a" da una cadena: "a".
       [(string? valor) (string-append "una cadena: \"" valor "\"")]
+
+      ; Un numero se muestra con number->string, que lo vuelve cadena.
+      ; Ejemplo: 20 da un numero: 20.
+      [(number? valor) (string-append "un numero: " (number->string valor))]
+
+      ; Un booleano se muestra como en LogicFusion.
+      ; Ejemplo: #t da un booleano: True.
+      [(boolean? valor) (if valor "un booleano: True" "un booleano: False")]
 
       ; Ejemplo: empty da una lista vacia.
       [(null? valor) "una lista vacia"]
@@ -2316,6 +2329,52 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Revisa que el valor de una operacion aritmetica sea un numero; si lo es lo
+; devuelve y si no lanza un error propio, con el nombre de la operacion, en
+; vez del error de Racket. El enunciado dice que las operaciones aritmeticas
+; son "Soportadas para int y float". Es como revisar-lista (LISTAS).
+; Ejemplo: (revisar-numero 'suma 4) da 4 y (revisar-numero 'suma "a") da
+;   el error  suma: Solo se aplica a numeros (int o float) y recibio una cadena: "a"
+(define revisar-numero
+
+  ; Recibe el nombre de la operacion (para el mensaje) y el valor.
+  ; Ejemplo: primitiva = suma y valor = "a".
+  (lambda (primitiva valor)
+
+    (if (number? valor)
+        valor
+        (eopl:error primitiva
+                    "Solo se aplica a numeros (int o float) y recibio ~a"
+                    (describir-valor valor)))
+
+    )
+
+  )
+
+
+; Revisa que el valor sea una cadena, para longitud y concatenar; si lo es lo
+; devuelve y si no lanza un error propio. El enunciado dice: "Cadenas: deben
+; soportar las primitivas longitud y concatenar".
+; Ejemplo: (revisar-cadena 'concatenar "x") da "x" y
+;   (revisar-cadena 'concatenar 20) da el error
+;   concatenar: Solo recibe cadenas y recibio un numero: 20
+(define revisar-cadena
+
+  ; Recibe el nombre de la primitiva (para el mensaje) y el valor.
+  ; Ejemplo: primitiva = concatenar y valor = 20.
+  (lambda (primitiva valor)
+
+    (if (string? valor)
+        valor
+        (eopl:error primitiva
+                    "Solo recibe cadenas y recibio ~a"
+                    (describir-valor valor)))
+
+    )
+
+  )
+
+
 ;; ============================================================================
 ;;  PRIMITIVAS BINARIAS
 ;; ============================================================================
@@ -2339,13 +2398,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo: en 7 + 2 llega (primitiva-suma).
     (cases primitiva-aditiva prim
 
-      ; Suma: el valor de la izquierda mas el de la derecha.
-      ; Ejemplo: 4 + 5 da 9 y 2.5 + 1 da 3.5.
-      (primitiva-suma () (+ valor1 valor2))
+      ; Suma: el valor de la izquierda mas el de la derecha. revisar-numero
+      ; revisa primero el de la izquierda y despues el de la derecha.
+      ; Ejemplo: 4 + 5 da 9, 2.5 + 1 da 3.5 y "a" + 1 da el error
+      ;   suma: Solo se aplica a numeros (int o float) y recibio una cadena: "a"
+      (primitiva-suma () (+ (revisar-numero 'suma valor1)
+                            (revisar-numero 'suma valor2)))
 
       ; Resta: el de la izquierda menos el de la derecha.
-      ; Ejemplo: 4 - -5 da 9.
-      (primitiva-resta () (- valor1 valor2))
+      ; Ejemplo: 4 - -5 da 9 y True - 1 da error.
+      (primitiva-resta () (- (revisar-numero 'resta valor1)
+                             (revisar-numero 'resta valor2)))
 
       )
 
@@ -2369,26 +2432,46 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (cases primitiva-multiplicativa prim
 
       ; Multiplicacion: el de la izquierda por el de la derecha.
-      ; Ejemplo: 3 * 7 da 21.
-      (primitiva-multiplicacion () (* valor1 valor2))
+      ; Ejemplo: 3 * 7 da 21 y (1, 2) * 2 da error.
+      (primitiva-multiplicacion () (* (revisar-numero 'multiplicacion valor1)
+                                      (revisar-numero 'multiplicacion valor2)))
 
       ; Division: el de la izquierda entre el de la derecha.
-      ; Ejemplo: 10 / 2 da 5 y 10 / 4 da 2.5.
+      ; Ejemplo: 10 / 2 da 5, 10 / 4 da 2.5 y 7 / 0 da error.
       (primitiva-division ()
 
-                          ; Si la division da exacta, devolvemos el resultado tal cual.
-                          ; Ejemplo: (/ 10 2) da 5, que es entero.
-                          (if (integer? (/ valor1 valor2))
+                          ; Primero se revisa que los dos sean numeros.
+                          ; Ejemplo: en 10 / 4 dividendo = 10 y divisor = 4.
+                          (let ((dividendo (revisar-numero 'division valor1))
+                                (divisor (revisar-numero 'division valor2)))
 
-                              ; Se devuelve el entero.
-                              ; Ejemplo: 5.
-                              (/ valor1 valor2)
+                            ; Si el divisor es cero (0 o 0.0) se da un error
+                            ; propio; zero? es la funcion de Racket que dice si
+                            ; un numero es cero.
+                            ; Ejemplo: 7 / 0 da  division: No se puede dividir entre cero: 7 / 0
+                            (if (zero? divisor)
 
-                              ; Si no, Racket daria una fraccion; exact->inexact la vuelve decimal.
-                              ; Ejemplo: (/ 10 4) daria 5/2 y queda 2.5.
-                              (exact->inexact (/ valor1 valor2))
+                                (eopl:error 'division
+                                            "No se puede dividir entre cero: ~s / ~s"
+                                            dividendo divisor)
 
-                              )
+                                ; Si la division da exacta, devolvemos el resultado tal cual.
+                                ; Ejemplo: (/ 10 2) da 5, que es entero.
+                                (if (integer? (/ dividendo divisor))
+
+                                    ; Se devuelve el entero.
+                                    ; Ejemplo: 5.
+                                    (/ dividendo divisor)
+
+                                    ; Si no, Racket daria una fraccion; exact->inexact la vuelve decimal.
+                                    ; Ejemplo: (/ 10 4) daria 5/2 y queda 2.5.
+                                    (exact->inexact (/ dividendo divisor))
+
+                                    )
+
+                                )
+
+                            )
 
                           )
 
@@ -2463,19 +2546,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; Mayor: True si el de la izquierda es mas grande.
       ; Ejemplo: 5 > 9 da #f y True > False da #t.
-      (primitiva-mayor () (> (bool-a-numero valor1) (bool-a-numero valor2)))
+      (primitiva-mayor () (> (bool-a-numero 'mayor valor1) (bool-a-numero 'mayor valor2)))
 
       ; Menor: True si el de la izquierda es mas pequeno.
       ; Ejemplo: 5 < 9 da #t y False < True da #t.
-      (primitiva-menor () (< (bool-a-numero valor1) (bool-a-numero valor2)))
+      (primitiva-menor () (< (bool-a-numero 'menor valor1) (bool-a-numero 'menor valor2)))
 
       ; Mayor o igual: True si el de la izquierda es mas grande o igual.
       ; Ejemplo: 18 >= 18 da #t y True >= True da #t.
-      (primitiva-mayor-igual () (>= (bool-a-numero valor1) (bool-a-numero valor2)))
+      (primitiva-mayor-igual () (>= (bool-a-numero 'mayor-igual valor1) (bool-a-numero 'mayor-igual valor2)))
 
       ; Menor o igual: True si el de la izquierda es mas pequeno o igual.
       ; Ejemplo: 7 <= 2 da #f y False <= 0.5 da #t.
-      (primitiva-menor-igual () (<= (bool-a-numero valor1) (bool-a-numero valor2)))
+      (primitiva-menor-igual () (<= (bool-a-numero 'menor-igual valor1) (bool-a-numero 'menor-igual valor2)))
 
       )
 
@@ -2487,18 +2570,35 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Funcion auxiliar de los relacionales: vuelve un booleano numero, con la
 ; regla del enunciado (0 es falso): False da 0 y True da 1. Los numeros se
 ; devuelven tal cual, asi que int y float siguen comparandose igual que antes.
-; Ejemplo: (bool-a-numero #t) da 1, (bool-a-numero #f) da 0 y (bool-a-numero 2.5) da 2.5.
+; Cualquier otro valor (una cadena, una lista...) da un error propio, porque
+; "Las comparaciones funcionan con int, bool y float".
+; Ejemplo: (bool-a-numero 'mayor #t) da 1, (bool-a-numero 'mayor 2.5) da 2.5
+;   y (bool-a-numero 'menor "a") da el error
+;   menor: Solo compara int, float y bool y recibio una cadena: "a"
 (define bool-a-numero
 
-  ; Recibe el valor que se va a comparar.
-  ; Ejemplo: valor = #t.
-  (lambda (valor)
+  ; Recibe el nombre de la comparacion (para el mensaje) y el valor.
+  ; Ejemplo: primitiva = mayor y valor = #t.
+  (lambda (primitiva valor)
 
-    ; Si es un booleano, True da 1 y False da 0; si no, se deja igual.
-    ; Ejemplo: #t da 1 y 7 da 7.
-    (if (boolean? valor)
-        (if valor 1 0)
-        valor)
+    ; Revisamos que clase de valor es.
+    (cond
+
+      ; Un booleano: True da 1 y False da 0.
+      ; Ejemplo: #t da 1.
+      [(boolean? valor) (if valor 1 0)]
+
+      ; Un numero se deja igual.
+      ; Ejemplo: 7 da 7.
+      [(number? valor) valor]
+
+      ; Cualquier otro valor no se puede comparar.
+      ; Ejemplo: "a" da error.
+      [else (eopl:error primitiva
+                        "Solo compara int, float y bool y recibio ~a"
+                        (describir-valor valor))]
+
+      )
 
     )
 
@@ -2523,16 +2623,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (cases primitiva-unaria prim
 
       ; add1: le suma 1 al numero.
-      ; Ejemplo: add1(4) da 5 y add1(2.5) da 3.5.
-      (primitiva-add1 () (+ valor 1))
+      ; Ejemplo: add1(4) da 5, add1(2.5) da 3.5 y add1("a") da error.
+      (primitiva-add1 () (+ (revisar-numero 'add1 valor) 1))
 
       ; sub1: le resta 1 al numero.
-      ; Ejemplo: sub1(4) da 3.
-      (primitiva-sub1 () (- valor 1))
+      ; Ejemplo: sub1(4) da 3 y sub1(True) da error.
+      (primitiva-sub1 () (- (revisar-numero 'sub1 valor) 1))
 
       ; longitud: cuenta los caracteres de la cadena.
-      ; Ejemplo: longitud("hola") da 4 y longitud("") da 0.
-      (primitiva-longitud () (string-length valor))
+      ; Ejemplo: longitud("hola") da 4, longitud("") da 0 y longitud(5) da
+      ;   el error  longitud: Solo recibe cadenas y recibio un numero: 5
+      (primitiva-longitud () (string-length (revisar-cadena 'longitud valor)))
 
       ; neg: invierte el valor de verdad, usando la regla de valor-verdadero?,
       ; asi que tambien necesita un numero o un booleano.
@@ -3227,8 +3328,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; concatenar(c1, c2): pega las dos cadenas en una sola, con
       ; string-append, la funcion de Racket que une cadenas (asi como
       ; longitud usa string-length).
-      ; Ejemplo: concatenar("hola ", "mundo") da "hola mundo".
-      (primitiva-concatenar () (string-append valor1 valor2))
+      ; Ejemplo: concatenar("hola ", "mundo") da "hola mundo" y
+      ;   concatenar("x", 20) da el error
+      ;   concatenar: Solo recibe cadenas y recibio un numero: 20
+      (primitiva-concatenar () (string-append (revisar-cadena 'concatenar valor1)
+                                              (revisar-cadena 'concatenar valor2)))
 
       ; ref-list(lst, pos): "Retorna el elemento almacenado en la posicion pos
       ; de la lista. Los indices comienzan en cero. Genera un error si la
@@ -8769,7 +8873,7 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { proc p = 5 } PROGRAM { proc main () { return p; } }"))
 
 ; X09 - Division entre cero.                                       [PRIMITIVAS BINARIAS]
-; Resultado: /: division by zero
+; Resultado: division: No se puede dividir entre cero: 5 / 0
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (5 / 0); } }"))
 
 ; X10 - Una variable existe desde que se evalua su declaracion: no se puede
@@ -8828,7 +8932,7 @@ PROGRAM {
 
 ; X22 - Los relacionales de orden solo funcionan con int, bool y float, como
 ; dice el enunciado: una cadena no se puede comparar con >.   [PRIMITIVAS BINARIAS]
-; Resultado: >: contract violation ... "hola"
+; Resultado: mayor: Solo compara int, float y bool y recibio una cadena: "hola"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"hola\" > 1); } }"))
 
 ; X23 - while con el cuerpo vacio: debe tener por lo menos una instruccion.   [WHILE]
@@ -9018,7 +9122,7 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { bool activo = True; } PROGRAM { proc main () { return -activo; } }"))
 
 ; X68 - concatenar solo recibe cadenas.                              [PRIMITIVAS DE CADENAS]
-; Resultado: string-append: contract violation ... 20
+; Resultado: concatenar: Solo recibe cadenas y recibio un numero: 20
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return concatenar(\"Edad: \", 20); } }"))
 
 ; X69 - (5) ya no es una lista: los parentesis solo agrupan, asi que es el
@@ -9134,5 +9238,24 @@ PROGRAM {
 ;            y la segunda: evaluar-expresion: La variable MAX es const y no se puede modificar
 (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { a = \"hola\"; a; }; } }"))
 (evaluar-programa (scan&parse "GLOBALS { const int MAX = 10; } PROGRAM { proc main () { return BLOCK { MAX = 20; MAX; }; } }"))
+
+; X93 - Las operaciones aritmeticas son "Soportadas para int y float": con
+; otro valor el error es propio (revisar-numero), no el de Racket.  [PRIMITIVAS BINARIAS]
+; Resultado: suma: Solo se aplica a numeros (int o float) y recibio una cadena: "a"
+;            y la segunda: resta: Solo se aplica a numeros (int o float) y recibio un booleano: True
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return \"a\" + 1; } }"))
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return True - 1; } }"))
+
+; X94 - longitud solo recibe una cadena y add1 un numero.          [PRIMITIVAS DE CADENAS] [PRIMITIVAS UNARIAS]
+; Resultado: longitud: Solo recibe cadenas y recibio un numero: 5
+;            y la segunda: add1: Solo se aplica a numeros (int o float) y recibio una cadena: "a"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return longitud(5); } }"))
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return add1(\"a\"); } }"))
+
+; X95 - Tampoco se divide entre 0.0 ni entre una operacion que da cero.  [PRIMITIVAS BINARIAS]
+; Resultado: division: No se puede dividir entre cero: 7 / 0.0
+;            y la segunda: division: No se puede dividir entre cero: 10 / 0
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 7 / 0.0; } }"))
+(evaluar-programa (scan&parse "GLOBALS { int b = 0; } PROGRAM { proc main () { return 10 / (b * 3); } }"))
 
 |#

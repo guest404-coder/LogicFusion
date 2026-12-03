@@ -864,6 +864,34 @@ El resultado de `main` se muestra como en el enunciado (`# True`,
   escritos encima de las pruebas ahora dicen `True`, `False`, `[...]` y
   `{...}`, y los valores de las pruebas no cambiaron
 
+Los errores de las operaciones tienen mensajes propios, como los demás
+errores del intérprete:
+
+- antes `"a" + 1`, `concatenar("x", 20)` y `7 / 0` daban error, pero con el
+  mensaje de Racket (`+: contract violation`, `string-append: contract
+  violation` y `/: division by zero`), y `7 / 0.0` daba `+inf.0`
+- `revisar-numero` revisa que el valor de una operación aritmética sea un
+  número, como pide el enunciado (*"Soportadas para int y float"*); si lo es
+  lo devuelve y si no da el error con el nombre de la operación. Es como
+  `revisar-lista`. La usan la suma, la resta, la multiplicación, la división,
+  `add1` y `sub1`: `"a" + 1` da *"suma: Solo se aplica a numeros (int o
+  float) y recibio una cadena: "a""*
+- `revisar-cadena` hace lo mismo para `longitud` y `concatenar`:
+  `concatenar("x", 20)` da *"concatenar: Solo recibe cadenas y recibio un
+  numero: 20"*
+- la división revisa el divisor con `zero?` antes de dividir: `7 / 0` da
+  *"division: No se puede dividir entre cero: 7 / 0"*. También `7 / 0.0`
+- `bool-a-numero` (los relacionales de orden) ahora recibe el nombre de la
+  comparación y da error propio si el valor no es `int`, `float` ni `bool`:
+  `"hola" > 1` da *"mayor: Solo compara int, float y bool y recibio una
+  cadena: "hola""*
+- `describir-valor` (la del error de las condiciones) ahora también describe
+  números y booleanos (`un numero: 20`, `un booleano: True`)
+- los casos de error `X09`, `X22` y `X68` ahora dicen el mensaje nuevo, y
+  se agregaron `X93` (`"a" + 1` y `True - 1`), `X94` (`longitud(5)` y
+  `add1("a")`) y `X95` (`7 / 0.0` y dividir entre `b * 3` con `b = 0`). Las
+  pruebas dan los mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1646,7 +1674,7 @@ cuatro, `P177` muestra cuatro (con lo que escribe `print`), `P176` muestra siete
 `P171` muestra seis, `P179` muestra nueve (con lo que escribe `print`),
 `P180` muestra nueve y `P181` muestra siete.
 
-Los casos de error `X01`–`X92` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X95` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1658,7 +1686,7 @@ ventana de abajo después de presionar **Run**:
 | `X06` | invocar un procedimiento con más argumentos de los que espera |
 | `X07` | invocar algo que no es un procedimiento |
 | `X08` | `proc p = 5`: una variable de tipo `proc` tiene que guardar un procedimiento |
-| `X09` | dividir entre cero |
+| `X09` | dividir entre cero: *"division: No se puede dividir entre cero: 5 / 0"* |
 | `X10` | `int a = b + 1; int b = 2;`: una variable existe desde que se evalúa su declaración |
 | `X11` | un programa sin la función principal `main`: error de sintaxis de SLLGEN |
 | `X12` | un `LOCALS` sin ninguna declaración local |
@@ -1671,7 +1699,7 @@ ventana de abajo después de presionar **Run**:
 | `X19` | darle una cadena con `->` a un parámetro `int` |
 | `X20` | un `BLOCK` sin ninguna expresión: error de sintaxis de SLLGEN |
 | `X21` | un `print()` sin argumentos: error de sintaxis de SLLGEN |
-| `X22` | comparar una cadena con `>`: los relacionales de orden solo funcionan con `int`, `bool` y `float` |
+| `X22` | comparar una cadena con `>`: los relacionales de orden solo funcionan con `int`, `bool` y `float` (mensaje propio de `bool-a-numero`) |
 | `X23` | un `while` con el cuerpo vacío: error de sintaxis de SLLGEN |
 | `X24` | un `for` sin su condición: error de sintaxis de SLLGEN |
 | `X25` | un `switch` sin `default`: error de sintaxis de SLLGEN |
@@ -1717,7 +1745,7 @@ ventana de abajo después de presionar **Run**:
 | `X65` | `a + 1 -> 5`: a la izquierda del `->` (o del `=`) solo puede ir una variable |
 | `X66` | `f(2) -> 5`: una invocación tampoco |
 | `X67` | `-activo` con `bool activo`: el menos unario solo se aplica a números |
-| `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas |
+| `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas (mensaje propio de `revisar-cadena`) |
 | `X69` | `list<int> l = (5);`: `(5)` es el número `5` agrupado, no una lista |
 | `X70` | `return while (...) { ... };`: el `while` es una instrucción y va dentro de un `BLOCK` o un `LOCALS` |
 | `X71` | `make-list("a", nums)` con `list<int> nums`: el elemento no es del tipo de los de la lista |
@@ -1742,6 +1770,9 @@ ventana de abajo después de presionar **Run**:
 | `X90` | `int r = g(1); proc g = f;`: un `proc` sin `lambda` se llena en orden, como una variable |
 | `X91` | `values(d)` cuando `values` es un vector: ese nombre ya no es la operación del diccionario (se usa `values-dict`) |
 | `X92` | `a = "hola"` con `int a` y `MAX = 20` con `const int MAX`: el `=` revisa el tipo y la `const` igual que el `->` |
+| `X93` | `"a" + 1` y `True - 1`: las operaciones aritméticas solo son para `int` y `float` (mensaje propio de `revisar-numero`) |
+| `X94` | `longitud(5)` y `add1("a")`: `longitud` solo recibe cadenas y `add1` solo números |
+| `X95` | `7 / 0.0` y `10 / (b * 3)` con `b = 0`: tampoco se divide entre `0.0` ni entre una operación que da cero |
 
 ## Estado actual
 
@@ -1785,7 +1816,7 @@ Lo que ya **funciona** del intérprete:
 | Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, los demás números y `True` son verdaderos, y cualquier otro valor da error porque la condición debe ser numérica |
 | Operaciones y precedencia | `evaluar-expresion` (relacionales), `evaluar-suma` (`+ -`) y `evaluar-producto` (`* /`), cada nivel con `evaluar-operaciones`, de izquierda a derecha; el menos unario cambia el signo de un número |
-| Primitivas binarias | `aplicar-primitiva-aditiva` (`+ -`), `aplicar-primitiva-multiplicativa` (`* /`) y `aplicar-primitiva-relacional` (`== != > < >= <=`); los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1) |
+| Primitivas binarias | `aplicar-primitiva-aditiva` (`+ -`), `aplicar-primitiva-multiplicativa` (`* /`) y `aplicar-primitiva-relacional` (`== != > < >= <=`); los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1). Con otro valor, o al dividir entre cero, el error es propio (`revisar-numero`, `revisar-cadena`), no el de Racket |
 | Primitivas unarias | `aplicar-primitiva-unaria` con las quince primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys-dict` y `values-dict` |
 | Diccionarios | el literal `{"Juan": 25}` y `make-dict` arman la lista de pares `(clave valor)` con claves únicas (`armar-pares`); al guardarlo en `dict<T,U>` se guardan `T` y `U`; `ref-dict` busca una clave (`buscar-par`), `set-dict` inserta o cambia (`poner-par`), `append-dict` agrega uno nuevo, todos revisan los tipos, y `keys` y `values` dan las listas en el mismo orden; son mutables y `print` los muestra como `{Juan: 25, Ana: 30}` |
 | Vectores | el literal `[1, 2, 3]` crea un `vector-lf` con sus elementos en un vector de Racket, guardado en una casilla; al guardarlo en `vector<T>` se guarda `T` y `make-vector` llena sus posiciones con el valor inicial de `T`; `ref-vector` y `set-vector` leen y escriben la posición directamente, mientras que `append-vector`, `delete-val-vector` e `insert-val-vector` cambian el tamaño y dejan un vector nuevo en la casilla; todas revisan la posición y el tipo, y `print` los muestra como `[10, 20, 30]` |
@@ -1813,7 +1844,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola, en una o varias líneas; el resultado de `main` sale como en el enunciado (`True`, `[10, 30, 40]`, `{Juan: 25}`) |
-| Pruebas | 181 pruebas y 92 casos de error que cubren toda la semántica anterior |
+| Pruebas | 181 pruebas y 95 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
