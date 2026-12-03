@@ -499,6 +499,33 @@ Ciclos `while` y `for` escritos como en el enunciado:
   `while (count <= max_num) { ... }` y
   `for (i -> 1; i <= num; i -> i + 1) { ... }`, sin `;` después de la `}`
 
+`make-list` y `append` revisan el tipo de los elementos, como pide el adendo
+de listas (*"Ambos deben tener elementos del mismo tipo"* y *"Las listas deben
+tener el mismo tipo de elementos"*):
+
+- antes `make-list("a", nums)` daba `("a" 1 2)` y `append((1, 2), ("x"))`
+  daba `(1 2 "x")` sin error; el error solo salía si el resultado se guardaba
+  en una variable `list<int>`
+- una lista de Racket no guarda el tipo con el que se declaró, así que
+  `tipo-de-elementos` lo averigua con su contenido: prueba con
+  `todos-coinciden?` los tipos que el enunciado permite en `list<T>`
+  (*"int, float, string, bool"*), en ese orden. Primero `int` y después
+  `float`, porque un `float` acepta enteros, como en `validar-tipo`. Si la
+  lista está vacía o mezcla tipos (una lista `void`) da `void`, que acepta
+  todo
+- `revisar-make-list` revisa con `tipo-coincide?` que el elemento nuevo sea
+  del tipo de los elementos de la lista, y `revisar-append` que los
+  elementos de una lista sean del tipo de los de la otra (en cualquiera de
+  los dos sentidos, así que `(1, 2)` se une con `(1.5, 2.5)`). Si no, lanzan
+  un error, como `check-equal-type!` del intérprete de chequeo de tipos de
+  clase. Usan `tipo-coincide?`, `todos-coinciden?` y `nombre-tipo`, las
+  mismas funciones de las declaraciones
+- las pruebas `P144`–`P147` (cadenas y booleanos, un entero en una lista de
+  `float`, la lista vacía como caso base de una función recursiva y una
+  lista `void` que mezcla tipos) y los casos de error `X71`–`X73` (una
+  cadena y un decimal en una lista de `int`, y `append` de una lista de
+  `int` con una de `string`). Las demás pruebas dan los mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1230,6 +1257,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `while` | `P71`–`P75` | el ejemplo del enunciado que cuenta hasta `max_num`, un factorial con `while` dentro de un procedimiento, una condición falsa desde el inicio, una condición `bool` que cambia el cuerpo y el `1` que devuelve |
 | `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
 | `while` y `for` sin `;` después de la `}` | `P141`–`P143` | el programa de iteración del enunciado, el `for` del adendo y el `while` del adendo escritos tal cual, y un `while` dentro de otro |
+| Tipo de los elementos en `make-list` y `append` | `P144`–`P147` | `make-list` con cadenas y con booleanos, un entero en una lista de `float` y una lista de `int` unida con una de `float`, la lista vacía como caso base de una función recursiva y una lista `void` que mezcla tipos |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1241,13 +1269,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Operaciones y precedencia | `P134`–`P140` | `2 + 3 * 4` da `14` y `(2 + 3) * 4` da `20`, izquierda a derecha (`10 - 4 - 3` y `100 / 10 / 4`), el área `base * height / 2` del enunciado, el menos unario (`-5 + 3`, `4-5`, `4 - -5`, `-x`), relacionales con operaciones a cada lado, `a ->9; b->True` y `longitud` de lo que da `concatenar` |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 211 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 217 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141` y `P143` usan `print` y ese texto
+`P137`–`P141`, `P143`, `P144` y `P145` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X70` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X73` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1321,6 +1349,9 @@ ventana de abajo después de presionar **Run**:
 | `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas |
 | `X69` | `list<int> l = (5);`: `(5)` es el número `5` agrupado, no una lista |
 | `X70` | `return while (...) { ... };`: el `while` es una instrucción y va dentro de un `BLOCK` o un `LOCALS` |
+| `X71` | `make-list("a", nums)` con `list<int> nums`: el elemento no es del tipo de los de la lista |
+| `X72` | `make-list(1.5, nums)` con `list<int> nums`: un decimal no entra en una lista de `int` |
+| `X73` | `append(a, b)` con `list<int> a` y `list<string> b`: las listas no tienen el mismo tipo de elementos |
 
 ## Estado actual
 
@@ -1367,7 +1398,7 @@ Lo que ya **funciona** del intérprete:
 | Primitivas unarias | `aplicar-primitiva-unaria` con las diecisiete primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys`, `values`, `keys-dict` y `values-dict` |
 | Diccionarios | el literal `{"Juan": 25}` y `make-dict` arman la lista de pares `(clave valor)` con claves únicas (`armar-pares`); al guardarlo en `dict<T,U>` se guardan `T` y `U`; `ref-dict` busca una clave (`buscar-par`), `set-dict` inserta o cambia (`poner-par`), `append-dict` agrega uno nuevo, todos revisan los tipos, y `keys` y `values` dan las listas en el mismo orden; son mutables y `print` los muestra como `{Juan: 25, Ana: 30}` |
 | Vectores | el literal `[1, 2, 3]` crea un `vector-lf` con sus elementos en un vector de Racket, guardado en una casilla; al guardarlo en `vector<T>` se guarda `T` y `make-vector` llena sus posiciones con el valor inicial de `T`; `ref-vector` y `set-vector` leen y escriben la posición directamente, mientras que `append-vector`, `delete-val-vector` e `insert-val-vector` cambian el tamaño y dejan un vector nuevo en la casilla; todas revisan la posición y el tipo, y `print` los muestra como `[10, 20, 30]` |
-| Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `head` y `tail` dan error con la lista vacía; son inmutables |
+| Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `make-list` y `append` revisan que los elementos sean del mismo tipo (`revisar-make-list` y `revisar-append`, con el tipo que da `tipo-de-elementos`); `head` y `tail` dan error con la lista vacía; son inmutables |
 | Cadenas | `longitud` (`string-length`) y `concatenar` (`string-append`), como pide el enunciado |
 | `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`, también dentro de listas), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
@@ -1391,7 +1422,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 140 pruebas y 69 casos de error que cubren toda la semántica anterior |
+| Pruebas | 147 pruebas y 73 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1399,6 +1430,12 @@ Lo que ya **funciona** del intérprete:
   Si el mismo vector o diccionario se guarda después en otra variable con
   otro tipo (por ejemplo `vector<void> w = v;`), sigue revisando con el tipo
   de la primera.
+- **Una lista no guarda el tipo con el que se declaró.** `make-list` y
+  `append` averiguan el tipo por sus elementos (`tipo-de-elementos`), así
+  que una `list<void>` cuyos elementos son todos del mismo tipo se revisa
+  como una lista de ese tipo: con `list<void> l = (1, 2);`,
+  `make-list("a", l)` da error. Si la lista `void` ya mezcla tipos, se le
+  puede agregar cualquier cosa.
 - **El interpretador muestra los vectores y los diccionarios como
   estructuras de Racket**; con `print` salen como en el enunciado,
   `[10, 20, 30]` y `{Juan: 25, Ana: 30}`.

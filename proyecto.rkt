@@ -2545,6 +2545,135 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Averigua de que tipo son los elementos de una lista. Una lista de Racket no
+; guarda el tipo con el que se declaro, asi que se mira su contenido: el
+; enunciado dice que en list<T> "T representa el tipo de dato de sus
+; elementos (int, float, string, bool)", y se prueba con todos-coinciden? en
+; ese orden. Primero int y despues float, porque un float acepta enteros
+; (como en validar-tipo): (1, 2.5) es una lista de float. Si la lista esta
+; vacia o sus elementos son de varios tipos (una lista void, que el enunciado
+; deja mezclar), da void, que acepta todo.
+; Ejemplo: (tipo-de-elementos '(1 2)) da (tipo-entero),
+;   (tipo-de-elementos '(1 2.5)) da (tipo-flotante) y
+;   (tipo-de-elementos '(1 "dos")) da (tipo-void).
+(define tipo-de-elementos
+
+  ; Recibe la lista ya revisada con revisar-lista.
+  ; Ejemplo: lst = (1 2).
+  (lambda (lst)
+
+    ; Revisamos los tipos uno por uno, como los case de un switch.
+    (cond
+
+      ; La lista vacia no tiene elementos con que comparar.
+      ; Ejemplo: empty da void.
+      [(null? lst) (tipo-void)]
+
+      ; Todos enteros.
+      ; Ejemplo: (1 2) da int.
+      [(todos-coinciden? (tipo-entero) lst) (tipo-entero)]
+
+      ; Todos numeros, con algun decimal.
+      ; Ejemplo: (1.5 2) da float.
+      [(todos-coinciden? (tipo-flotante) lst) (tipo-flotante)]
+
+      ; Todas cadenas.
+      ; Ejemplo: ("x" "y") da string.
+      [(todos-coinciden? (tipo-cadena) lst) (tipo-cadena)]
+
+      ; Todos booleanos.
+      ; Ejemplo: (#t #f) da bool.
+      [(todos-coinciden? (tipo-booleano) lst) (tipo-booleano)]
+
+      ; Elementos de varios tipos (o de otro tipo, como listas de listas):
+      ; void, que no revisa nada.
+      ; Ejemplo: (1 "dos" #t) da void.
+      [else (tipo-void)]
+
+      )
+
+    )
+
+  )
+
+
+; Revisa lo que pide el enunciado para make-list: "Ambos deben tener elementos
+; del mismo tipo". El elemento nuevo tiene que coincidir con el tipo de los
+; elementos de la lista, con tipo-coincide?, la misma funcion que revisa las
+; declaraciones. Si todo esta bien devuelve la lista y si no lanza un error,
+; como check-equal-type! del interpretador de chequeo de tipos de clase.
+; Ejemplo: (revisar-make-list 3 '(1 2)) da (1 2) y
+;   (revisar-make-list "a" '(1 2)) da error.
+(define revisar-make-list
+
+  ; Recibe el elemento nuevo y la lista.
+  ; Ejemplo: elem = "a", lst = (1 2).
+  (lambda (elem lst)
+
+    ; let guarda el tipo de los elementos de la lista para usarlo dos veces.
+    ; Ejemplo: (1 2) da int.
+    (let ((tipo-lista (tipo-de-elementos (revisar-lista 'make-list lst))))
+
+      (if (tipo-coincide? tipo-lista elem)
+
+          lst
+
+          ; nombre-tipo escribe el tipo como en el lenguaje.
+          ; Ejemplo: make-list: El elemento "a" no es de tipo int como los elementos de (1 2)
+          (eopl:error 'make-list
+                      "El elemento ~s no es de tipo ~a como los elementos de ~s"
+                      elem (nombre-tipo tipo-lista) lst)
+
+          )
+
+      )
+
+    )
+
+  )
+
+
+; Revisa lo que pide el enunciado para append: "Las listas deben tener el
+; mismo tipo de elementos". Sirve si los elementos de la segunda lista son
+; del tipo de los de la primera, o al reves: asi (1, 2) y (1.5, 2.5) se
+; pueden unir, porque un float acepta enteros. Una lista vacia o void se une
+; con cualquiera. Si todo esta bien devuelve la primera lista y si no lanza
+; un error.
+; Ejemplo: (revisar-append '(1 2) '(3 4)) da (1 2) y
+;   (revisar-append '(1 2) '("x")) da error.
+(define revisar-append
+
+  ; Recibe las dos listas.
+  ; Ejemplo: lst1 = (1 2), lst2 = ("x").
+  (lambda (lst1 lst2)
+
+    ; let guarda el tipo de los elementos de cada lista.
+    ; Ejemplo: (1 2) da int y ("x") da string.
+    (let ((tipo1 (tipo-de-elementos (revisar-lista 'append lst1)))
+          (tipo2 (tipo-de-elementos (revisar-lista 'append lst2))))
+
+      ; todos-coinciden? revisa cada elemento de una lista contra el tipo de
+      ; la otra. Con void (lista vacia o mezclada) siempre da #t.
+      ; Ejemplo: ("x") contra int da #f y (1 2) contra string tambien.
+      (if (or (todos-coinciden? tipo1 lst2)
+              (todos-coinciden? tipo2 lst1))
+
+          lst1
+
+          ; Ejemplo: append: Las listas (1 2) y ("x") no tienen el mismo tipo de elementos: int y string
+          (eopl:error 'append
+                      "Las listas ~s y ~s no tienen el mismo tipo de elementos: ~a y ~a"
+                      lst1 lst2 (nombre-tipo tipo1) (nombre-tipo tipo2))
+
+          )
+
+      )
+
+    )
+
+  )
+
+
 ; Hace la operacion de una primitiva de dos argumentos ya evaluados.
 ; Ejemplo: (aplicar-primitiva-dos-argumentos (primitiva-ref-list) '(10 20 30) 1) da 20.
 (define aplicar-primitiva-dos-argumentos
@@ -2557,16 +2686,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (cases primitiva-dos-argumentos prim
 
       ; make-list(elem, lst): "Construye una nueva lista agregando el elemento
-      ; elem al inicio de la lista lst", con cons.
-      ; Ejemplo: make-list(2, (1)) da (2 1).
-      (primitiva-make-list () (cons valor1 (revisar-lista 'make-list valor2)))
+      ; elem al inicio de la lista lst", con cons. Antes revisar-make-list
+      ; revisa que "Ambos deben tener elementos del mismo tipo".
+      ; Ejemplo: make-list(2, (1, 3)) da (2 1 3) y make-list("a", (1, 3)) da error.
+      (primitiva-make-list () (cons valor1 (revisar-make-list valor1 valor2)))
 
       ; append(lst1, lst2): "Concatena dos listas y retorna una nueva lista con
       ; los elementos de ambas". append es la funcion de Racket que une dos
       ; listas (la usa tambien el interpretador de chequeo de tipos de clase).
-      ; Ejemplo: append((1, 2), (3, 4)) da (1 2 3 4).
-      (primitiva-append () (append (revisar-lista 'append valor1)
-                                   (revisar-lista 'append valor2)))
+      ; Antes revisar-append revisa que "Las listas deben tener el mismo tipo
+      ; de elementos".
+      ; Ejemplo: append((1, 2), (3, 4)) da (1 2 3 4) y append((1, 2), ("x", "y")) da error.
+      (primitiva-append () (append (revisar-append valor1 valor2)
+                                   valor2))
 
       ; concatenar(c1, c2): pega las dos cadenas en una sola, con
       ; string-append, la funcion de Racket que une cadenas (asi como
@@ -7062,6 +7194,30 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; } PROGRAM { proc main () { return LOCALS { int total = 0; int j = 0; } { while (contador < 5) { print(\"Iteracion: \", contador); contador -> contador + 1; } contador -> 0; while (contador < 3) { j -> 0; while (j < 2) { total -> total + 1; j -> j + 1; } contador -> contador + 1; } total; }; } }")))
 (display "\n")
 
+; P144 - make-list con un elemento del mismo tipo que los de la lista, en
+; cadenas y en booleanos.                                           [LISTAS]
+; Resultado: (z a b)  y despues (#f #t #f)
+(display (evaluar-programa (scan&parse "GLOBALS { list<string> s = (\"a\", \"b\"); list<bool> b = (True, False); } PROGRAM { proc main () { return BLOCK { print(make-list(\"z\", s)); make-list(False, b); }; } }")))
+(display "\n")
+
+; P145 - Un float acepta enteros, igual que en las declaraciones: un entero
+; entra en una lista de float y una lista de int se une con una de float.   [LISTAS]
+; Resultado: (1 1.5 2.5)  y despues (1 2 1.5 2.5)
+(display (evaluar-programa (scan&parse "GLOBALS { list<float> f = (1.5, 2.5); } PROGRAM { proc main () { return BLOCK { print(make-list(1, f)); append((1, 2), f); }; } }")))
+(display "\n")
+
+; P146 - Una lista vacia se junta con cualquier tipo: es el caso base de las
+; funciones recursivas que arman listas.                           [LISTAS] [PROCEDIMIENTOS RECURSIVOS]
+; Resultado: (4 3 2 1)
+(display (evaluar-programa (scan&parse "GLOBALS { proc rango = lambda (int n) { return if (n == 0) { empty } else { make-list(n, rango(n - 1)) }; } } PROGRAM { proc main () { return append(empty, rango(4)); } }")))
+(display "\n")
+
+; P147 - Una lista void puede mezclar tipos, asi que make-list y append no la
+; revisan.                                                          [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: (#t 1 dos #f #f)
+(display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, \"dos\"); } PROGRAM { proc main () { return append(make-list(True, l), (False, False)); } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -7365,5 +7521,19 @@ PROGRAM {
 ; despues de return. Se escribe dentro de un BLOCK o de un LOCALS.   [WHILE]
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "while"
 (evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while (x < 3) { x -> x + 1; }; } }"))
+
+; X71 - make-list con un elemento de otro tipo: "Ambos deben tener elementos
+; del mismo tipo".                                                  [LISTAS]
+; Resultado: make-list: El elemento "a" no es de tipo int como los elementos de (1 2)
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = (1, 2); } PROGRAM { proc main () { return make-list(\"a\", nums); } }"))
+
+; X72 - Tampoco un decimal en una lista de int.                     [LISTAS]
+; Resultado: make-list: El elemento 1.5 no es de tipo int como los elementos de (1 2)
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = (1, 2); } PROGRAM { proc main () { return make-list(1.5, nums); } }"))
+
+; X73 - append con listas de tipos distintos: "Las listas deben tener el
+; mismo tipo de elementos".                                         [LISTAS]
+; Resultado: append: Las listas (1 2) y ("x" "y") no tienen el mismo tipo de elementos: int y string
+(evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); list<string> b = (\"x\", \"y\"); } PROGRAM { proc main () { return append(a, b); } }"))
 
 |#
