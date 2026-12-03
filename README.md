@@ -561,6 +561,37 @@ y a las variables `void` *"no se les debe hacer validación de tipo alguna"*:
   `X74`–`X75` (una `list<int>` vacía y un parámetro `list<int>`). Las demás
   pruebas dan los mismos resultados
 
+El `;` después del `return` es opcional, como en el enunciado: la forma
+general es `proc <nombre> = lambda(...) { return <cuerpo> }` (pág. 2) y los
+ejemplos de `BLOCK` (pág. 3), `LOCALS` (pág. 4) y de iteración (pág. 4)
+terminan el `return` en la `}` del `BLOCK` o del `LOCALS`, sin `;`:
+
+- antes los tres ejemplos, copiados tal cual del enunciado, daban error de
+  parsing (`looking for ";", found "}"`), y solo funcionaban agregándoles un
+  `;` que el enunciado no tiene
+- en la gramática, una regla nueva `<fin-return>`, igual a `<fin-ciclo>` del
+  `while` y el `for`: `return-con-punto-y-coma` se lleva el `;` y
+  `return-sin-punto-y-coma` no lee nada, como la regla vacía de
+  `resto-asignacion`. Se usa en los cuatro lugares donde hay un `return`:
+  los `proc` de `GLOBALS`, el `main`, el `lambda` y los `proc` de `LOCALS`.
+  No hay choque de LL(1): después del `return` solo puede venir la `}` que
+  cierra el cuerpo, y no empieza con `;`
+- en el árbol, `un-programa` y `exp-locals` reciben una lista más
+  (`fines-procs`, el `fin-return` de cada `proc`), `un-programa` recibe
+  además `fin-main` y `exp-procedimiento` recibe `fin`. Como el `;` no cambia
+  nada al evaluar, `evaluar-programa` y `evaluar-expresion` los reciben y no
+  los usan, igual que el `fin-ciclo` en `evaluar-instruccion`
+- con `;` sigue funcionando igual, así que todos los programas anteriores
+  dan los mismos resultados; también se pueden mezclar en un mismo programa.
+  `return 5;;` (dos `;`) y `return` sin expresión siguen dando error
+- los ejemplos `E97` y `E98` (un `return` sin y con `;`), las pruebas
+  `P152`–`P156` (los ejemplos de `BLOCK`, `LOCALS` e iteración del
+  enunciado copiados tal cual, con sus saltos de línea y sus comentarios con
+  `%`, la forma general sin `;` en un `proc`, un `lambda`, un `proc` de
+  `LOCALS` y `main`, y `;` mezclados con recursión) y los casos de error
+  `X76`–`X77` (`return 5;;` y `return` sin expresión). Las demás pruebas dan
+  los mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1294,6 +1325,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `while` y `for` sin `;` después de la `}` | `P141`–`P143` | el programa de iteración del enunciado, el `for` del adendo y el `while` del adendo escritos tal cual, y un `while` dentro de otro |
 | Tipo de los elementos en `make-list` y `append` | `P144`–`P147` | `make-list` con cadenas y con booleanos, un entero en una lista de `float` y una lista de `int` unida con una de `float`, la lista vacía como caso base de una función recursiva y una lista `void` que mezcla tipos |
 | Tipo declarado de la lista en `make-list` y `append` | `P148`–`P151` | `make-list("a", l)` y `append(l, ("x", "y"))` con `list<void> l = (1, 2)`, `make-list(1.5, f)` con `list<float> f = (1, 2)`, un parámetro `list<void>`, una `list<void>` de `LOCALS` cambiada con `->`, un `make-list` dentro de otro y una variable `void` que guarda una lista |
+| `return` sin `;` | `P152`–`P156` | los ejemplos de `BLOCK` (pág. 3), `LOCALS` (pág. 4) e iteración (pág. 4) del enunciado copiados tal cual (dan `100`, `33.6` y `120`), `{ return <cuerpo> }` sin `;` en un `proc`, en un `lambda` que se devuelve, en un `proc` de `LOCALS` y en `main`, y `return` con y sin `;` mezclados en un factorial recursivo |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1304,14 +1336,15 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Tipos de los argumentos | `P130`–`P133` | un parámetro `float` que recibe enteros, un parámetro `void` que recibe un número y después una cadena, un parámetro `list<int>` en cada llamada recursiva y un parámetro `sat` que recibe una instancia |
 | Operaciones y precedencia | `P134`–`P140` | `2 + 3 * 4` da `14` y `(2 + 3) * 4` da `20`, izquierda a derecha (`10 - 4 - 3` y `100 / 10 / 4`), el área `base * height / 2` del enunciado, el menos unario (`-5 + 3`, `4-5`, `4 - -5`, `-x`), relacionales con operaciones a cada lado, `a ->9; b->True` y `longitud` de lo que da `concatenar` |
 
-Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 224 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Los programas de las pruebas usan `proc main () { return ...; }`, menos
+`P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
+Al presionar **Run** salen 241 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150` y `P151` usan `print` y ese texto
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151` y `P152`–`P155` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X75` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X77` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1390,6 +1423,8 @@ ventana de abajo después de presionar **Run**:
 | `X73` | `append(a, b)` con `list<int> a` y `list<string> b`: las listas no tienen el mismo tipo de elementos |
 | `X74` | `make-list("a", nums)` con `list<int> nums = empty`: la lista vacía sigue siendo de `int` |
 | `X75` | `append(l, (True, True))` con un parámetro `list<int> l`: se revisa con el tipo del parámetro |
+| `X76` | `return 5;;`: el `;` después del `return` es opcional, pero solo puede ir uno |
+| `X77` | `{ return }`: el `return` necesita una expresión |
 
 ## Estado actual
 
@@ -1400,7 +1435,8 @@ Lo que ya se puede **escribir** en LogicFusion:
 | | |
 |---|---|
 | Especificación léxica | identificadores, enteros, flotantes, cadenas y comentarios con `%` |
-| Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp>; }` |
+| Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp> }` |
+| `return` | `{ return <exp> }` en `main`, en los `proc` y en los `lambda`; el `;` después de la expresión es opcional (`fin-return`), como en el enunciado |
 | Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
 | Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
@@ -1419,7 +1455,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 88 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 90 producciones |
 
 ### Semántica implementada
 
@@ -1460,7 +1496,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 151 pruebas y 75 casos de error que cubren toda la semántica anterior |
+| Pruebas | 156 pruebas y 77 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 

@@ -117,6 +117,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-factor
 ;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-factor,
 ;;                                  evaluar-programa
+;;   RETURN ....................... gramatica (fin-return: el ";" opcional
+;;                                  despues del return)
 ;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-factor,
 ;;                                  evaluar-invocaciones, aplicar-procedimiento,
 ;;                                  validar-argumentos
@@ -176,6 +178,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   el guion para la resta y sin parentesis obligatorios (count + 1,
 ;;   base * height / 2). La precedencia queda en la gramatica (exp-operacion,
 ;;   una-suma y un-producto).
+;;
+;; Return: YA HECHO como en el enunciado. El ";" despues de la expresion del
+;;   return es opcional (fin-return), porque la forma general es
+;;   { return <cuerpo> } y los ejemplos de BLOCK, LOCALS e iteracion
+;;   (pags. 3 y 4) terminan el return en la } sin ";".
 ;;
 ;; Secuenciacion: YA HECHA. LOCALS y BLOCK { <exp>; <exp>; } (exp-block),
 ;;   los dos con la misma evaluar-secuencia. El cuerpo es una lista de
@@ -294,7 +301,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <programa> ::= <un-programa>
 ;;
-;; <un-programa> ::= GLOBALS "{" {<declaracion>}* {<procedimiento>}* "}" PROGRAM "{" proc main "(" ")" "{" return <expresion> ; "}" "}"
+;; <un-programa> ::= GLOBALS "{" {<declaracion>}* {<procedimiento>}* "}" PROGRAM "{" proc main "(" ")" "{" return <expresion> <fin-return> "}" "}"
 ;;
 ;;
 ;; <declaracion> ::= <dec-variable>
@@ -304,7 +311,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <dec-constante> ::= const <tipo> <identificador> = <expresion> ;
 ;;
-;; <procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> ; "}"
+;; <procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> <fin-return> "}"
 ;;
 ;;
 ;; <tipo> ::= <tipo-entero>
@@ -408,7 +415,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
-;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> ; "}"
+;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> <fin-return> "}"
 ;;
 ;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <instruccion> {<instruccion>}* "}"
 ;;
@@ -449,6 +456,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <con-punto-y-coma> ::= ;
 ;;
 ;; <sin-punto-y-coma> ::=
+;;
+;;
+;; <fin-return> ::= <return-con-punto-y-coma>
+;;              ::= <return-sin-punto-y-coma>
+;;
+;; <return-con-punto-y-coma> ::= ;
+;;
+;; <return-sin-punto-y-coma> ::=
 ;;
 ;;
 ;; <resto-parentesis> ::= <resto-agrupacion>
@@ -691,14 +706,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ;; ---------------- PROCEDIMIENTOS Y PROCEDIMIENTOS RECURSIVOS -------------
 
     ; Despues de las variables vienen los procedimientos, escritos como pide el
-    ; enunciado:  proc <nombre> = lambda (<tipo> <parametro>, ...) { return <cuerpo>; }
+    ; enunciado:  proc <nombre> = lambda (<tipo> <parametro>, ...) { return <cuerpo> }
+    ; El ";" despues del return es opcional (ver FIN DE UN RETURN), tanto en
+    ; los proc como en el return de main.
     ; El segundo "(arbno ...)" los junta TODOS en un solo grupo, igual que el
     ; letrec de clase:  letrec {<id> ({<id>}*(,)) = <exp>}* in <exp>.
-    ; sllgen arma cuatro listas paralelas, una casilla por procedimiento:
+    ; sllgen arma cinco listas paralelas, una casilla por procedimiento:
     ;   nombres-procs     (par impar)
     ;   tipos-procs       ((tipo-entero) (tipo-entero))
     ;   parametros-procs  ((n) (n))
     ;   cuerpos-procs     (cuerpo-par cuerpo-impar)
+    ;   fines-procs       (fin-return-par fin-return-impar), el ";" opcional
     ; Como todos quedan en el mismo grupo, cada procedimiento ve a todos los
     ; demas: la recursion y la recursion mutua salen solas, sin programarlas.
     ; Las variables van primero y los proc despues porque sllgen es LL(1): si se
@@ -707,9 +725,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  GLOBALS { int a = 10; proc doble = lambda (int x) { return (x * 2); } } ...
     (programa ("GLOBALS" "{" (arbno declaracion)
                (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                      "{" "return" expresion ";" "}")
+                      "{" "return" expresion fin-return "}")
                "}"
-               "PROGRAM" "{" "proc" "main" "(" ")" "{" "return" expresion ";" "}" "}")
+               "PROGRAM" "{" "proc" "main" "(" ")" "{" "return" expresion fin-return "}" "}")
               un-programa)
 
     ;; ------------------------------- VARIABLES -------------------------------
@@ -990,7 +1008,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; una con los tipos y otra con los nombres.
     ; Ejemplo:  lambda (int x) { return (x * x); }
     (factor ("lambda" "(" (separated-list tipo identificador ",") ")"
-             "{" "return" expresion ";" "}")
+             "{" "return" expresion fin-return "}")
             exp-procedimiento)
 
     ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
@@ -1014,7 +1032,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  LOCALS { int x = 2; int y = 3; } { print(x); (x * y); }
     (factor ("LOCALS" "{" (arbno declaracion)
              (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                    "{" "return" expresion ";" "}")
+                    "{" "return" expresion fin-return "}")
              "}"
              "{" instruccion (arbno instruccion) "}")
             exp-locals)
@@ -1094,6 +1112,22 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                con-punto-y-coma)
     (fin-ciclo ()
                sin-punto-y-coma)
+
+    ;; ---------------------------- FIN DE UN RETURN ---------------------------
+
+    ; El ";" despues de la expresion del return. El enunciado escribe la forma
+    ; general sin ";":  proc <nombre> = lambda(...) { return <cuerpo> }  y en
+    ; los ejemplos de BLOCK, LOCALS e iteracion (pags. 3 y 4) el return termina
+    ; en la } del BLOCK o del LOCALS, sin ";". En otros ejemplos si lleva ";"
+    ; (return x * x;). Por eso es opcional, igual que fin-ciclo: si esta, se lo
+    ; lleva return-con-punto-y-coma; si no, return-sin-punto-y-coma no lee nada.
+    ; No hay choque de LL(1): despues del return solo puede venir la } que
+    ; cierra el cuerpo, y no empieza con ";".
+    ; Ejemplo:  { return x * x; }   y   { return BLOCK { print("x"); x * x; } }
+    (fin-return (";")
+                return-con-punto-y-coma)
+    (fin-return ()
+                return-sin-punto-y-coma)
 
     ;; -------------------------------- SWITCH ---------------------------------
 
@@ -4618,7 +4652,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ; Lambda: no se ejecuta nada, solo se arma la closure con el ambiente actual.
       ; Ejemplo: lambda (int x) { return (x * 2); } da (closure (list (tipo-entero)) '(x) <cuerpo> amb).
-      (exp-procedimiento (tipos parametros cuerpo)
+      ; fin es el fin-return (el ";" opcional despues del return): no cambia
+      ; nada al evaluar, asi que no se usa.
+      (exp-procedimiento (tipos parametros cuerpo fin)
 
                          ; La closure lleva los tipos, los parametros, el cuerpo y amb.
                          ; Ejemplo: tipos = ((tipo-entero)), parametros = (x).
@@ -4638,8 +4674,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; GLOBALS) y el cuerpo partido en la primera expresion y las demas.
       ; Ejemplo: LOCALS { int x = 2; } { print(x); x * 3; }  llega con
       ;   declaraciones = (int x = 2;), primera-exp = print(x), resto-exps = (x * 3).
+      ; fines-procs es la lista de fin-return de cada proc (el ";" opcional
+      ; despues del return): no cambia nada al evaluar, asi que no se usa.
       (exp-locals (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs
-                                 primera-exp resto-exps)
+                                 fines-procs primera-exp resto-exps)
 
                   ; El enunciado dice que LOCALS "debe contener por lo menos una
                   ; declaracion local": si no hay variables ni procedimientos, es un error.
@@ -5785,7 +5823,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (define evaluar-programa
 
   ; Recibe el arbol completo que armo scan&parse.
-  ; Ejemplo: (un-programa declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo).
+  ; Ejemplo: (un-programa declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs fines-procs cuerpo fin-main).
   (lambda (pgm)
 
     ; cases abre el programa; solo existe la variante un-programa.
@@ -5798,7 +5836,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ;   parametros-procs = ((n) (n)), cuerpos-procs = (cuerpo-par cuerpo-impar).
       ; tipos-procs se guarda en cada closure, para que los parametros queden en el
       ; ambiente con su tipo declarado.
-      (un-programa (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo)
+      ; fines-procs (el fin-return de cada proc) y fin-main (el del return de
+      ; main) son el ";" opcional despues del return: no cambian nada al
+      ; evaluar, asi que no se usan.
+      (un-programa (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs
+                                  fines-procs cuerpo fin-main)
 
                    ; Evaluamos el cuerpo de main en el ambiente final de GLOBALS.
                    ; Ejemplo: (a + 3) con a = 2 da 5.
@@ -5847,7 +5889,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-tres-argumentos> (E75-E76 y E86-E87), 3 de <instruccion>
 ;; (instruccion-while en E49, instruccion-for en E50 e instruccion-expresion
 ;; en E94) y 2 de <fin-ciclo> (sin-punto-y-coma en E95 y con-punto-y-coma en
-;; E96). E91 y E92 muestran la precedencia y el menos unario.
+;; E96) y 2 de <fin-return> (return-sin-punto-y-coma en E97 y
+;; return-con-punto-y-coma en E98). E91 y E92 muestran la precedencia y el
+;; menos unario.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -5882,8 +5926,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; E05 - <programa> -> un-programa, con procedimientos              [PROCEDIMIENTOS]
 ; Los proc van despues de las variables. No terminan en ";" porque el cuerpo
-; del lambda ya cierra con "}". En el arbol salen cuatro listas paralelas:
-; nombres (doble), tipos ((tipo-entero)), parametros ((x)) y cuerpos.
+; del lambda ya cierra con "}". En el arbol salen cinco listas paralelas:
+; nombres (doble), tipos ((tipo-entero)), parametros ((x)), cuerpos y
+; fines (return-con-punto-y-coma). El return de main tambien lleva su fin.
 (display (scan&parse "GLOBALS { int a = 5; proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(a); } }"))
 (display "\n")
 
@@ -6111,13 +6156,13 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 
 ; E45 - <factor> -> exp-locals, con variables                      [LOCALS]
-; En el arbol salen las declaraciones, cuatro listas vacias (no hay proc),
+; En el arbol salen las declaraciones, cinco listas vacias (no hay proc),
 ; la primera expresion del cuerpo y la lista con las demas.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { print(x); x * y; }; } }"))
 (display "\n")
 
 ; E46 - <factor> -> exp-locals, con un procedimiento recursivo      [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
-; Los proc de LOCALS salen en las mismas cuatro listas paralelas que en GLOBALS.
+; Los proc de LOCALS salen en las mismas cinco listas paralelas que en GLOBALS.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } { fact(5); }; } }"))
 (display "\n")
 
@@ -6416,6 +6461,16 @@ PROGRAM {
 ; E96 - <fin-ciclo> -> con-punto-y-coma: el ";" despues de la } tambien se
 ; acepta.                                                           [FOR]
 (display (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return BLOCK { for (i -> 1; i <= 3; i -> i + 1) { print(i); }; i; }; } }"))
+(display "\n")
+
+; E97 - <fin-return> -> return-sin-punto-y-coma, escrito como la forma
+; general del enunciado:  { return <cuerpo> }  sin ";" antes de la }.  [RETURN]
+(display (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x } } PROGRAM { proc main () { return cuadrado(3) } }"))
+(display "\n")
+
+; E98 - <fin-return> -> return-con-punto-y-coma: el ";" despues del return
+; tambien se acepta, como en  return x * x;                          [RETURN]
+(display (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x; } } PROGRAM { proc main () { return cuadrado(3); } }"))
 (display "\n")
 
 
@@ -7466,6 +7521,40 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { list<void> l = (1, 2); void x = (True, 3); } PROGRAM { proc main () { return BLOCK { print(make-list(\"a\", make-list(1, append(l, empty)))); make-list(\"z\", x); }; } }")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  RETURN SIN PUNTO Y COMA
+;; ---------------------------------------------------------------------------
+;; Los ejemplos de las paginas 3 y 4 del enunciado copiados tal cual, con sus
+;; saltos de linea y sus comentarios con %. El return termina en la } del
+;; BLOCK o del LOCALS, sin ";".
+
+; P152 - Ejemplo de BLOCK del enunciado (pag. 3), tal cual.          [RETURN] [BLOCK]
+; Resultado: escribe Bienvenidos a LogicFusion y Funcion square, y da 100
+(display (evaluar-programa (scan&parse "GLOBALS {\n int a = 10;\n proc square = lambda (int x) {\n return BLOCK {\n print(\"Funcion square\");\n x * x;\n }\n }\n } % End of Globals\nPROGRAM{\n proc main() {\n return BLOCK {\n print(\"Bienvenidos a LogicFusion\");\n square(a);\n }\n }\n}")))
+(display "\n")
+
+; P153 - Ejemplo de LOCALS del enunciado (pag. 4), tal cual.          [RETURN] [LOCALS]
+; Resultado: escribe las dos instrucciones del cuerpo y da 33.6
+(display (evaluar-programa (scan&parse "GLOBALS {\n float base = 10.5;\n proc triangle = lambda (float base, float height) {\n return LOCALS {\n float area = 0;\n float b = base;\n float h = height;\n } {\n print(\"Esta es la primera instruccion del cuerpo\");\n print(\"Esta es la segunda instruccion y la siguiente es la tercera\");\n area -> base * height / 2;\n area;\n } % end of locals returns the area\n } % end of triangle\n} % End of Globals\nPROGRAM{\n proc main() {\n return triangle(base, 6.4);\n }\n}")))
+(display "\n")
+
+; P154 - Ejemplo de iteracion del enunciado (pag. 4), tal cual.       [RETURN] [WHILE] [FOR]
+; Resultado: escribe Cuenta: 1 hasta Cuenta: 5 y El factorial de 5 es: 120, y da 120
+(display (evaluar-programa (scan&parse "GLOBALS {\n int max_num = 5;\n proc factorial = lambda (int num) {\n return LOCALS {\n int result = 1;\n int i = 1;\n } {\n for (i ->1; i <= num; i -> i+1) {\n result -> result * i;\n }\n result; % Retorna el factorial\n } % End of locals\n } % End factorial\n} % End globals\n\nPROGRAM {\n proc main() {\n return LOCALS {\n int count = 1;\n int fact = 0;\n } {\n while (count <= max_num) {\n print(\"Cuenta: \", count);\n count -> count + 1;\n }\n\n fact -> factorial(5);\n print(\"El factorial de 5 es: \", fact);\n } % End of locals\n } % end of main\n} % end of Program")))
+(display "\n")
+
+; P155 - La forma general  { return <cuerpo> }  sin ";", en un proc, en un
+; lambda que se devuelve, en un proc de LOCALS y en main.            [RETURN] [PROCEDIMIENTOS] [LOCALS]
+; Resultado: 9  y despues 15  y despues 24
+(display (evaluar-programa (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x } proc sumador = lambda (int n) { return lambda (int m) { return n + m } } } PROGRAM { proc main () { return LOCALS { proc triple = lambda (int x) { return x * 3 } } { print(cuadrado(3)); print(sumador(10)(5)); triple(8); } } }")))
+(display "\n")
+
+; P156 - Con ";" y sin ";" se pueden mezclar en el mismo programa, y la
+; recursion funciona igual.                                          [RETURN] [PROCEDIMIENTOS RECURSIVOS]
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS { proc uno = lambda () { return 1; } proc fact = lambda (int n) { return if (n == 0) { uno() } else { n * fact(n - 1) } } } PROGRAM { proc main () { return fact(5); } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -7792,5 +7881,13 @@ PROGRAM {
 ; X75 - Lo mismo con un parametro list<int>.                        [LISTAS] [PROCEDIMIENTOS]
 ; Resultado: append: Las listas (1 2) y (#t #t) no tienen el mismo tipo de elementos: int y bool
 (evaluar-programa (scan&parse "GLOBALS { proc unir = lambda (list<int> l) { return append(l, (True, True)); } } PROGRAM { proc main () { return unir((1, 2)); } }"))
+
+; X76 - El ";" despues del return es opcional, pero solo puede ir uno.   [RETURN]
+; Resultado: parsing: at line 1: looking for "}", found literal-string... ";"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return 5;; } }"))
+
+; X77 - El return necesita una expresion: { return } no es valido.      [RETURN]
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with literal-string... "}"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return } }"))
 
 |#
