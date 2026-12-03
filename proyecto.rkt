@@ -61,8 +61,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  diccionario, crear-vector, crear-diccionario,
 ;;                                  validar-tipo-compuesto, tipo-coincide?,
 ;;                                  nombre-tipo
-;;   PRIMITIVAS BINARIAS .......... gramatica, aplicar-primitiva-binaria, bool-a-numero,
+;;   PRIMITIVAS BINARIAS .......... gramatica (exp-parentesis, resto-binaria),
+;;                                  aplicar-primitiva-binaria, bool-a-numero,
 ;;                                  evaluar-expresion
+;;   LISTAS ....................... gramatica (resto-lista, exp-vacia, primitivas
+;;                                  unarias y de dos argumentos), evaluar-expresion,
+;;                                  aplicar-primitiva-unaria, revisar-lista,
+;;                                  aplicar-primitiva-dos-argumentos
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-expresion
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
@@ -114,9 +119,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * list<T>, vector<T>, dict<T,U>   YA HECHOS (tipo-lista, tipo-vector,
 ;;     tipo-diccionario y su validacion en validar-tipo)
 ;;
-;; Literales de datos compuestos (faltan; los valores ya tienen su forma:
-;; listas de Racket, vector-lf y diccionario)
-;;   * lista        (1, 2, 3)
+;; Literales de datos compuestos (los valores ya tienen su forma: listas de
+;; Racket, vector-lf y diccionario)
+;;   * lista        (1, 2, 3)   YA HECHO (exp-parentesis con resto-lista)
 ;;   * vector       [1, 2, 3]
 ;;   * diccionario  {"Juan": 25, "Ana": 30}
 ;;
@@ -143,7 +148,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; Primitivas nuevas
 ;;   * de listas: empty?, empty, make-list, list?, head, tail, append,
-;;     ref-list y length
+;;     ref-list y length   YA HECHAS
 ;;   * de vectores y diccionarios: las que se propongan
 ;;   (print con varios argumentos YA ESTA HECHO: print("Cuenta : ", count))
 ;;
@@ -193,8 +198,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ----------------------------------------------------------------------------
 ;;
 ;;   * La lista (1, 2, 3) arranca con el mismo token que la primitiva binaria
-;;     (a + b). Habra que darle a la lista un arranque propio, por ejemplo
-;;     lista(1, 2, 3).
+;;     (a + b). RESUELTO sin cambiar la sintaxis del enunciado: las dos
+;;     comparten el comienzo "(" <expresion> (exp-parentesis) y lo que sigue
+;;     (resto-parentesis) decide si es una operacion o una lista.
 ;;   * En el for, la inicializacion "i->1" y la condicion "i <= num" arrancan
 ;;     las dos con un identificador; se separan por posicion, no por token.
 ;;     (Con la asignacion escrita como  set i -> 1  este choque ya no ocurre.)
@@ -258,8 +264,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-falso>
 ;;             ::= <exp-variable>
 ;;             ::= <exp-asignacion>
-;;             ::= <exp-primitiva-binaria>
+;;             ::= <exp-parentesis>
+;;             ::= <exp-vacia>
 ;;             ::= <exp-primitiva-unaria>
+;;             ::= <exp-primitiva-dos-argumentos>
 ;;             ::= <exp-condicional>
 ;;             ::= <exp-procedimiento>
 ;;             ::= <exp-aplicacion>
@@ -283,9 +291,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-asignacion> ::= set <identificador> -> <expresion>
 ;;
-;; <exp-primitiva-binaria> ::= ( <expresion> <primitiva-binaria> <expresion> )
+;; <exp-parentesis> ::= ( <expresion> <resto-parentesis>
+;;
+;; <exp-vacia> ::= empty
 ;;
 ;; <exp-primitiva-unaria> ::= <primitiva-unaria> ( <expresion> )
+;;
+;; <exp-primitiva-dos-argumentos> ::= <primitiva-dos-argumentos> ( <expresion> , <expresion> )
 ;;
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
@@ -311,6 +323,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <clausula> ::= <una-clausula>
 ;;
 ;; <una-clausula> ::= ( <numero> {or <numero>}* )
+;;
+;;
+;; <resto-parentesis> ::= <resto-binaria>
+;;                    ::= <resto-lista>
+;;
+;; <resto-binaria> ::= <primitiva-binaria> <expresion> )
+;;
+;; <resto-lista> ::= {, <expresion>}* )
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -353,6 +373,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-longitud>
 ;;                    ::= <primitiva-negacion>
 ;;                    ::= <primitiva-solve>
+;;                    ::= <primitiva-vacia?>
+;;                    ::= <primitiva-lista?>
+;;                    ::= <primitiva-head>
+;;                    ::= <primitiva-tail>
+;;                    ::= <primitiva-length>
 ;;
 ;; <primitiva-add1> ::= add1
 ;;
@@ -363,6 +388,27 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-negacion> ::= neg
 ;;
 ;; <primitiva-solve> ::= solve
+;;
+;; <primitiva-vacia?> ::= empty?
+;;
+;; <primitiva-lista?> ::= list?
+;;
+;; <primitiva-head> ::= head
+;;
+;; <primitiva-tail> ::= tail
+;;
+;; <primitiva-length> ::= length
+;;
+;;
+;; <primitiva-dos-argumentos> ::= <primitiva-make-list>
+;;                            ::= <primitiva-append>
+;;                            ::= <primitiva-ref-list>
+;;
+;; <primitiva-make-list> ::= make-list
+;;
+;; <primitiva-append> ::= append
+;;
+;; <primitiva-ref-list> ::= ref-list
 ;;
 ;;
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
@@ -580,13 +626,44 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (expresion ("set" identificador "->" expresion)
                exp-asignacion)
 
-    ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
+    ;; ------------------- PRIMITIVAS BINARIAS Y LISTAS ------------------------
 
-    ; Operacion de dos operandos, en notacion infija y SIEMPRE entre parentesis.
-    ; Los parentesis son obligatorios para que la gramatica siga siendo LL(1).
-    ; Ejemplos:  (x * x)    (base + height)    (count <= max_num)
-    (expresion ("(" expresion primitiva-binaria expresion ")")
-               exp-primitiva-binaria)
+    ; Todo lo que empieza con "(": una primitiva binaria como (a + b) o una
+    ; lista como (1, 2, 3), que es como el enunciado escribe las listas.
+    ; Las dos empiezan con "(" y una expresion, y sllgen (LL(1)) tiene que
+    ; decidir con el primer token cual regla usar; por eso las dos comparten
+    ; el comienzo "(" <expresion> y lo que viene despues (resto-parentesis)
+    ; decide: si sigue una primitiva binaria es una operacion; si sigue una
+    ; coma o el ")" es una lista. Asi se factoriza el prefijo comun para que la
+    ; gramatica siga siendo LL(1).
+    ; Ejemplos:  (x * x)    (count <= max_num)    (1, 2, 3)    (5)
+    (expresion ("(" expresion resto-parentesis)
+               exp-parentesis)
+
+    ; Lo que sigue despues de "(" <expresion> en una primitiva binaria: la
+    ; primitiva, la expresion de la derecha y el ")". Los parentesis son
+    ; obligatorios, como antes.
+    ; Ejemplo:  en (a + b) es  + b )
+    (resto-parentesis (primitiva-binaria expresion ")")
+                      resto-binaria)
+
+    ; Lo que sigue despues de "(" <expresion> en una lista: cero o mas
+    ; ", <expresion>" y el ")". Con cero queda una lista de un solo elemento.
+    ; Ejemplos:  en (1, 2, 3) es  , 2 , 3 )      en (5) es  )
+    (resto-parentesis ((arbno "," expresion) ")")
+                      resto-lista)
+
+    ;; -------------------------------- LISTAS ---------------------------------
+
+    ; empty: la lista vacia, como en el adendo de listas del enunciado.
+    ; Ejemplo:  list<int> nums = empty;
+    (expresion ("empty") exp-vacia)
+
+    ; Primitivas de dos argumentos, en notacion prefija: nombre y entre
+    ; parentesis los dos argumentos separados por coma, como en el adendo.
+    ; Ejemplos:  make-list(1, empty)    append(a, b)    ref-list(nums, 1)
+    (expresion (primitiva-dos-argumentos "(" expresion "," expresion ")")
+               exp-primitiva-dos-argumentos)
 
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
@@ -792,6 +869,40 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; primitiva denominada solve" con la forma solve(<instancia-sat>), asi que
     ; es una primitiva unaria mas. Ejemplo:  solve(x)
     (primitiva-unaria ("solve") primitiva-solve)
+
+    ;; --------------------- PRIMITIVAS UNARIAS DE LISTAS ----------------------
+    ; Las primitivas de listas del adendo que reciben un solo argumento.
+    ; sllgen reconoce empty? y list? como palabras reservadas aunque tengan "?",
+    ; igual que el zero? de los interpretadores de clase.
+
+    ; empty?(lst): True si la lista esta vacia. Ejemplo:  empty?(nums)
+    (primitiva-unaria ("empty?") primitiva-vacia?)
+
+    ; list?(x): True si el valor es una lista. Ejemplo:  list?(nums)
+    (primitiva-unaria ("list?") primitiva-lista?)
+
+    ; head(lst): el primer elemento. Ejemplo:  head(nums)
+    (primitiva-unaria ("head") primitiva-head)
+
+    ; tail(lst): la lista sin el primer elemento. Ejemplo:  tail(nums)
+    (primitiva-unaria ("tail") primitiva-tail)
+
+    ; length(lst): cuantos elementos tiene. Ejemplo:  length(nums)
+    (primitiva-unaria ("length") primitiva-length)
+
+    ;; ----------------- PRIMITIVAS DE DOS ARGUMENTOS (LISTAS) -----------------
+
+    ; make-list(elem, lst): una lista nueva con elem al inicio de lst.
+    ; Ejemplo:  make-list(1, empty)
+    (primitiva-dos-argumentos ("make-list") primitiva-make-list)
+
+    ; append(lst1, lst2): una lista nueva con los elementos de las dos.
+    ; Ejemplo:  append(a, b)
+    (primitiva-dos-argumentos ("append") primitiva-append)
+
+    ; ref-list(lst, pos): el elemento de la posicion pos, contando desde 0.
+    ; Ejemplo:  ref-list(nums, 1)
+    (primitiva-dos-argumentos ("ref-list") primitiva-ref-list)
 
     )
   )
@@ -1516,6 +1627,109 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                        )
 
+      ;; --------------------------------- LISTAS --------------------------------
+
+      ; empty?(lst): True si es la lista vacia. null? (de clase) dice si una
+      ; lista esta vacia; list? es la funcion de Racket que dice si algo es una
+      ; lista. Si el valor no es una lista, no esta vacia: da False.
+      ; Ejemplo: empty?(empty) da #t y empty?((1, 2)) da #f.
+      (primitiva-vacia? () (and (list? valor) (null? valor)))
+
+      ; list?(x): True si el valor es una lista. Los vectores, los diccionarios
+      ; y las instancias SAT son otras estructuras, asi que dan False.
+      ; Ejemplo: list?(empty) da #t y list?(42) da #f.
+      (primitiva-lista? () (list? valor))
+
+      ; head(lst): el primer elemento, con car. "Genera un error si la lista
+      ; esta vacia".
+      ; Ejemplo: head((10, 20, 30)) da 10.
+      (primitiva-head ()
+                      (if (null? (revisar-lista 'head valor))
+                          (eopl:error 'head "La lista esta vacia")
+                          (car valor)))
+
+      ; tail(lst): una lista nueva con todos menos el primero, con cdr.
+      ; "Genera un error si la lista esta vacia".
+      ; Ejemplo: tail((10, 20, 30)) da (20 30).
+      (primitiva-tail ()
+                      (if (null? (revisar-lista 'tail valor))
+                          (eopl:error 'tail "La lista esta vacia")
+                          (cdr valor)))
+
+      ; length(lst): cuantos elementos tiene, con tamano-lista (la del Taller III).
+      ; Ejemplo: length((10, 20, 30)) da 3.
+      (primitiva-length () (tamano-lista (revisar-lista 'length valor)))
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  LISTAS
+;; ============================================================================
+;; Las listas de LogicFusion son listas de Racket, que tambien son inmutables:
+;; make-list, tail y append "generan nuevas listas sin modificar las
+;; originales", como pide el enunciado.
+
+; Revisa que un valor sea una lista; si lo es lo devuelve y si no lanza un
+; error con el nombre de la primitiva. list? es la funcion de Racket que dice
+; si algo es una lista.
+; Ejemplo: (revisar-lista 'head '(1 2)) da (1 2) y (revisar-lista 'head 5) da error.
+(define revisar-lista
+
+  ; Recibe el nombre de la primitiva (para el mensaje) y el valor.
+  (lambda (primitiva valor)
+
+    (if (list? valor)
+        valor
+        (eopl:error primitiva "Debe recibir una lista y recibio ~s" valor))
+
+    )
+
+  )
+
+
+; Hace la operacion de una primitiva de dos argumentos ya evaluados.
+; Ejemplo: (aplicar-primitiva-dos-argumentos (primitiva-ref-list) '(10 20 30) 1) da 20.
+(define aplicar-primitiva-dos-argumentos
+
+  ; Recibe la primitiva y los dos valores.
+  ; Ejemplo: en append(a, b) prim = (primitiva-append), valor1 = a y valor2 = b.
+  (lambda (prim valor1 valor2)
+
+    ; cases mira cual de las primitivas de dos argumentos llego.
+    (cases primitiva-dos-argumentos prim
+
+      ; make-list(elem, lst): "Construye una nueva lista agregando el elemento
+      ; elem al inicio de la lista lst", con cons.
+      ; Ejemplo: make-list(2, (1)) da (2 1).
+      (primitiva-make-list () (cons valor1 (revisar-lista 'make-list valor2)))
+
+      ; append(lst1, lst2): "Concatena dos listas y retorna una nueva lista con
+      ; los elementos de ambas". append es la funcion de Racket que une dos
+      ; listas (la usa tambien el interpretador de chequeo de tipos de clase).
+      ; Ejemplo: append((1, 2), (3, 4)) da (1 2 3 4).
+      (primitiva-append () (append (revisar-lista 'append valor1)
+                                   (revisar-lista 'append valor2)))
+
+      ; ref-list(lst, pos): "Retorna el elemento almacenado en la posicion pos
+      ; de la lista. Los indices comienzan en cero. Genera un error si la
+      ; posicion esta fuera de rango". list-ref saca el elemento de una
+      ; posicion, como en el apply-env del interpretador de chequeo de clase.
+      ; Ejemplo: ref-list((10, 20, 30), 1) da 20 y ref-list((10, 20, 30), 3) da error.
+      (primitiva-ref-list ()
+                          (if (and (integer? valor2)
+                                   (exact? valor2)
+                                   (>= valor2 0)
+                                   (< valor2 (tamano-lista (revisar-lista 'ref-list valor1))))
+                              (list-ref valor1 valor2)
+                              (eopl:error 'ref-list
+                                          "La posicion ~s esta fuera de rango: la lista tiene ~s elementos"
+                                          valor2 (tamano-lista (revisar-lista 'ref-list valor1)))))
+
       )
 
     )
@@ -1666,7 +1880,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
    (parametros (list-of symbol?))
 
    ; Casilla 3: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
-   ; Ejemplo: en return (x + y); el cuerpo es (exp-primitiva-binaria ...).
+   ; Ejemplo: en return (x + y); el cuerpo es (exp-parentesis x (resto-binaria + y)).
    (cuerpo expresion?)
 
    ; Casilla 4: el ambiente que existia cuando se creo el lambda.
@@ -2231,35 +2445,62 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                       )
 
-      ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
+      ;; ------------------- PRIMITIVAS BINARIAS Y LISTAS ------------------------
 
-      ; Primitiva binaria: se evaluan los dos lados y luego se hace la operacion.
-      ; Ejemplo: (a + b) con a = 10 y b = 4.
-      (exp-primitiva-binaria (exp-izquierda prim exp-derecha)
+      ; "(" <expresion> <resto>: llega la primera expresion y el resto, que
+      ; dice si es una primitiva binaria o una lista.
+      ; Ejemplo: (a + b) llega como exp-izquierda = a y resto = (resto-binaria + b);
+      ;   (1, 2, 3) llega como exp-izquierda = 1 y resto = (resto-lista (2 3)).
+      (exp-parentesis (exp-izquierda resto)
 
-                             ; let guarda los dos valores ya evaluados.
-                             ; Ejemplo: valor1 = 10 y valor2 = 4.
-                             (let
+                      ; cases mira cual de los dos restos llego.
+                      (cases resto-parentesis resto
 
-                                 (
+                        ; Primitiva binaria: se evaluan los dos lados y luego se
+                        ; hace la operacion.
+                        ; Ejemplo: (a + b) con a = 10 y b = 4.
+                        (resto-binaria (prim exp-derecha)
 
-                                  ; Evaluamos el lado izquierdo.
-                                  ; Ejemplo: a da 10.
-                                  (valor1 (evaluar-expresion exp-izquierda amb))
+                                       ; let guarda los dos valores ya evaluados.
+                                       ; Ejemplo: valor1 = 10 y valor2 = 4.
+                                       (let
 
-                                  ; Evaluamos el lado derecho.
-                                  ; Ejemplo: b da 4.
-                                  (valor2 (evaluar-expresion exp-derecha amb))
+                                           (
 
-                                  )
+                                            ; Evaluamos el lado izquierdo.
+                                            ; Ejemplo: a da 10.
+                                            (valor1 (evaluar-expresion exp-izquierda amb))
 
-                               ; Con los dos valores listos se aplica la primitiva.
-                               ; Ejemplo: suma de 10 y 4 da 14.
-                               (aplicar-primitiva-binaria prim valor1 valor2)
+                                            ; Evaluamos el lado derecho.
+                                            ; Ejemplo: b da 4.
+                                            (valor2 (evaluar-expresion exp-derecha amb))
 
-                               )
+                                            )
 
-                             )
+                                         ; Con los dos valores listos se aplica la primitiva.
+                                         ; Ejemplo: suma de 10 y 4 da 14.
+                                         (aplicar-primitiva-binaria prim valor1 valor2)
+
+                                         )
+
+                                       )
+
+                        ; Lista: se evalua cada elemento, en orden, y queda una
+                        ; lista de Racket, que es como se guardan las listas de
+                        ; LogicFusion. cons junta el primer elemento con los demas
+                        ; y map evalua cada uno, igual que los argumentos de una
+                        ; invocacion.
+                        ; Ejemplo: (1, (2 + 3), x) con x = 7 da (1 5 7).
+                        (resto-lista (resto-exps)
+
+                                     (map (lambda (elemento) (evaluar-expresion elemento amb))
+                                          (cons exp-izquierda resto-exps))
+
+                                     )
+
+                        )
+
+                      )
 
       ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
@@ -2272,6 +2513,27 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                             (aplicar-primitiva-unaria prim (evaluar-expresion exp-operando amb))
 
                             )
+
+      ;; -------------------------------- LISTAS ---------------------------------
+
+      ; empty: la lista vacia de Racket.
+      ; Ejemplo: list<int> nums = empty;  deja nums = ().
+      (exp-vacia () '())
+
+      ; Primitiva de dos argumentos: se evaluan los dos, en orden, y luego se
+      ; hace la operacion.
+      ; Ejemplo: append(a, b) con a = (1 2) y b = (3) da (1 2 3).
+      (exp-primitiva-dos-argumentos (prim exp-1 exp-2)
+
+                                    ; let guarda los dos valores ya evaluados.
+                                    (let ((valor1 (evaluar-expresion exp-1 amb))
+                                          (valor2 (evaluar-expresion exp-2 amb)))
+
+                                      (aplicar-primitiva-dos-argumentos prim valor1 valor2)
+
+                                      )
+
+                                    )
 
       ;; ----------------------------- CONDICIONALES -----------------------------
 
@@ -3300,7 +3562,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
 ;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
 ;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
-;; <primitiva-binaria> y 5 de <primitiva-unaria> (primitiva-solve en E55).
+;; <primitiva-binaria>, 10 de <primitiva-unaria> (primitiva-solve en E55 y las
+;; de listas en E61-E65), 2 de <resto-parentesis> (resto-binaria en E17 y
+;; resto-lista en E59), 3 de <primitiva-dos-argumentos> (E66-E68) y, entre las
+;; expresiones, exp-vacia en E60 y exp-primitiva-dos-argumentos en E66-E68.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -3396,12 +3661,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a; } }"))
 (display "\n")
 
-; E17 - <expresion> -> exp-primitiva-binaria                       [PRIMITIVAS BINARIAS]
-; Operador en medio y parentesis obligatorios.
+; E17 - <expresion> -> exp-parentesis con <resto-parentesis> -> resto-binaria   [PRIMITIVAS BINARIAS]
+; Operador en medio y parentesis obligatorios. Sale como exp-parentesis con
+; el lado izquierdo y el resto (resto-binaria + 3).
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3); } }"))
 (display "\n")
 
-; E18 - <expresion> -> exp-primitiva-binaria, anidada              [PRIMITIVAS BINARIAS]
+; E18 - <expresion> -> exp-parentesis con resto-binaria, anidada   [PRIMITIVAS BINARIAS]
 ; Asi se escribe (2+3)*4 en LogicFusion.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((2 + 3) * 4); } }"))
 (display "\n")
@@ -3669,6 +3935,52 @@ PROGRAM {
 
 ; E58 - <tipo> -> tipo-diccionario, con un tipo compuesto adentro  [TIPOS COMPUESTOS]
 (display (scan&parse "GLOBALS { proc tomar = lambda (dict<string, list<int>> notas) { return notas; } } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  LISTAS: literal, empty y primitivas de listas
+;; ---------------------------------------------------------------------------
+
+; E59 - <resto-parentesis> -> resto-lista: el literal (1, 2, 3)     [LISTAS]
+; Sale como exp-parentesis con el primer elemento y (resto-lista (los demas)).
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return nums; } }"))
+(display "\n")
+
+; E60 - <expresion> -> exp-vacia                                    [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return nums; } }"))
+(display "\n")
+
+; E61 - <primitiva-unaria> -> primitiva-vacia?                      [LISTAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return empty?(empty); } }"))
+(display "\n")
+
+; E62 - <primitiva-unaria> -> primitiva-lista?                      [LISTAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return list?(42); } }"))
+(display "\n")
+
+; E63 - <primitiva-unaria> -> primitiva-head                        [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return head(nums); } }"))
+(display "\n")
+
+; E64 - <primitiva-unaria> -> primitiva-tail                        [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return tail(nums); } }"))
+(display "\n")
+
+; E65 - <primitiva-unaria> -> primitiva-length                      [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return length(nums); } }"))
+(display "\n")
+
+; E66 - <expresion> -> exp-primitiva-dos-argumentos y <primitiva-dos-argumentos> -> primitiva-make-list   [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return nums; } }"))
+(display "\n")
+
+; E67 - <primitiva-dos-argumentos> -> primitiva-append              [LISTAS]
+(display (scan&parse "GLOBALS { list<int> a = (1, 2); list<int> b = (3, 4); } PROGRAM { proc main () { return append(a, b); } }"))
+(display "\n")
+
+; E68 - <primitiva-dos-argumentos> -> primitiva-ref-list            [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return ref-list(nums, 1); } }"))
 (display "\n")
 
 
@@ -4388,6 +4700,65 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  LISTAS (adendo 5 del enunciado)
+;; ---------------------------------------------------------------------------
+
+; P100 - El literal de lista del enunciado: list<int> nums1 = (1, 2, 3);
+; Resultado: (1 2 3)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums1 = (1, 2, 3); } PROGRAM { proc main () { return nums1; } }")))
+(display "\n")
+
+; P101 - Los elementos son expresiones y list<float> acepta decimales, como
+; list<float> nums2 = (1.5, 2.3, 3.8); del enunciado.
+; Resultado: ((1.5 2.3 3.8) (5 6))
+(display (evaluar-programa (scan&parse "GLOBALS { list<float> nums2 = (1.5, 2.3, 3.8); int a = 2; } PROGRAM { proc main () { return (nums2, ((a + 3), (a * 3))); } }")))
+(display "\n")
+
+; P102 - 5.0.1 empty y 5.0.2 empty?: empty?(empty) da True y empty?((1, 2, 3)) da False.
+; Resultado: (() #t #f)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return (nums, empty?(empty), empty?((1, 2, 3))); } }")))
+(display "\n")
+
+; P103 - 5.0.3 make-list: nums = make-list(1, empty); y despues
+; nums = make-list(2, nums); da (2 1).
+; Resultado: (2 1)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return BLOCK { set nums -> make-list(2, nums); nums; }; } }")))
+(display "\n")
+
+; P104 - 5.0.4 list?: list?(empty) da True y list?(42) da False; una instancia
+; SAT tampoco es una lista.
+; Resultado: (#t #f #f)
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (list?(empty), list?(42), list?(FNC 1 ((1)))); } }")))
+(display "\n")
+
+; P105 - 5.0.5 head y 5.0.6 tail con nums = (10, 20, 30).
+; Resultado: (10 (20 30))
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (head(nums), tail(nums)); } }")))
+(display "\n")
+
+; P106 - 5.0.7 append: a = (1, 2) y b = (3, 4) dan (1 2 3 4).
+; Resultado: (1 2 3 4)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); list<int> b = (3, 4); } PROGRAM { proc main () { return append(a, b); } }")))
+(display "\n")
+
+; P107 - 5.0.8 ref-list y 5.0.9 length con nums = (10, 20, 30).
+; Resultado: (20 3)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (ref-list(nums, 1), length(nums)); } }")))
+(display "\n")
+
+; P108 - 5.0.10 Las listas son inmutables: make-list, tail y append dan
+; listas nuevas y la original no cambia.
+; Resultado: (0 1 2), (2), (1 2 1 2)  y despues (1 2)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(0, a)); print(tail(a)); print(append(a, a)); a; }; } }")))
+(display "\n")
+
+; P109 - Una lista de un solo elemento, listas de listas y print con booleanos.
+; Resultado: ((5) ((1 2) (3)))  y  (True False)
+(display (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), (3)); } PROGRAM { proc main () { return BLOCK { print((True, False)); ((5), m); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -4551,5 +4922,25 @@ PROGRAM {
 ; X37 - dict<string,int> con un valor que no es int.               [TIPOS COMPUESTOS]
 ; Resultado: validar-tipo: La variable edades es dict<string,int> y no puede guardar ...
 (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero)) (crear-diccionario (list (list "Juan" "veinte"))) 'edades)
+
+; X38 - head de la lista vacia: "Genera un error si la lista esta vacia".   [LISTAS]
+; Resultado: head: La lista esta vacia
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return head(empty); } }"))
+
+; X39 - tail de la lista vacia.                                       [LISTAS]
+; Resultado: tail: La lista esta vacia
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return tail(empty); } }"))
+
+; X40 - ref-list con una posicion fuera de rango (las posiciones van de 0 a 2).   [LISTAS]
+; Resultado: ref-list: La posicion 3 esta fuera de rango: la lista tiene 3 elementos
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return ref-list(nums, 3); } }"))
+
+; X41 - Las primitivas de listas solo reciben listas.               [LISTAS]
+; Resultado: length: Debe recibir una lista y recibio 5
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return length(5); } }"))
+
+; X42 - Una lista con un elemento de otro tipo en un list<int>.     [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable nums es list<int> y no puede guardar (1 "dos")
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = (1, \"dos\"); } PROGRAM { proc main () { return nums; } }"))
 
 |#
