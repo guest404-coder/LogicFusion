@@ -4,7 +4,7 @@ Proyecto del curso **Fundamentos de Lenguajes de Programación (FLP)**
 Universidad del Valle - Docente: Robinson Andrey Duque Agudelo
 
 LogicFusion es un lenguaje que combina los paradigmas funcional e imperativo y
-resuelve instancias SAT. El intérprete está en `proyecto.rkt`, escrito en
+resuelve instancias SAT. El intérprete está en `LogicFusion.rkt`, escrito en
 Racket con `#lang eopl` y SLLGEN.
 
 ## Integrantes
@@ -90,7 +90,7 @@ Racket con `#lang eopl` y SLLGEN.
 
 ## Ejemplos
 
-Para correr un ejemplo: abrir `proyecto.rkt` en DrRacket, presionar **Run**,
+Para correr un ejemplo: abrir `LogicFusion.rkt` en DrRacket, presionar **Run**,
 escribir `(interpretador)` en la ventana de abajo y pegar el programa. Lo que
 escribe `print` sale antes del resultado. Los ejemplos 4, 5, 6 y 13 dan error
 a propósito; después de un error se vuelve a escribir `(interpretador)`.
