@@ -11,7 +11,7 @@
 
 #|
 
-Igino Valencia Mateus
+
 
 Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaje
 
