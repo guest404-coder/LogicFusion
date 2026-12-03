@@ -691,6 +691,35 @@ GLOBALS {
   después de un `proc`) ya no es un error. Las demás pruebas dan los mismos
   resultados
 
+Las ramas del `if` y los `case` y el `default` del `switch` tienen un bloque
+de expresiones, como dice el adendo (pág. 10): *"Cada rama contiene un bloque
+de expresiones. La evaluación de la estructura retorna el resultado del bloque
+correspondiente a la condición seleccionada"*:
+
+```
+if (edad >= 18) { print("rama si"); "Mayor de edad" } else { "Menor de edad" }
+```
+
+- antes cada rama tenía una sola expresión, y `{ print("rama si"); "Mayor de
+  edad" }` daba error de parsing; había que escribir un `BLOCK` dentro de la
+  rama
+- en la gramática, el `if` y el `switch` usan la misma regla nueva `<rama>`:
+  `"{" <expresion> <resto-rama> "}"`. `<resto-rama>` mira si viene `;` y
+  `<despues-de-punto-y-coma>` mira si viene otra expresión o la `}`, igual
+  que `resto-asignacion`. Así las expresiones se separan con `;` y la última
+  puede llevar `;` o no, y los ejemplos del adendo, que no tienen `;`, se
+  escriben tal cual. No hay choque de LL(1)
+- en la semántica, `evaluar-rama` y `evaluar-resto-rama` evalúan las
+  expresiones en orden y devuelven el valor de la última, como el `begin` de
+  clase. El `exp-condicional` y `evaluar-switch` llaman a `evaluar-rama` en
+  vez de `evaluar-expresion`; se sigue evaluando solo la rama escogida
+- los ejemplos `E102`–`E104`, las pruebas `P167`–`P170` (los tres ejemplos
+  del adendo tal cual, que dan `Mayor de edad`, `Adolescente` y `Detente`,
+  ramas con varias expresiones con y sin `;` al final, una asignación dentro
+  de una rama, un `if` al final de una rama y `case` y `default` con varias
+  expresiones) y los casos de error `X82`–`X83` (una rama vacía y dos `;`
+  seguidos). Las demás pruebas dan los mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -967,7 +996,8 @@ case. Debe incluir una cláusula default"*):
   El `arbno` junta los `case` en dos listas paralelas, la de los valores y la
   de los cuerpos; el `default` es obligatorio, así que un `switch` sin él lo
   rechaza el parser. Cada rama tiene un cuerpo entre llaves, como las ramas
-  del `if`; si se necesitan varias instrucciones se escribe un `BLOCK`
+  del `if` (después cada cuerpo pasó a ser una `<rama>` con varias
+  expresiones, ver la sección de Igino)
 - su caso en `evaluar-expresion` evalúa la expresión una sola vez y llama a
   `evaluar-switch`
 - `evaluar-switch`, que recorre las dos listas con `null?`, `car` y `cdr`,
@@ -1215,9 +1245,9 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 93 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 104 ejemplos
    de `scan&parse`, por lo menos uno por cada producción de la gramática, y
-   después los resultados de las 140 pruebas de la semántica. Para ver además los
+   después los resultados de las 170 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -1427,6 +1457,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `return` sin `;` | `P152`–`P156` | los ejemplos de `BLOCK` (pág. 3), `LOCALS` (pág. 4) e iteración (pág. 4) del enunciado copiados tal cual (dan `100`, `33.6` y `120`), `{ return <cuerpo> }` sin `;` en un `proc`, en un `lambda` que se devuelve, en un `proc` de `LOCALS` y en `main`, y `return` con y sin `;` mezclados en un factorial recursivo |
 | `return` dentro de las ramas del `if` | `P157`–`P161` | el factorial recursivo del adendo (pág. 11) copiado tal cual (da `120`), un `if` dentro del `else` con `return` sin `;`, `main` con un `if` y un `return` en cada rama, recursión mutua en `LOCALS` y un `lambda` con `if`, y una rama que devuelve un `BLOCK` con recursión de 1000 niveles |
 | Declaraciones en cualquier orden | `P162`–`P166` | los dos ejemplos del adendo (pág. 11) tal cual (`int resultado = cuadrado(4);` y `int resultado = factorial(5);` después del `proc`, dan `16` y `120`), variables de `LOCALS` que llaman un `proc` local escrito antes o después, un `proc` que usa una variable escrita después, recursión mutua con una variable en medio, una variable de `LOCALS` que usa la de afuera con el mismo nombre, un `proc` que cambia una variable al declarar otra, una `const` después del `proc` que la usa y un vector llenado por un `proc` |
+| Ramas del `if` y del `switch` con varias expresiones | `P167`–`P170` | los tres ejemplos del adendo (pág. 10) tal cual (dan `Mayor de edad`, `Adolescente` y `Detente`), una rama con `print` y un valor con y sin `;` al final, que solo se ejecuta la rama escogida, una asignación dentro de una rama, un `if` al final de una rama, y `case` y `default` con varias expresiones |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1439,13 +1470,14 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 262 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 278 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161` y `P163`–`P166` usan `print` y ese texto
-también aparece en pantalla, y `P86` y `P162` muestran dos resultados.
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166` y `P168`–`P170` usan `print` y ese texto
+también aparece en pantalla, `P86`, `P162`, `P168` y `P169` muestran dos
+resultados, y `P167` y `P170` muestran tres.
 
-Los casos de error `X01`–`X81` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X83` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1530,6 +1562,8 @@ ventana de abajo después de presionar **Run**:
 | `X79` | `{ if (n > 0) { 1 } else { return 0; } }`: cada rama necesita su `return` (u otro `if`) |
 | `X80` | `int f = 1; proc f = ...`: el mismo nombre declarado dos veces en un bloque |
 | `X81` | `proc f` usa `base`, pero se llama en `int r = f();` antes de `int base = 21;` |
+| `X82` | `if (True) { } else { 1 }`: una rama necesita por lo menos una expresión |
+| `X83` | `case 1: { 1;; }`: las expresiones de una rama se separan con un solo `;` |
 
 ## Estado actual
 
@@ -1554,13 +1588,13 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Vectores | el literal `[1, 2, 3]` (también `[]`) |
 | Diccionarios | el literal `{"Juan": 25, "Ana": 30}` (también `{}`) y `create-dict()` |
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
-| Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }` |
+| Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }`; cada rama es un bloque de expresiones separadas por `;` |
 | Procedimientos | creación con `lambda` e invocación con `nombre(argumentos)`, como `cuadrado(4)`, incluidos los recursivos y la recursión mutua |
 | Asignación | `<variable> -> <expresion>`, como en el enunciado: `area -> base * height / 2` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 93 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 98 producciones |
 
 ### Semántica implementada
 
@@ -1585,7 +1619,7 @@ Lo que ya **funciona** del intérprete:
 | Evaluación de instrucciones | `evaluar-instruccion` con las tres variantes de `<instruccion>`: `while`, `for` y una expresión con `;` (que evalúa con `evaluar-expresion`) |
 | Asignación | `a -> 9` (`evaluar-asignacion`) evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. A la izquierda del `->` solo puede ir una variable (`variable-de-asignacion`). Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que una asignación a un parámetro no cambia la variable de quien llamó |
-| Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
+| Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?`; `evaluar-rama` evalúa sus expresiones en orden y da el valor de la última |
 | Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático; `evaluar-cuerpo` evalúa el `return`, o el `if` y solo el `return` de la rama escogida |
 | Procedimientos recursivos | todas las declaraciones de `GLOBALS`, y las de cada `LOCALS`, quedan en un solo ambiente que arma `extender-ambiente-recursivo`, como un `letrec`: cada `proc` puede llamarse a sí mismo, como pide el enunciado, y una variable puede llamar un `proc` del bloque escrito antes o después de ella |
 | Recursión mutua | sale sola del `letrec`: como todos los `proc` de un bloque están en el mismo grupo, cada uno ve a todos los demás |
@@ -1593,7 +1627,7 @@ Lo que ya **funciona** del intérprete:
 | `BLOCK` | evalúa sus instrucciones en orden con `evaluar-secuencia` (cada una con `evaluar-instruccion`), en el mismo ambiente donde está escrito, y devuelve la última, como el `begin` de la clase 16 |
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
-| `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
+| `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo la rama del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide, con `evaluar-rama` |
 | Validación de tipos | `validar-tipo` al declarar variables y constantes, al modificarlas con `->` y al invocar un procedimiento (`validar-argumentos` revisa cada argumento contra el tipo de su parámetro): `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
 | Representación de los tipos compuestos | cada uno con la estructura de Racket que le corresponde: `list<T>` es la lista misma; `vector<T>` (`vector-lf`) guarda sus elementos en un vector de Racket, dentro de una casilla que permite cambiar el tamaño; `dict<T,U>` (`diccionario`) guarda su lista de pares `(clave valor)` en una casilla que se puede cambiar |
 | Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve. Se valida al crearla (n positivo y literales entre 1 y n) |
@@ -1601,7 +1635,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 166 pruebas y 81 casos de error que cubren toda la semántica anterior |
+| Pruebas | 170 pruebas y 83 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
