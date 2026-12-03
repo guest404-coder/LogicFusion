@@ -811,6 +811,30 @@ GLOBALS {
   `keys-dict` en el error, y un `closure` que se muestra completo incluye el
   ambiente inicial. Las demás pruebas dan los mismos resultados
 
+La asignación también se escribe con `=`, como en el adendo 5 (pág. 7):
+`nums = make-list(2, nums);`:
+
+- antes solo se aceptaba `->` (el de la sección de operaciones,
+  `area -> base * height / 2`) y `nums = make-list(2, nums);` daba error de
+  parsing
+- en la gramática, `resto-asignacion` ahora lleva un `operador-asignacion`
+  que puede ser `->` (`asignacion-flecha`) o `=` (`asignacion-igual`). Sigue
+  siendo LL(1): ninguna otra regla pone un `=` después de una expresión (el
+  `=` de las declaraciones va después del nombre, no de una expresión) y el
+  escáner lee `==` como un solo símbolo, así que la comparación no cambia
+- en la semántica, `evaluar-expresion`, `con-asignacion?` y el tipo declarado
+  de las listas leen el operador pero no lo usan: `a = 5` y `a -> 5` hacen
+  lo mismo (validan el tipo, dan error con una `const` y devuelven `1`). El
+  error de lo que va a la izquierda ahora dice *"A la izquierda de -> o de =
+  solo puede ir el nombre de una variable"*
+- el ejemplo `E106` de `scan&parse`, la prueba `P178` (el ejemplo de la
+  pág. 7 tal cual, con `nums` en `LOCALS` y en `GLOBALS`; da `(2 1)`), la
+  prueba `P179` (`=` junto con `->`, `==` sigue comparando, el `for` y el
+  `while` con `=`, una rama del `if`, `f = g` entre `proc`, un `float` que
+  recibe un `int` y `a = b = 3`) y el caso de error `X92` (`a = "hola"` con
+  `int a` y `MAX = 20` con `const int MAX`). Las demás pruebas dan los
+  mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1332,7 +1356,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 | Bloque | Qué incluye |
 |---|---|
-| Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
+| Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `a -> 9` y `a = 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
 | Bloques y control | ✅ terminado: `BLOCK`, `while`, `for` y `switch` |
 | Estructuras de datos | ✅ terminado: tipos `list<T>`, `vector<T>` y `dict<T,U>`, su validación, y las listas, los vectores y los diccionarios completos |
 | SAT | ✅ terminado: gramática `FNC`, estructura propia `instancia-sat`, tipo `sat`, validaciones, `solve` y su error |
@@ -1341,9 +1365,9 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 105 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 106 ejemplos
    de `scan&parse`, por lo menos uno por cada producción de la gramática, y
-   después los resultados de las 177 pruebas de la semántica. Para ver además los
+   después los resultados de las 179 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -1558,6 +1582,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Condiciones numéricas | `P171` | `if (0)` e `if (0.0)` van al `else`, un negativo es verdadero, una resta que da `0` es falsa, una comparación de cadenas da `True` y un `while (c)` que termina cuando `c` llega a `0` |
 | `proc` como tipo de dato | `P172`–`P175` | `proc g = f;` con `f` escrito antes o después, con y sin `;`, `proc sumar10 = sumador(10);`, parámetros `proc` (uno, dos y un `lambda` escrito en la llamada), `f -> g`, una `list<proc>`, `proc g = f;` en `LOCALS`, `const proc` y el ejemplo de `GLOBALS` de la pág. 2 tal cual (da `100`) |
 | `values` y `keys` como nombres | `P176`–`P177` | `vector<float> values = [1.0, 2.5, 3.8];` de la pág. 2 (escribe el vector y da `2.5`), una `list` llamada `keys`, un `int values` de `LOCALS`, un parámetro `values`, `values -> values + 4`, y `keys(d)` y `values(d)` del adendo con `set-dict`, dentro de un `proc` y junto a un vector `values` (con `values-dict`) |
+| Asignación con `=` | `P178`–`P179` | `nums = make-list(2, nums);` del adendo 5 (pág. 7) tal cual, con `nums` en `LOCALS` y en `GLOBALS` (da `(2 1)`), `=` junto con `->`, `a == 9` sigue comparando, `for (i = 1; i <= 4; i = i + 1)`, un `while` con `c = c + 1`, `=` en una rama del `if`, `f = g` entre `proc`, un `float` que recibe un `int` y `a = b = 3` |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1570,16 +1595,16 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 306 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 317 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166`, `P168`–`P170`, `P176` y `P177` usan `print` y ese texto
-también aparece en pantalla, `P86`, `P162`, `P168` y `P169` muestran dos
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166`, `P168`–`P170`, `P176`, `P177` y `P179` usan `print` y ese texto
+también aparece en pantalla, `P86`, `P162`, `P168`, `P169` y `P178` muestran dos
 resultados, `P167`, `P170`, `P172` y `P173` muestran tres, `P174` muestra
-cuatro, `P177` muestra cuatro (con lo que escribe `print`), `P176` muestra siete
-y `P171` muestra seis.
+cuatro, `P177` muestra cuatro (con lo que escribe `print`), `P176` muestra siete,
+`P171` muestra seis y `P179` muestra nueve (con lo que escribe `print`).
 
-Los casos de error `X01`–`X91` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X92` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1647,7 +1672,7 @@ ventana de abajo después de presionar **Run**:
 | `X62` | `resolver(5)` con un parámetro `sat` |
 | `X63` | `f(True)` en una llamada recursiva de `f = lambda (int n)` |
 | `X64` | `saludar(7)` con un parámetro `string`, en un `proc` de `LOCALS` |
-| `X65` | `a + 1 -> 5`: a la izquierda del `->` solo puede ir una variable |
+| `X65` | `a + 1 -> 5`: a la izquierda del `->` (o del `=`) solo puede ir una variable |
 | `X66` | `f(2) -> 5`: una invocación tampoco |
 | `X67` | `-activo` con `bool activo`: el menos unario solo se aplica a números |
 | `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas |
@@ -1674,6 +1699,7 @@ ventana de abajo después de presionar **Run**:
 | `X89` | `f -> 5` con `proc f`: una variable `proc` solo guarda procedimientos |
 | `X90` | `int r = g(1); proc g = f;`: un `proc` sin `lambda` se llena en orden, como una variable |
 | `X91` | `values(d)` cuando `values` es un vector: ese nombre ya no es la operación del diccionario (se usa `values-dict`) |
+| `X92` | `a = "hola"` con `int a` y `MAX = 20` con `const int MAX`: el `=` revisa el tipo y la `const` igual que el `->` |
 
 ## Estado actual
 
@@ -1700,11 +1726,11 @@ Lo que ya se puede **escribir** en LogicFusion:
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
 | Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }`; cada rama es un bloque de expresiones separadas por `;` |
 | Procedimientos | creación con `lambda` e invocación con `nombre(argumentos)`, como `cuadrado(4)`, incluidos los recursivos y la recursión mutua |
-| Asignación | `<variable> -> <expresion>`, como en el enunciado: `area -> base * height / 2` |
+| Asignación | `<variable> -> <expresion>` o `<variable> = <expresion>`, como en el enunciado: `area -> base * height / 2` y `nums = make-list(2, nums);` (adendo 5) |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 98 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 100 producciones |
 
 ### Semántica implementada
 
@@ -1727,7 +1753,7 @@ Lo que ya **funciona** del intérprete:
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
 | Evaluación de expresiones | `evaluar-expresion` con las operaciones y la asignación, y `evaluar-factor` con las veintiuna variantes de `<factor>`: números, menos unario, cadenas, booleanos, variables e invocación, paréntesis y listas, primitivas, vectores, diccionarios, `print`, condicional, `lambda`, `LOCALS`, `BLOCK`, `switch` y `FNC` |
 | Evaluación de instrucciones | `evaluar-instruccion` con las tres variantes de `<instruccion>`: `while`, `for` y una expresión con `;` (que evalúa con `evaluar-expresion`) |
-| Asignación | `a -> 9` (`evaluar-asignacion`) evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. A la izquierda del `->` solo puede ir una variable (`variable-de-asignacion`). Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
+| Asignación | `a -> 9` o `a = 9` (`evaluar-asignacion`) evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. A la izquierda del `->` o del `=` solo puede ir una variable (`variable-de-asignacion`). Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que una asignación a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?`; `evaluar-rama` evalúa sus expresiones en orden y da el valor de la última |
 | Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático; `evaluar-cuerpo` evalúa el `return`, o el `if` y solo el `return` de la rama escogida |
@@ -1745,7 +1771,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 177 pruebas y 91 casos de error que cubren toda la semántica anterior |
+| Pruebas | 179 pruebas y 92 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1794,7 +1820,7 @@ Lo que ya **funciona** del intérprete:
   procedimiento.** Un `proc` queda en el ambiente con tipo `proc` y sin
   marca de `const`, así que `f -> g` se acepta y `f -> 5` da error (`X89`);
   `const proc` no se puede cambiar.
-- **Lo que va a la izquierda del `->` se revisa al evaluar, no al leer.**
+- **Lo que va a la izquierda del `->` o del `=` se revisa al evaluar, no al leer.**
   Como la asignación se lee después de una operación completa (para que la
   gramática siga siendo LL(1)), `a + 1 -> 5` pasa el parser y da error al
   evaluarlo (`X65`).
@@ -1826,7 +1852,7 @@ negativos del SAT, como `(1 or -2 or 3)`, se arman en la gramática con
 | Literales compuestos | ✅ ya están la lista `(1, 2, 3)`, el vector `[1, 2, 3]` y el diccionario `{"Juan": 25}` |
 | Primitivas nuevas | ✅ ya están las de listas, vectores y diccionarios |
 | Operaciones como en el enunciado | ✅ resta con `-`, sin paréntesis obligatorios y con precedencia |
-| Asignación como en el enunciado | ✅ `a -> 9`, sin `set` |
+| Asignación como en el enunciado | ✅ `a -> 9` y `a = 9`, sin `set` |
 | Primitivas de cadenas | ✅ `longitud` y `concatenar` |
 
 El cuerpo de un `lambda` es un `return` con **una sola** expresión, igual que
@@ -1866,7 +1892,7 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 - La asignación `a -> 9` arranca con un identificador, igual que la variable
   `a` y la invocación `f(2)`. **Resuelto sin cambiar la sintaxis del
   enunciado**: primero se lee la operación y después `resto-asignacion`
-  decide; si sigue `->` es una asignación. Así el `for` del enunciado,
+  decide; si sigue `->` o `=` es una asignación. Así el `for` del enunciado,
   `for (i -> 1; i <= num; i -> i + 1)`, se escribe tal cual.
 - Las operaciones sin paréntesis obligatorios. **No hubo choque**: con la
   gramática partida en niveles (`exp-operacion`, `una-suma`, `un-producto`),

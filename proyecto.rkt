@@ -54,7 +54,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  buscar-posicion, posicion-en-nivel,
 ;;                                  apply-env-ref, apply-env,
 ;;                                  evaluar-factor, evaluar-declaracion
-;;   ASIGNACION ................... gramatica (resto-asignacion),
+;;   ASIGNACION ................... gramatica (resto-asignacion y
+;;                                  operador-asignacion: -> o =),
 ;;                                  evaluar-expresion, factor-solo,
 ;;                                  variable-sola, variable-de-asignacion,
 ;;                                  evaluar-asignacion (con
@@ -392,7 +393,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <sin-asignacion> ::=
 ;;
-;; <con-asignacion> ::= -> <expresion>
+;; <con-asignacion> ::= <operador-asignacion> <expresion>
+;;
+;; <operador-asignacion> ::= <asignacion-flecha>
+;;                       ::= <asignacion-igual>
+;;
+;; <asignacion-flecha> ::= ->
+;;
+;; <asignacion-igual> ::= =
 ;;
 ;; <suma> ::= <una-suma>
 ;;
@@ -896,10 +904,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (resto-asignacion ()
                       sin-asignacion)
 
-    ; Con "->": lo que se le asigna a la variable, que puede ser cualquier
-    ; expresion. Ejemplo:  en  a -> 9  es  -> 9
-    (resto-asignacion ("->" expresion)
+    ; Con "->" o "=": lo que se le asigna a la variable, que puede ser
+    ; cualquier expresion. Ejemplo:  en  a -> 9  es  -> 9
+    (resto-asignacion (operador-asignacion expresion)
                       con-asignacion)
+
+    ; La asignacion se escribe con "->", como en la seccion de operaciones
+    ; del enunciado (area -> base * height / 2), o con "=", como en el
+    ; adendo 5 (nums = make-list(2, nums);). Las dos hacen lo mismo.
+    ; No hay choque de LL(1): ninguna regla pone un "=" despues de una
+    ; expresion (en una declaracion el "=" va despues del nombre), y el
+    ; scanner lee "==" como un solo token, asi que a == 9 sigue siendo una
+    ; comparacion.
+    ; Ejemplos:  a -> 9      nums = make-list(2, nums)
+    (operador-asignacion ("->")
+                         asignacion-flecha)
+
+    (operador-asignacion ("=")
+                         asignacion-igual)
 
     ; Nivel de la suma y la resta. Ejemplo:  n - 1 + 2  ->  una-suma con el
     ; producto n, los operadores (- +) y los productos (1 2)
@@ -1884,17 +1906,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
-; Dice si despues de la operacion viene una asignacion (->).
+; Dice si despues de la operacion viene una asignacion (-> o =).
 ; Ejemplo: en a -> 9 da #t y en a da #f.
 (define con-asignacion?
 
   ; Recibe el resto de la expresion.
-  ; Ejemplo: resto = (con-asignacion 9).
+  ; Ejemplo: resto = (con-asignacion (asignacion-flecha) 9).
   (lambda (resto)
 
     ; cases mira cual de las dos variantes es.
     (cases resto-asignacion resto
-      (con-asignacion (valor) #t)
+      (con-asignacion (operador valor) #t)
       (sin-asignacion () #f)
       )
 
@@ -4404,11 +4426,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                                        )
 
-                       ; Con asignacion: lo de la izquierda del -> debe ser el
-                       ; nombre de una variable; variable-de-asignacion lo saca
-                       ; (o da error) y evaluar-asignacion hace el cambio.
-                       ; Ejemplo: a -> 9 cambia a por 9 y da 1.
-                       (con-asignacion (exp-derecha)
+                       ; Con asignacion: lo de la izquierda del -> (o del =)
+                       ; debe ser el nombre de una variable;
+                       ; variable-de-asignacion lo saca (o da error) y
+                       ; evaluar-asignacion hace el cambio. Las dos formas
+                       ; hacen lo mismo, asi que el operador no se mira.
+                       ; Ejemplo: a -> 9  y  a = 9  cambian a por 9 y dan 1.
+                       (con-asignacion (operador exp-derecha)
 
                                        (evaluar-asignacion (variable-de-asignacion primera-suma prims)
                                                            exp-derecha
@@ -4663,7 +4687,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (if (eqv? nombre #f)
 
           (eopl:error 'evaluar-asignacion
-                      "A la izquierda de -> solo puede ir el nombre de una variable")
+                      "A la izquierda de -> o de = solo puede ir el nombre de una variable")
 
           nombre
 
@@ -4691,13 +4715,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       (exp-operacion (primera-suma prims sumas resto)
 
-                     ; Si tiene -> es una asignacion y no un solo factor.
+                     ; Si tiene -> (o =) es una asignacion y no un solo factor.
                      ; Ejemplo: l -> (1, 2) da #f.
                      (cases resto-asignacion resto
 
                        (sin-asignacion () (factor-solo primera-suma prims))
 
-                       (con-asignacion (exp-derecha) #f)
+                       (con-asignacion (operador exp-derecha) #f)
 
                        )
 
@@ -6560,7 +6584,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; E105, tipo-sat en E54, tipo-lista en
 ;; E56, tipo-vector en E57 y tipo-diccionario en E58), 1 de <expresion>
 ;; (exp-operacion en E88), 2 de <resto-asignacion> (sin-asignacion en E88 y
-;; con-asignacion en E47 y E93), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
+;; con-asignacion en E47 y E93), 2 de <operador-asignacion>
+;; (asignacion-flecha en E47 y asignacion-igual en E106), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
 ;; E90), 21 de <factor> (exp-negativo en E12, exp-print en E41, exp-locals en
 ;; E45 y E46, exp-block en E48, exp-switch
 ;; en E51, exp-fnc en E52 y E53, exp-vacia en E60,
@@ -6868,7 +6893,7 @@ PROGRAM {
 
 ; E47 - <resto-asignacion> -> con-asignacion                       [ASIGNACION]
 ; a -> a + b sale como exp-operacion con la variable a (envuelta en una-suma
-; y un-producto) y (con-asignacion <a + b>); el -> no se guarda.
+; y un-producto) y (con-asignacion (asignacion-flecha) <a + b>).
 (display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return LOCALS { int b = 2; } { a -> a + b; a; }; } }"))
 (display "\n")
 
@@ -7206,6 +7231,11 @@ PROGRAM {
 ; otro proc. El enunciado pide usar las funciones "como un tipo de dato mas".
 ; proc g = doble; termina en ";" (declaracion-con-punto-y-coma).    [PROCEDIMIENTOS] [TIPOS]
 (display (scan&parse "GLOBALS { proc doble = lambda (int x) { return x * 2; } proc aplicar = lambda (proc h, int y) { return h(y); } proc g = doble; } PROGRAM { proc main () { return aplicar(g, 4); } }"))
+(display "\n")
+
+; E106 - <operador-asignacion> -> asignacion-igual: la asignacion con "=",
+; como en el adendo 5 (pag. 7): nums = make-list(2, nums);           [ASIGNACION] [LISTAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { list<int> nums = make-list(1, empty); } { nums = make-list(2, nums); nums; }; } }"))
 (display "\n")
 
 
@@ -8515,6 +8545,42 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0]; dict<string, int> d = {\"x\": 5}; } PROGRAM { proc main () { return values-dict(d); } }")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  ASIGNACION CON =
+;; ---------------------------------------------------------------------------
+;; En la seccion de operaciones la asignacion se escribe con -> y en el
+;; adendo 5 (pag. 7) con = (nums = make-list(2, nums);). Las dos formas hacen
+;; lo mismo: cambian el valor de la variable y la expresion da 1. El == sigue
+;; siendo la comparacion.
+
+; P178 - El ejemplo del adendo 5 (pag. 7) tal cual, con nums en LOCALS y
+; con nums en GLOBALS.                                              [ASIGNACION] [LISTAS]
+; Resultado: (2 1)  y despues (2 1)
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS {\nlist<int> nums = make-list(1, empty);\n} {\nnums = make-list(2, nums);\nnums;\n}; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS {\nlist<int> nums = make-list(1, empty);\n} PROGRAM { proc main () { return BLOCK {\nnums = make-list(2, nums);\nnums;\n}; } }")))
+(display "\n")
+
+; P179 - = en un BLOCK junto con ->, en el for y el while, en una rama del
+; if, entre procs, un float que recibe un int y a = b = 3.           [ASIGNACION] [CICLOS] [PROCEDIMIENTOS]
+; Resultado: 20,  #t,  10,  3,  14,  30,  2,  escribe 3 y da 1
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; int b = 2; } PROGRAM { proc main () { return BLOCK { a = 10; b -> a * 2; b; }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 9; } PROGRAM { proc main () { return a == 9; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int i = 0; int s = 0; } PROGRAM { proc main () { return BLOCK { for (i = 1; i <= 4; i = i + 1) { s = s + i; } s; }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int c = 0; } PROGRAM { proc main () { return BLOCK { while (c < 3) { c = c + 1; } c; }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 0; } PROGRAM { proc main () { return BLOCK { if (True) { a = 7; a * 2 } else { 0 }; }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x + 1; } proc g = lambda (int x) { return x * 10; } } PROGRAM { proc main () { return BLOCK { f = g; f(3); }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { float x = 1.5; } PROGRAM { proc main () { return BLOCK { x = 2; x; }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 0; int b = 0; } PROGRAM { proc main () { return BLOCK { a = b = 3; print(b); a; }; } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -8796,11 +8862,11 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc saludar = lambda (string c) { return concatenar(\"Hola \", c); } } { saludar(7); }; } }"))
 
 ; X65 - A la izquierda del -> solo puede ir una variable, no una operacion.   [ASIGNACION]
-; Resultado: evaluar-asignacion: A la izquierda de -> solo puede ir el nombre de una variable
+; Resultado: evaluar-asignacion: A la izquierda de -> o de = solo puede ir el nombre de una variable
 (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return a + 1 -> 5; } }"))
 
 ; X66 - Tampoco una invocacion.                                      [ASIGNACION] [INVOCACION DE PROCEDIMIENTOS]
-; Resultado: evaluar-asignacion: A la izquierda de -> solo puede ir el nombre de una variable
+; Resultado: evaluar-asignacion: A la izquierda de -> o de = solo puede ir el nombre de una variable
 (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int x) { return x; } } PROGRAM { proc main () { return f(2) -> 5; } }"))
 
 ; X67 - El menos unario solo se aplica a numeros.                   [VALORES]
@@ -8917,5 +8983,12 @@ PROGRAM {
 ; operacion del diccionario: se usa values-dict.                   [DICCIONARIOS]
 ; Resultado: evaluar-invocaciones: No se puede invocar porque no es un procedimiento: ...
 (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0]; dict<string, int> d = {\"x\": 5}; } PROGRAM { proc main () { return values(d); } }"))
+
+; X92 - La asignacion con = revisa lo mismo que la de ->: el tipo y que
+; no sea una constante.                                             [ASIGNACION] [TIPOS] [CONSTANTES]
+; Resultado: validar-tipo: La variable a es int y no puede guardar "hola"
+;            y la segunda: evaluar-expresion: La variable MAX es const y no se puede modificar
+(evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { a = \"hola\"; a; }; } }"))
+(evaluar-programa (scan&parse "GLOBALS { const int MAX = 10; } PROGRAM { proc main () { return BLOCK { MAX = 20; MAX; }; } }"))
 
 |#
