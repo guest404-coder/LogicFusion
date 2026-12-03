@@ -20,7 +20,7 @@ expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **88 pruebas** y **29 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **129 pruebas** y **58 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -211,6 +211,123 @@ funcionan con int, bool y float"*):
   el enunciado no pide)
 - solo se usaron `if` y `boolean?`, que ya estaban en el intérprete
 
+Validaciones de las instancias SAT, `solve` y su error, como pide el enunciado
+(*"Se deberá implementar una operación primitiva denominada solve, que reciba
+una instancia SAT y realice su evaluación mediante búsqueda exhaustiva"*):
+
+- **validaciones** (*"El número de variables de la instancia debe ser un
+  entero positivo"* y *"Los índices de las variables deben estar entre 1 y
+  n"*): `validar-instancia-sat` revisa la instancia apenas se evalúa el
+  `FNC`, con `validar-clausulas-sat` y `validar-literales-sat`, que recorren
+  las cláusulas y los literales con `null?`, `car` y `cdr`. El índice de un
+  literal es su valor absoluto (`valor-absoluto`), porque el signo solo dice
+  si es la variable o su negación. Las demás condiciones (una o más
+  cláusulas, uno o más literales) ya las revisa la gramática, y una misma
+  variable puede aparecer varias veces, incluso con signos diferentes
+- **`solve`** es una primitiva unaria más (`primitiva-solve`), porque el
+  enunciado la llama *"operación primitiva"* con la forma `solve(x)`.
+  `resolver-sat` hace la búsqueda exhaustiva con `buscar-asignacion`, que le
+  da valor a las variables 1, 2, …, n en orden, primero `True` y después
+  `False`, con recursión. Cuando tiene las n variables revisa la fórmula con
+  `formula-verdadera?` (todas las cláusulas), `clausula-verdadera?` (algún
+  literal) y `literal-verdadero?` (`list-ref` saca el valor de la variable;
+  un literal negativo vale lo contrario). Se detiene en la primera
+  asignación que sirve, y si ninguna de las 2ⁿ sirve, la instancia es
+  insatisfactible
+- el resultado es una lista: `(satisfactible (False True True True))` o
+  `(insatisfactible ())`, como en el enunciado. Para el ejemplo 1 del
+  enunciado da justo la misma asignación, `(False True True True)`
+- `solve` no usa `set` ni `setref!`, así que *"no deberá modificar las
+  variables, listas, vectores o diccionarios definidos en el programa"*
+- **error** (*"Si recibe un valor de otro tipo, deberá generar un error"*):
+  si el valor no cumple `instancia-sat?`, sale el error
+  `solve debe recibir una instancia SAT y recibio 5`
+- `mostrar-valor`, el que usa `print`, ahora también escribe listas entre
+  paréntesis (con `mostrar-elementos`) y los booleanos de adentro como `True`
+  y `False`, así que `print(solve(x))` muestra el resultado igual que el
+  enunciado
+- el ejemplo `E55` de `scan&parse`, las pruebas `P89`–`P93` (los dos ejemplos
+  del enunciado, satisfactible e insatisfactible; `solve` con la instancia
+  escrita como argumento; el resultado guardado en una variable `void` sin
+  que la instancia cambie; y validaciones que sí pasan) y los casos de error
+  `X30`–`X33` (`FNC 0`, un literal mayor que n, el literal `0` y `solve(5)`)
+- solo se usaron `cond`, `let`, `if`, `cases`, `list`, `list-ref`, `append`
+  (que aparece en el intérprete de chequeo de tipos de clase), `null?`,
+  `car`, `cdr` y `pair?`
+
+Los vectores, como pide el enunciado y su adendo 7 (*"Los vectores en
+LogicFusion son estructuras de datos mutables que almacenan elementos de un
+mismo tipo"*), **representados con el vector nativo de Racket**:
+
+- cada vector (`vector-lf`) guarda sus elementos en un **vector de Racket**,
+  que es la estructura que le corresponde: el adendo pide que los vectores
+  sean mutables y que las posiciones se lean y se cambien por su índice, y
+  con `vector-ref` y `vector-set!` eso es una sola operación sobre la
+  posición, sin recorrer ni volver a armar nada. Como se escribe sobre el
+  mismo vector, el cambio lo ven todas las variables que lo estén apuntando
+- ese vector de elementos va dentro de una **casilla**, que es otro vector de
+  Racket de dos posiciones, como las referencias de la clase 16: en la 0 el
+  vector de los elementos y en la 1 el tipo `T` de `vector<T>`, que se guarda
+  cuando el vector pasa la validación de una declaración. Así *"Todas las
+  operaciones deben garantizar que los elementos almacenados respeten el tipo
+  declarado en vector<T>, excepto cuando se utiliza el tipo de dato void"*
+- la casilla hace falta porque un vector de Racket tiene **tamaño fijo**:
+  `append-vector`, `insert-val-vector` y `delete-val-vector` cambian el
+  tamaño, así que arman un vector nuevo y lo dejan en la casilla. `set-vector`
+  no cambia el tamaño, así que escribe directamente en la posición
+- **el literal `[1, 2, 3]`**, igual que en el enunciado: la producción
+  `"[" {<expresion>}*(,) "]"` (`exp-vector`); no choca con nada porque ninguna
+  otra regla empieza con `[`. Puede estar vacío: `[]`
+- las primitivas de un argumento `vector?` y `make-vector`, las de dos
+  argumentos `ref-vector`, `append-vector` y `delete-val-vector`, y una
+  producción nueva para las de tres argumentos,
+  `<primitiva-tres-argumentos> ( <exp> , <exp> , <exp> )`, con `set-vector` e
+  `insert-val-vector` (`aplicar-primitiva-tres-argumentos`)
+- cada primitiva hace lo del adendo: `vector?` dice si es un vector (una
+  lista no lo es); `make-vector(n)` crea `n` posiciones y, al guardarlo en
+  una variable `vector<T>`, `preparar-vector` las llena con el valor inicial
+  de `T` (`valor-inicial`: `0`, `0.0`, `""`, `False`…), porque *"La
+  inicialización de sus posiciones debe respetar el tipo de dato declarado"*;
+  `ref-vector` da el elemento de una posición; `set-vector` lo cambia;
+  `append-vector` agrega al final; `delete-val-vector` quita uno y corre los
+  de la derecha a la izquierda; e `insert-val-vector(vec, pos, val)` inserta
+  y corre los demás a la derecha (con `pos` igual al tamaño, queda al final)
+- las cuatro operaciones *"modifican directamente el vector recibido"*,
+  también si el vector se pasó a un procedimiento, y devuelven el mismo
+  vector ya cambiado, pero por dos caminos distintos: `set-vector` escribe en
+  la posición con `cambiar-elemento-vector!` (una sola escritura, el tamaño
+  no cambia), mientras que `append-vector`, `insert-val-vector` y
+  `delete-val-vector` arman un vector de Racket nuevo con
+  `vector-con-final`, `vector-con-insertado` y `vector-sin-posicion`, y lo
+  dejan en la casilla con `cambiar-elementos-vector!`
+- los vectores nuevos se arman con `copiar-posiciones!`, una función
+  recursiva que copia un tramo de un vector de Racket en otro, escrita solo
+  con `make-vector`, `vector-ref`, `vector-set!` y `vector-length`, que son
+  las que se usan en clase. `llenar-sin-inicializar!` hace lo mismo para
+  `make-vector(n)`: escribe el valor inicial de `T` directamente en las
+  posiciones que quedaron vacías
+- errores: posición fuera de rango (`revisar-posicion`), un valor que no
+  respeta el tipo del vector (`revisar-valor-vector`), algo que no es un
+  vector (`revisar-vector`) y un tamaño negativo en `make-vector`
+- `print` escribe los vectores como en el enunciado, entre corchetes y con
+  comas: `[10, 30, 40]`. `mostrar-elementos` ahora recibe el separador
+  (espacio para las listas y `, ` para los vectores)
+- los ejemplos `E69`–`E76` de `scan&parse`, las pruebas `P110`–`P119` (cada
+  ejemplo del adendo 7: los literales, `vector?`, `make-vector` con `int` y
+  `bool`, `ref-vector`, `set-vector`, `append-vector`, `delete-val-vector`,
+  `insert-val-vector`, que el vector se modifica dentro de un procedimiento y
+  un `vector<void>`) y los casos de error `X43`–`X50`
+- `P95` ahora muestra el tipo guardado en el vector:
+  `#(struct:un-vector #(#(1.5 2.3 3.8) #(struct:tipo-flotante)))`
+- funciones de Racket por defecto que se usaron, comentadas en el código:
+  `vector-set!` (cambia lo que hay en una posición de un vector de Racket,
+  como en `setref!`), `vector-ref` (saca lo que hay en una posición, como en
+  `deref`), `vector-length` (el tamaño de un vector de Racket), `vector`
+  (arma un vector con los valores dados), `make-vector` (un vector de
+  tamaño `n` lleno con un valor, como en `extender-ambiente-recursivo`),
+  `list->vector` y `vector->list`. Lo demás es de clase: `cons`, `car`,
+  `cdr`, `null?`, `map`, `cases`, `cond`, `let` y `eopl:error`
+
 Revisión de lo usado en el intérprete: todo es lo visto en clase o funciones
 de Racket por defecto. Además, `print` usa `let` en vez de `begin` y
 `(display "\n")` en vez de `newline`, y el número de argumentos se cuenta con
@@ -342,6 +459,61 @@ el operador -> de LogicFusion"*):
   error `X24` (un `for` sin su condición)
 - solo se usaron `if`, `let`, `cons` y funciones que ya existían
 
+Tipos compuestos `list<T>`, `vector<T>` y `dict<T,U>`, como pide el enunciado
+(*"list<T>: Lista inmutable"*, *"vector<T>: Estructura de datos mutable"* y
+*"dict<T,U>: ... T representa el tipo de las claves (inmutables) y U el tipo
+de los valores mutables"*):
+
+- en la gramática, tres producciones nuevas de `<tipo>`:
+  `list "<" <tipo> ">"` (`tipo-lista`), `vector "<" <tipo> ">"`
+  (`tipo-vector`) y `dict "<" <tipo> , <tipo> ">"` (`tipo-diccionario`).
+  Adentro de los `< >` va otro tipo, así que también se puede escribir
+  `list<list<int>>` o `dict<string, list<int>>`
+- **cada uno se guarda con la estructura de Racket que le corresponde**:
+  - `list<T>`: la lista misma de Racket, porque las listas del enunciado son
+    inmutables y las de Racket también. `(1, 2, 3)` se guarda como `(1 2 3)`
+  - `vector<T>`: un **vector de Racket** con sus elementos, guardado a su vez
+    en una **casilla**, porque los vectores son mutables y cambian de tamaño
+    (`append-vector`, `delete-val-vector`, `insert-val-vector`). El vector de
+    Racket es el que permite leer y cambiar una posición por su índice en una
+    sola operación; la casilla, un vector de Racket de dos posiciones como
+    las referencias de la clase 16, es la que permite cambiar el tamaño, y en
+    su posición 1 guarda el tipo `T`. `[10, 20, 30]` se guarda como
+    `(un-vector #(#(10 20 30) #f))`, y ya declarado como `vector<int>`,
+    `(un-vector #(#(10 20 30) #(struct:tipo-entero)))`
+  - `dict<T,U>` (en la etapa de diccionarios la casilla pasó a guardar
+    también los tipos `T` y `U`): la lista de sus pares `(clave valor)`, cada par como una
+    lista de dos elementos, también en una casilla porque los valores se
+    pueden cambiar. `{"Juan": 25, "Ana": 30}` se guarda como
+    `(un-diccionario #((("Juan" 25) ("Ana" 30))))`
+- los vectores y los diccionarios tienen su propio `define-datatype`
+  (`vector-lf` con `un-vector`, y `diccionario` con `un-diccionario`) para
+  distinguirlos de las listas, porque `vector?`, `dict?` y `list?` deben
+  responder distinto. `crear-vector`, `elementos-vector`, `crear-diccionario`
+  y `pares-diccionario` arman los valores y sacan su lista
+- en `validar-tipo`, los tres tipos compuestos pasan por
+  `validar-tipo-compuesto`, que usa `tipo-coincide?`: una versión de las
+  reglas de `validar-tipo` que responde `#t` o `#f` en vez de lanzar error,
+  para revisar cada elemento con `todos-coinciden?` y cada par con
+  `pares-coinciden?`. Por eso `list<void>` y `dict<string, void>` aceptan
+  elementos de cualquier tipo, como en el enunciado
+- `nombre-tipo` escribe el tipo completo en los mensajes de error, por
+  ejemplo `La variable nums es list<int> y no puede guardar (1 "dos")`
+- los ejemplos `E56`–`E58` de `scan&parse` (los tres tipos en parámetros de
+  `lambda`), las pruebas `P94`–`P99` (`list<int>`, el `vector<float>` y los
+  dos diccionarios del enunciado, `list<list<int>>` y el resultado de `solve`
+  guardado en una variable `list<void>`) y los casos de error `X34`–`X37`
+- los literales `(1, 2, 3)`, `[1, 2, 3]` y `{"Juan": 25}` y las primitivas
+  de cada estructura son los ítems siguientes; por eso `P94`–`P98` llaman
+  directamente a `validar-tipo` con valores armados como los va a guardar el
+  intérprete
+- funciones de Racket por defecto que se usaron, comentadas en el código:
+  `list?` (dice si algo es una lista), `vector?` (si es un vector de Racket),
+  `list->vector` (pasa una lista a un vector de Racket, como en
+  `extender-ambiente`), `vector-ref` (saca lo que hay en una posición, como
+  en `deref`), `cadr` (el segundo elemento de una lista), `string?` (si es
+  una cadena) y `string-append` (pega cadenas, como `concat`)
+
 ### Wilson Camilo Garces Zuñiga
 
 Ambientes y valor de verdad, el inicio de la semántica del lenguaje:
@@ -456,6 +628,58 @@ case. Debe incluir una cláusula default"*):
 - solo se usaron `cond`, `null?`, `car`, `cdr` y funciones que ya existían
   (`evaluar-expresion` y `aplicar-primitiva-binaria`)
 
+Los diccionarios, como pide el enunciado y su adendo 6 (*"Los diccionarios en
+LogicFusion son estructuras que almacenan pares (clave, valor). Cada clave es
+única e inmutable, mientras que los valores asociados pueden modificarse"*),
+**representados con listas de Racket**:
+
+- se eligieron listas y no árboles: una lista de pares `(clave valor)` sirve
+  para claves de cualquier tipo (incluso `dict<void, …>` o `bool`, que no se
+  pueden ordenar como pide un árbol de búsqueda), conserva el orden en que
+  se agregan las claves (*"values ... conservando el orden correspondiente a
+  las claves"*), es justo lo que describe la nota semántica del adendo
+  (*"una colección de pares (clave, valor)"*) y se recorre con funciones
+  recursivas sobre listas, como en clase
+- cada diccionario guarda la lista de pares en una casilla que se puede
+  cambiar. La casilla ahora tiene tres posiciones: la lista de pares, el
+  tipo `T` de las claves y el tipo `U` de los valores, que se guardan cuando
+  el diccionario pasa la validación de una declaración `dict<T,U>`. Así
+  *"Cualquier adición o modificación al diccionario debe coincidir con la
+  definición inicial de su tipo de datos"* (`revisar-par-diccionario`)
+- **el literal `{"Juan": 25, "Ana": 30}`**, igual que en el enunciado:
+  `"{" {<expresion> : <expresion>}*(,) "}"` (`exp-diccionario`). No choca con
+  las llaves de los bloques: en ellos la `{` va después de una palabra
+  reservada, y ninguna otra expresión empieza con `{`. Puede estar vacío: `{}`
+- `create-dict()`, el diccionario vacío del adendo (`exp-create-dict`), y
+  `make-dict(claves, valores)`, que crea uno *"con claves y valores
+  específicos"* a partir de una lista de claves y una de valores
+- las primitivas `dict?`, `keys` y `values` (y también `keys-dict` y
+  `values-dict`, los nombres de la sección 2.2.1), `ref-dict` y `make-dict`
+  (dos argumentos), y `set-dict` y `append-dict` (tres argumentos)
+- cada primitiva hace lo del adendo: `ref-dict` da el valor de una clave y
+  error si no existe; `set-dict` inserta un par nuevo o cambia el valor de
+  una clave existente (`poner-par`); `append-dict` agrega un par nuevo y da
+  error si la clave ya existe; `keys` y `values` dan las listas de claves y
+  de valores en el mismo orden. Las claves se comparan con la misma regla de
+  `==` (`misma-clave?`) y deben ser únicas, también en el literal
+  (`armar-pares`)
+- `set-dict` y `append-dict` cambian la casilla, así que modifican el mismo
+  diccionario, también si se pasó a un procedimiento. Devuelven el mismo
+  diccionario, ya cambiado
+- `print` escribe los diccionarios entre llaves, con cada par como
+  `clave: valor` (`mostrar-pares`): `{Juan: 25, Ana: 30}`
+- los ejemplos `E77`–`E87` de `scan&parse`, las pruebas `P120`–`P129` (los
+  dos diccionarios del enunciado, cada ejemplo del adendo 6, `append-dict`,
+  `make-dict`, la modificación dentro de un procedimiento y claves `int` con
+  un diccionario dentro de un `if`) y los casos de error `X51`–`X58`
+- `P96`, `P97` y el mensaje de `X37` ahora muestran los tipos guardados en
+  el diccionario
+- funciones de Racket por defecto que se usaron, comentadas en el código:
+  `vector-set!` y `vector-ref` (la casilla), `list->vector`, `cadr` (el
+  segundo elemento de una lista: el valor de un par) y `append`. Lo demás es
+  de clase: `cons`, `car`, `cdr`, `null?`, `map`, `cases`, `cond`, `let` y
+  `eopl:error`
+
 ### Nicolas Felipe Mosorongo Duarte
 
 Semántica de las primitivas unarias:
@@ -569,6 +793,55 @@ cadenas de caracteres"*):
 - solo se usaron `define-datatype`, `cases`, `cons`, `map` e `if`, como en
   clase
 
+Las listas, como pide el enunciado y su adendo 5 (*"Las listas en LogicFusion
+son estructuras de datos inmutables que almacenan elementos de un mismo
+tipo"*), **representadas como listas de Racket**:
+
+- **el literal `(1, 2, 3)`, escrito igual que en el enunciado.** Como empieza
+  con `(`, igual que la primitiva binaria `(a + b)`, se factorizó el comienzo
+  común para que la gramática siga siendo LL(1): la producción
+  `( <expresion> <resto-parentesis>` (constructor `exp-parentesis`) y dos
+  formas de `<resto-parentesis>`: `<primitiva-binaria> <expresion> )`
+  (`resto-binaria`, una operación) y `{, <expresion>}* )` (`resto-lista`,
+  una lista). Lo que viene después de la primera expresión decide cuál es.
+  `(5)` es una lista de un solo elemento. Las primitivas binarias funcionan
+  igual que antes (todas las pruebas dan lo mismo); lo único que cambia es su
+  árbol, que ahora sale como `exp-parentesis` con `resto-binaria`
+- al evaluar una lista, `map` evalúa cada elemento en orden y queda una lista
+  de Racket: `(1, (2 + 3), x)` con `x = 7` da `(1 5 7)`
+- `empty`, la lista vacía (`exp-vacia`, que da `'()`)
+- las primitivas de un argumento, nuevas en `primitiva-unaria`: `empty?`,
+  `list?`, `head`, `tail` y `length`. SLLGEN reconoce `empty?` y `list?` como
+  palabras reservadas aunque tengan `?`, igual que el `zero?` de los
+  intérpretes de clase
+- las primitivas de dos argumentos, con una producción nueva,
+  `<primitiva-dos-argumentos> ( <expresion> , <expresion> )`: `make-list`,
+  `append` y `ref-list`, que hace `aplicar-primitiva-dos-argumentos`
+- cada primitiva hace lo del adendo: `empty?(lst)` da `True` si está vacía;
+  `make-list(elem, lst)` pone `elem` al inicio con `cons`; `list?(x)` dice si
+  es una lista (un vector, un diccionario o una instancia SAT no lo son);
+  `head` y `tail` dan el primero y el resto con `car` y `cdr`, y dan error si
+  la lista está vacía; `append` une dos listas; `ref-list(lst, pos)` da el
+  elemento de la posición `pos` desde 0 con `list-ref`, y da error si está
+  fuera de rango; y `length` cuenta con `tamano-lista`
+- `revisar-lista` da error si una primitiva de listas recibe algo que no es
+  una lista
+- como son listas de Racket, `make-list`, `tail` y `append` *"generan nuevas
+  listas sin modificar las originales"*, como dice la nota semántica del
+  adendo. El tipo de los elementos se revisa con `validar-tipo` al guardar la
+  lista en una variable `list<T>`
+- los ejemplos `E59`–`E68` de `scan&parse` (una por cada producción nueva),
+  las pruebas `P100`–`P109` (cada ejemplo del adendo 5: `(1, 2, 3)`, `empty`,
+  `empty?`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`,
+  `length`, la inmutabilidad y listas de listas) y los casos de error
+  `X38`–`X42` (`head` y `tail` de la lista vacía, `ref-list` fuera de rango,
+  `length(5)` y un `list<int>` con una cadena)
+- funciones de Racket por defecto que se usaron, comentadas en el código:
+  `list?` (dice si algo es una lista), `append` (une dos listas, también está
+  en el intérprete de chequeo de tipos de clase) y `list-ref` (saca el
+  elemento de una posición, como en el `apply-env` de chequeo). Lo demás es
+  de clase: `cons`, `car`, `cdr`, `null?`, `map`, `cases` y `eopl:error`
+
 ### Trabajo por repartir
 
 Los bloques que faltan del proyecto, para asignar entre los integrantes:
@@ -577,16 +850,16 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 |---|---|
 | Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `set a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
 | Bloques y control | ✅ terminado: `BLOCK`, `while`, `for` y `switch` |
-| Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
-| SAT | las validaciones de las instancias y `solve` (ya están hechos la gramática `FNC`, la estructura propia `instancia-sat` y el tipo `sat`) |
+| Estructuras de datos | ✅ terminado: tipos `list<T>`, `vector<T>` y `dict<T,U>`, su validación, y las listas, los vectores y los diccionarios completos |
+| SAT | ✅ terminado: gramática `FNC`, estructura propia `instancia-sat`, tipo `sat`, validaciones, `solve` y su error |
 
 ## Cómo abrirlo
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 54 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 87 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 88 pruebas de la semántica. Para ver además los
+   resultados de las 129 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -622,7 +895,10 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
    ```racket
    ; (2 + 3) da 5
-   (evaluar-expresion (exp-primitiva-binaria (exp-numero 2) (primitiva-suma) (exp-numero 3)) (vacio))
+   (evaluar-expresion (exp-parentesis (exp-numero 2) (resto-binaria (primitiva-suma) (exp-numero 3))) (vacio))
+
+   ; la lista (1, 2, 3) da (1 2 3)
+   (evaluar-expresion (exp-parentesis (exp-numero 1) (resto-lista (list (exp-numero 2) (exp-numero 3)))) (vacio))
 
    ; la variable a, con a = 10, da 10
    (evaluar-expresion (exp-variable 'a) (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) (vacio)))
@@ -637,7 +913,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (evaluar-expresion
     (exp-aplicacion
      (exp-procedimiento (list (tipo-entero)) '(x)
-                        (exp-primitiva-binaria (exp-variable 'x) (primitiva-multiplicacion) (exp-numero 2)))
+                        (exp-parentesis (exp-variable 'x) (resto-binaria (primitiva-multiplicacion) (exp-numero 2))))
      (list (exp-numero 21)))
     (vacio))
    ```
@@ -760,14 +1036,20 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
+| Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
+| Tipos compuestos | `P94`–`P99` | `list<int>`, el `vector<float>` y los dos diccionarios del enunciado (`dict<string, int>` y `dict<string, void>`), `list<list<int>>` y el resultado de `solve` en una variable `list<void>`; `P94`–`P98` llaman directamente a `validar-tipo` con valores armados a mano |
+| Listas (adendo 5) | `P100`–`P109` | el literal `(1, 2, 3)`, `list<float>` con elementos que son expresiones, `empty` y `empty?`, `make-list`, `list?`, `head` y `tail`, `append`, `ref-list` y `length`, la inmutabilidad (las operaciones dan listas nuevas) y listas de listas |
+| Vectores (adendo 7) | `P110`–`P119` | los literales `[1, 2, 3]` y `[1.5, 2.3, 3.8]`, `vector?`, `make-vector` (con `0` y `False` según el tipo), `ref-vector`, `set-vector`, `append-vector`, `delete-val-vector`, `insert-val-vector`, que un procedimiento modifica el mismo vector y un `vector<void>`; cada una muestra el vector con `print`, como en el enunciado: `[10, 30, 40]` |
+| Diccionarios (adendo 6) | `P120`–`P129` | los dos diccionarios del enunciado (`{"Juan": 25, "Ana": 30}` y el `dict<string, void>`), `create-dict` y `dict?`, `ref-dict`, `set-dict` dos veces sobre la misma clave, `keys` y `values` (y `keys-dict` y `values-dict`), `append-dict`, `make-dict`, que un procedimiento modifica el mismo diccionario y claves `int`; cada una muestra el diccionario con `print`: `{Juan: 25, Ana: 30}` |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 116 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
-`P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83` y `P84` usan `print` y ese texto también
-aparece en pantalla, y `P86` muestra dos resultados.
+Al presionar **Run** salen 180 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+`P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
+`P109`, `P110`, `P112`, `P114`–`P122`, `P124` y `P126`–`P128` usan `print` y ese texto
+también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X29` están dentro de `#| |#`, porque un error detiene
-el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` o `(scan&parse ...)` a la
+Los casos de error `X01`–`X58` están dentro de `#| |#`, porque un error detiene
+el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
 | Caso | Qué provoca el error |
@@ -799,6 +1081,35 @@ ventana de abajo después de presionar **Run**:
 | `X27` | una cláusula sin literales: error de sintaxis de SLLGEN |
 | `X28` | `sat x = 5;`: una variable `sat` solo acepta instancias SAT |
 | `X29` | `set x -> "hola"` con `sat x`: también se valida al modificar |
+| `X30` | `FNC 0 (...)`: el número de variables debe ser un entero positivo |
+| `X31` | el literal `3` con `n = 2`: los índices deben estar entre 1 y n |
+| `X32` | el literal `0`, que no es ninguna variable |
+| `X33` | `solve(x)` con `int x = 5`: `solve` solo recibe instancias SAT |
+| `X34` | `list<int>` con el resultado de `solve`, que tiene la palabra `satisfactible` |
+| `X35` | `list<int> nums = 5;`: un número no es una lista |
+| `X36` | una lista en un `vector<int>`: una lista no es un vector |
+| `X37` | un `dict<string,int>` con un valor que no es `int` |
+| `X38` | `head(empty)`: la lista está vacía |
+| `X39` | `tail(empty)`: la lista está vacía |
+| `X40` | `ref-list(nums, 3)` con 3 elementos: posición fuera de rango |
+| `X41` | `length(5)`: las primitivas de listas solo reciben listas |
+| `X42` | `list<int> nums = (1, "dos")`: un elemento no es `int` |
+| `X43` | `ref-vector(v, 3)` con 3 elementos: posición fuera de rango |
+| `X44` | `set-vector(v, 0, "hola")` en un `vector<int>`: el valor no respeta el tipo |
+| `X45` | `append-vector(v, 2.5)` en un `vector<int>`: el valor no respeta el tipo |
+| `X46` | `delete-val-vector(v, 4)` con 4 elementos: posición fuera de rango |
+| `X47` | `insert-val-vector(v, 5, 1)` con 4 elementos: la posición va de 0 a 4 |
+| `X48` | `make-vector(-1)`: el tamaño no puede ser negativo |
+| `X49` | `vector<int> v = [1, "dos"]`: un elemento no es `int` |
+| `X50` | `ref-vector((1, 2), 0)`: una lista no es un vector |
+| `X51` | `ref-dict(d, "Luis")` con una clave que no existe |
+| `X52` | `set-dict(d, "b", "dos")` en un `dict<string, int>`: el valor no respeta `U` |
+| `X53` | `append-dict(d, 5, 2)` en un `dict<string, int>`: la clave no respeta `T` |
+| `X54` | `append-dict(d, "a", 2)` con una clave que ya existe |
+| `X55` | `{"Juan": 25, "Juan": 30}`: las claves deben ser únicas |
+| `X56` | `dict<string, int> edades = {"Juan": "veinte"}`: un valor no es `int` |
+| `X57` | `make-dict(("a", "b"), (1))`: las listas deben tener el mismo tamaño |
+| `X58` | `keys((1, 2))`: una lista no es un diccionario |
 
 ## Estado actual
 
@@ -812,16 +1123,22 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp>; }` |
 | Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
+| Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
 | Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
-| Primitivas unarias | `add1` `sub1` `longitud` `neg` |
+| Primitivas unarias | `add1` `sub1` `longitud` `neg` `solve` `empty?` `list?` `head` `tail` `length` `vector?` `make-vector` `dict?` `keys` `values` `keys-dict` `values-dict` |
+| Primitivas de dos argumentos | `make-list` `append` `ref-list` `ref-vector` `append-vector` `delete-val-vector` `ref-dict` `make-dict` |
+| Primitivas de tres argumentos | `set-vector` `insert-val-vector` `set-dict` `append-dict` |
+| Listas | el literal `(1, 2, 3)` (también `(5)`, de un elemento) y la lista vacía `empty` |
+| Vectores | el literal `[1, 2, 3]` (también `[]`) |
+| Diccionarios | el literal `{"Juan": 25, "Ana": 30}` (también `{}`) y `create-dict()` |
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
 | Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
 | Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }` |
-| Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 43 producciones |
+| Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 79 producciones |
 
 ### Semántica implementada
 
@@ -834,8 +1151,11 @@ Lo que ya **funciona** del intérprete:
 | Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, todo lo demás es verdadero |
 | Primitivas binarias | `aplicar-primitiva-binaria` con las once primitivas: `+ ~ * /`, `concat` y `== != > < >= <=`; los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1) |
-| Primitivas unarias | `aplicar-primitiva-unaria` con las cuatro primitivas: `add1`, `sub1`, `longitud` y `neg` |
-| `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`), salta de línea y devuelve el último |
+| Primitivas unarias | `aplicar-primitiva-unaria` con las diecisiete primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys`, `values`, `keys-dict` y `values-dict` |
+| Diccionarios | el literal `{"Juan": 25}` y `make-dict` arman la lista de pares `(clave valor)` con claves únicas (`armar-pares`); al guardarlo en `dict<T,U>` se guardan `T` y `U`; `ref-dict` busca una clave (`buscar-par`), `set-dict` inserta o cambia (`poner-par`), `append-dict` agrega uno nuevo, todos revisan los tipos, y `keys` y `values` dan las listas en el mismo orden; son mutables y `print` los muestra como `{Juan: 25, Ana: 30}` |
+| Vectores | el literal `[1, 2, 3]` crea un `vector-lf` con sus elementos en un vector de Racket, guardado en una casilla; al guardarlo en `vector<T>` se guarda `T` y `make-vector` llena sus posiciones con el valor inicial de `T`; `ref-vector` y `set-vector` leen y escriben la posición directamente, mientras que `append-vector`, `delete-val-vector` e `insert-val-vector` cambian el tamaño y dejan un vector nuevo en la casilla; todas revisan la posición y el tipo, y `print` los muestra como `[10, 20, 30]` |
+| Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `head` y `tail` dan error con la lista vacía; son inmutables |
+| `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`, también dentro de listas), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
 | Evaluación de expresiones | `evaluar-expresion` con las diecisiete variantes: números, cadenas, booleanos, variables, asignación, primitivas, `print`, condicional, `lambda`, invocación, `LOCALS`, `BLOCK`, `while`, `for` y `switch` |
 | Asignación | `set a -> 9` evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
@@ -849,19 +1169,29 @@ Lo que ya **funciona** del intérprete:
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
 | `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
-| Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo |
-| Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo, y `list<T>`, `vector<T>` y `dict<T,U>` revisan la estructura y el tipo de cada elemento con `tipo-coincide?` |
+| Representación de los tipos compuestos | cada uno con la estructura de Racket que le corresponde: `list<T>` es la lista misma; `vector<T>` (`vector-lf`) guarda sus elementos en un vector de Racket, dentro de una casilla que permite cambiar el tamaño; `dict<T,U>` (`diccionario`) guarda su lista de pares `(clave valor)` en una casilla que se puede cambiar |
+| Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve. Se valida al crearla (n positivo y literales entre 1 y n) |
+| `solve` | `resolver-sat` prueba las 2ⁿ asignaciones con recursión (primero `True`, después `False`) y se detiene en la primera que satisface todas las cláusulas; da `(satisfactible (...))` o `(insatisfactible ())`, no modifica nada y da error si no recibe una instancia SAT |
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 88 pruebas de programas completos y 29 casos de error que cubren toda la semántica anterior |
+| Pruebas | 129 pruebas y 58 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
-- **Las instancias SAT todavía no se validan.** `FNC 0 (...)` o un literal
-  fuera de 1..n se aceptan por ahora; las validaciones son el ítem 15.
+- **Un vector o un diccionario guarda el tipo de su primera declaración.**
+  Si el mismo vector o diccionario se guarda después en otra variable con
+  otro tipo (por ejemplo `vector<void> w = v;`), sigue revisando con el tipo
+  de la primera.
+- **El interpretador muestra los vectores y los diccionarios como
+  estructuras de Racket**; con `print` salen como en el enunciado,
+  `[10, 20, 30]` y `{Juan: 25, Ana: 30}`.
+
 - **El interpretador muestra una instancia SAT como estructura de Racket**,
-  por ejemplo `#(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))`.
+  por ejemplo `#(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))`, y el
+  resultado de `solve` con `#t`/`#f`. Con `print(solve(x))` sale igual que
+  en el enunciado: `(satisfactible (False True True True))`.
 
 - **En `GLOBALS` y en `LOCALS` las variables van antes que los `proc`.**
   Todos los `proc` de un bloque forman un solo grupo, como un `letrec`, y
@@ -907,10 +1237,8 @@ Dejar el `~` abarata la implementación del SAT.
 
 | Bloque | Qué hay que agregar |
 |---|---|
-| Tipos | `list<T>`, `vector<T>`, `dict<T,U>` (`sat` ya está hecho) |
-| Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
-| Instancias SAT | `solve(<exp>)` (`FNC <entero> ( <cláusula> (and <cláusula>)* )` ya está hecha) |
-| Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores y de diccionarios |
+| Literales compuestos | ✅ ya están la lista `(1, 2, 3)`, el vector `[1, 2, 3]` y el diccionario `{"Juan": 25}` |
+| Primitivas nuevas | ✅ ya están las de listas, vectores y diccionarios |
 
 El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
 `return` de `main`, pero esa expresión puede ser un `LOCALS` o un `BLOCK` con
@@ -943,21 +1271,33 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 ### Dos choques de LL(1) previstos
 
 - La lista `(1, 2, 3)` arranca con el mismo token que la primitiva binaria
-  `(a + b)`. Habrá que darle a la lista un arranque propio, como `lista(1,2,3)`.
+  `(a + b)`. **Resuelto sin cambiar la sintaxis del enunciado**: las dos
+  comparten el comienzo `( <expresion>` (`exp-parentesis`) y lo que sigue
+  (`resto-parentesis`) decide si es una operación o una lista.
 - En el `for`, la inicialización `i->1` y la condición `i <= num` arrancan las
   dos con un identificador; se separan por posición, no por token. Con la
   asignación escrita como `set i -> 1` este choque ya no ocurre, y el `for`
   ya está hecho así.
+- El diccionario `{"Juan": 25}` usa `{`, igual que los bloques. **No hubo
+  choque**: en los bloques la `{` va después de una palabra reservada, y
+  ninguna otra expresión empieza con `{`.
 
 ### Además, pendiente
 
 - La FASE 1 (valores denotados, asignación, validación al modificar,
   constantes y paso por valor) y la FASE 2 (`BLOCK`, `print` con varios
   argumentos, relacionales con `bool`, `while`, `for` y `switch`) quedaron
-  completas. De la FASE 3 ya están la gramática `FNC`, la estructura propia
-  `instancia-sat` y el tipo `sat`; siguen las validaciones y `solve`.
-  Después viene la FASE 4, las estructuras de datos (listas, vectores y
-  diccionarios).
+  completas, y también la FASE 3, las instancias SAT (gramática `FNC`,
+  estructura propia `instancia-sat`, tipo `sat`, validaciones, `solve` y su
+  error). De la FASE 4 ya están los tipos `list<T>`, `vector<T>` y
+  `dict<T,U>`, su validación y las listas completas (literal `(1, 2, 3)`,
+  `empty` y sus nueve primitivas) y los vectores completos (literal
+  `[1, 2, 3]` y sus siete primitivas) y los diccionarios completos (literal
+  `{"Juan": 25}`, `create-dict`, `make-dict` y sus primitivas). Con eso la
+  FASE 4 quedó completa; sigue la FASE 5, la entrega: revisar que haya un
+  ejemplo de `scan&parse` por cada producción, el archivo `lenguaje.txt` con
+  programas de ejemplo y subir las etapas al repositorio `LogicFusion` en
+  GitHub.
 
 ## Ajustes de sintaxis frente al enunciado
 

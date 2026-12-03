@@ -57,8 +57,36 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-declaracion
 ;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
 ;;                                  validar-tipo, procval (tipos de parametros)
-;;   PRIMITIVAS BINARIAS .......... gramatica, aplicar-primitiva-binaria, bool-a-numero,
+;;   TIPOS COMPUESTOS ............. gramatica (list, vector, dict), vector-lf,
+;;                                  diccionario, crear-vector, crear-diccionario,
+;;                                  validar-tipo-compuesto, tipo-coincide?,
+;;                                  nombre-tipo
+;;   PRIMITIVAS BINARIAS .......... gramatica (exp-parentesis, resto-binaria),
+;;                                  aplicar-primitiva-binaria, bool-a-numero,
 ;;                                  evaluar-expresion
+;;   LISTAS ....................... gramatica (resto-lista, exp-vacia, primitivas
+;;                                  unarias y de dos argumentos), evaluar-expresion,
+;;                                  aplicar-primitiva-unaria, revisar-lista,
+;;                                  aplicar-primitiva-dos-argumentos
+;;   VECTORES ..................... gramatica (exp-vector, primitivas de uno,
+;;                                  dos y tres argumentos), vector-lf,
+;;                                  crear-vector-de-racket, elementos-vector,
+;;                                  tamano-vector, elemento-vector,
+;;                                  cambiar-elemento-vector!,
+;;                                  cambiar-elementos-vector!, lista-de-vector,
+;;                                  copiar-posiciones!, vector-con-final,
+;;                                  vector-con-insertado, vector-sin-posicion,
+;;                                  llenar-sin-inicializar!, tipo-de-vector,
+;;                                  preparar-vector, valor-inicial,
+;;                                  aplicar-primitiva-tres-argumentos,
+;;                                  revisar-vector, revisar-valor-vector,
+;;                                  mostrar-valor (escribe [10, 20, 30])
+;;   DICCIONARIOS ................. gramatica (exp-diccionario, exp-create-dict,
+;;                                  primitivas de uno, dos y tres argumentos),
+;;                                  diccionario, cambiar-pares-diccionario!,
+;;                                  revisar-diccionario, buscar-par, poner-par,
+;;                                  armar-pares, revisar-par-diccionario,
+;;                                  mostrar-pares (escribe {Juan: 25, Ana: 30})
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-expresion
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
@@ -80,7 +108,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   SWITCH ....................... gramatica, evaluar-expresion, evaluar-switch
 ;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula y tipo sat),
 ;;                                  instancia-sat, clausula->literales,
-;;                                  evaluar-expresion, validar-tipo
+;;                                  evaluar-expresion, validar-tipo,
+;;                                  validar-instancia-sat (validaciones),
+;;                                  resolver-sat y buscar-asignacion (solve),
+;;                                  aplicar-primitiva-unaria (primitiva-solve)
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -104,12 +135,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; Tipos
 ;;   * sat   YA HECHO (tipo-sat)
-;;   * list<T>, vector<T>, dict<T,U>
+;;   * list<T>, vector<T>, dict<T,U>   YA HECHOS (tipo-lista, tipo-vector,
+;;     tipo-diccionario y su validacion en validar-tipo)
 ;;
-;; Literales de datos compuestos
-;;   * lista        (1, 2, 3)
-;;   * vector       [1, 2, 3]
-;;   * diccionario  {"Juan": 25, "Ana": 30}
+;; Literales de datos compuestos (los valores ya tienen su forma: listas de
+;; Racket, vector-lf y diccionario)
+;;   * lista        (1, 2, 3)   YA HECHO (exp-parentesis con resto-lista)
+;;   * vector       [1, 2, 3]   YA HECHO (exp-vector)
+;;   * diccionario  {"Juan": 25, "Ana": 30}   YA HECHO (exp-diccionario)
 ;;
 ;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion), con validacion
 ;;   del tipo del valor nuevo y error al modificar una const.
@@ -128,13 +161,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * FNC <entero> ( <clausula> (and <clausula>)* )   YA EN LA GRAMATICA (exp-fnc)
 ;;   * <clausula> ::= ( <literal> (or <literal>)* )   YA EN LA GRAMATICA (una-clausula)
 ;;   * estructura propia (instancia-sat) y tipo sat   YA HECHOS
-;;   * faltan las validaciones (n positivo, literales entre 1 y n)
-;;   * solve(<exp>)
+;;   * validaciones (n positivo, literales entre 1 y n)   YA HECHAS
+;;   * solve(<exp>) y su error con valores que no son SAT   YA HECHOS
+;;     (primitiva-solve)
 ;;
 ;; Primitivas nuevas
 ;;   * de listas: empty?, empty, make-list, list?, head, tail, append,
-;;     ref-list y length
-;;   * de vectores y diccionarios: las que se propongan
+;;     ref-list y length   YA HECHAS
+;;   * de vectores: vector?, make-vector, ref-vector, set-vector,
+;;     append-vector, delete-val-vector e insert-val-vector   YA HECHAS
+;;   * de diccionarios: dict?, create-dict, make-dict, ref-dict, set-dict,
+;;     append-dict, keys, values, keys-dict y values-dict   YA HECHAS
 ;;   (print con varios argumentos YA ESTA HECHO: print("Cuenta : ", count))
 ;;
 ;; ----------------------------------------------------------------------------
@@ -183,11 +220,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ----------------------------------------------------------------------------
 ;;
 ;;   * La lista (1, 2, 3) arranca con el mismo token que la primitiva binaria
-;;     (a + b). Habra que darle a la lista un arranque propio, por ejemplo
-;;     lista(1, 2, 3).
+;;     (a + b). RESUELTO sin cambiar la sintaxis del enunciado: las dos
+;;     comparten el comienzo "(" <expresion> (exp-parentesis) y lo que sigue
+;;     (resto-parentesis) decide si es una operacion o una lista.
 ;;   * En el for, la inicializacion "i->1" y la condicion "i <= num" arrancan
 ;;     las dos con un identificador; se separan por posicion, no por token.
 ;;     (Con la asignacion escrita como  set i -> 1  este choque ya no ocurre.)
+;;   * El diccionario {"Juan": 25} usa "{", igual que los bloques. NO HUBO
+;;     CHOQUE: en los bloques la "{" va despues de una palabra reservada, y
+;;     ninguna otra expresion empieza con "{".
 ;;
 ;; ============================================================================
 
@@ -219,6 +260,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;        ::= <tipo-booleano>
 ;;        ::= <tipo-void>
 ;;        ::= <tipo-sat>
+;;        ::= <tipo-lista>
+;;        ::= <tipo-vector>
+;;        ::= <tipo-diccionario>
 ;;
 ;; <tipo-entero> ::= int
 ;;
@@ -232,6 +276,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <tipo-sat> ::= sat
 ;;
+;; <tipo-lista> ::= list "<" <tipo> ">"
+;;
+;; <tipo-vector> ::= vector "<" <tipo> ">"
+;;
+;; <tipo-diccionario> ::= dict "<" <tipo> , <tipo> ">"
+;;
 ;;
 ;; <expresion> ::= <exp-numero>
 ;;             ::= <exp-cadena>
@@ -239,8 +289,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-falso>
 ;;             ::= <exp-variable>
 ;;             ::= <exp-asignacion>
-;;             ::= <exp-primitiva-binaria>
+;;             ::= <exp-parentesis>
+;;             ::= <exp-vacia>
 ;;             ::= <exp-primitiva-unaria>
+;;             ::= <exp-primitiva-dos-argumentos>
+;;             ::= <exp-vector>
+;;             ::= <exp-primitiva-tres-argumentos>
+;;             ::= <exp-diccionario>
+;;             ::= <exp-create-dict>
 ;;             ::= <exp-condicional>
 ;;             ::= <exp-procedimiento>
 ;;             ::= <exp-aplicacion>
@@ -264,9 +320,21 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-asignacion> ::= set <identificador> -> <expresion>
 ;;
-;; <exp-primitiva-binaria> ::= ( <expresion> <primitiva-binaria> <expresion> )
+;; <exp-parentesis> ::= ( <expresion> <resto-parentesis>
+;;
+;; <exp-vacia> ::= empty
 ;;
 ;; <exp-primitiva-unaria> ::= <primitiva-unaria> ( <expresion> )
+;;
+;; <exp-primitiva-dos-argumentos> ::= <primitiva-dos-argumentos> ( <expresion> , <expresion> )
+;;
+;; <exp-vector> ::= "[" {<expresion>}*(,) "]"
+;;
+;; <exp-primitiva-tres-argumentos> ::= <primitiva-tres-argumentos> ( <expresion> , <expresion> , <expresion> )
+;;
+;; <exp-diccionario> ::= "{" {<expresion> : <expresion>}*(,) "}"
+;;
+;; <exp-create-dict> ::= create-dict ( )
 ;;
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
@@ -292,6 +360,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <clausula> ::= <una-clausula>
 ;;
 ;; <una-clausula> ::= ( <numero> {or <numero>}* )
+;;
+;;
+;; <resto-parentesis> ::= <resto-binaria>
+;;                    ::= <resto-lista>
+;;
+;; <resto-binaria> ::= <primitiva-binaria> <expresion> )
+;;
+;; <resto-lista> ::= {, <expresion>}* )
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -333,6 +409,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-sub1>
 ;;                    ::= <primitiva-longitud>
 ;;                    ::= <primitiva-negacion>
+;;                    ::= <primitiva-solve>
+;;                    ::= <primitiva-vacia?>
+;;                    ::= <primitiva-lista?>
+;;                    ::= <primitiva-head>
+;;                    ::= <primitiva-tail>
+;;                    ::= <primitiva-length>
+;;                    ::= <primitiva-vector?>
+;;                    ::= <primitiva-make-vector>
+;;                    ::= <primitiva-diccionario?>
+;;                    ::= <primitiva-keys>
+;;                    ::= <primitiva-values>
+;;                    ::= <primitiva-keys-dict>
+;;                    ::= <primitiva-values-dict>
 ;;
 ;; <primitiva-add1> ::= add1
 ;;
@@ -341,6 +430,72 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-longitud> ::= longitud
 ;;
 ;; <primitiva-negacion> ::= neg
+;;
+;; <primitiva-solve> ::= solve
+;;
+;; <primitiva-vacia?> ::= empty?
+;;
+;; <primitiva-lista?> ::= list?
+;;
+;; <primitiva-head> ::= head
+;;
+;; <primitiva-tail> ::= tail
+;;
+;; <primitiva-length> ::= length
+;;
+;; <primitiva-vector?> ::= vector?
+;;
+;; <primitiva-make-vector> ::= make-vector
+;;
+;; <primitiva-diccionario?> ::= dict?
+;;
+;; <primitiva-keys> ::= keys
+;;
+;; <primitiva-values> ::= values
+;;
+;; <primitiva-keys-dict> ::= keys-dict
+;;
+;; <primitiva-values-dict> ::= values-dict
+;;
+;;
+;; <primitiva-dos-argumentos> ::= <primitiva-make-list>
+;;                            ::= <primitiva-append>
+;;                            ::= <primitiva-ref-list>
+;;                            ::= <primitiva-ref-vector>
+;;                            ::= <primitiva-append-vector>
+;;                            ::= <primitiva-delete-val-vector>
+;;                            ::= <primitiva-ref-dict>
+;;                            ::= <primitiva-make-dict>
+;;
+;; <primitiva-make-list> ::= make-list
+;;
+;; <primitiva-append> ::= append
+;;
+;; <primitiva-ref-list> ::= ref-list
+;;
+;; <primitiva-ref-vector> ::= ref-vector
+;;
+;; <primitiva-append-vector> ::= append-vector
+;;
+;; <primitiva-delete-val-vector> ::= delete-val-vector
+;;
+;; <primitiva-ref-dict> ::= ref-dict
+;;
+;; <primitiva-make-dict> ::= make-dict
+;;
+;;
+;; <primitiva-tres-argumentos> ::= <primitiva-set-vector>
+;;                             ::= <primitiva-insert-val-vector>
+;;                             ::= <primitiva-set-dict>
+;;                             ::= <primitiva-append-dict>
+;;
+;; <primitiva-set-vector> ::= set-vector
+;;
+;; <primitiva-insert-val-vector> ::= insert-val-vector
+;;
+;; <primitiva-set-dict> ::= set-dict
+;;
+;; <primitiva-append-dict> ::= append-dict
 ;;
 ;;
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
@@ -506,6 +661,25 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; enunciado. Ejemplo: sat problema = FNC 3 ((1 or -2) and (2));
     (tipo ("sat") tipo-sat)
 
+    ;; --------------------------- TIPOS COMPUESTOS ----------------------------
+
+    ; Los tres tipos compuestos del enunciado. Adentro de los < > va otro tipo,
+    ; asi que la regla se llama a si misma: list<int>, vector<float> o
+    ; incluso list<list<int>>. Las palabras list, vector y dict y los simbolos
+    ; < > no se escriben en la lexica: sllgen los vuelve tokens al verlos aqui.
+
+    ; list<T>: lista inmutable cuyos elementos son de tipo T.
+    ; Ejemplo:  list<int> nums = ...;
+    (tipo ("list" "<" tipo ">") tipo-lista)
+
+    ; vector<T>: vector mutable cuyos elementos son de tipo T.
+    ; Ejemplo:  vector<float> values = ...;
+    (tipo ("vector" "<" tipo ">") tipo-vector)
+
+    ; dict<T,U>: diccionario con claves de tipo T y valores de tipo U.
+    ; Ejemplo:  dict<string, int> edades = ...;
+    (tipo ("dict" "<" tipo "," tipo ">") tipo-diccionario)
+
     ;; -------------------------------- VALORES --------------------------------
 
     ; Una expresion puede ser un numero suelto, entero o flotante.
@@ -539,13 +713,77 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (expresion ("set" identificador "->" expresion)
                exp-asignacion)
 
-    ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
+    ;; ------------------- PRIMITIVAS BINARIAS Y LISTAS ------------------------
 
-    ; Operacion de dos operandos, en notacion infija y SIEMPRE entre parentesis.
-    ; Los parentesis son obligatorios para que la gramatica siga siendo LL(1).
-    ; Ejemplos:  (x * x)    (base + height)    (count <= max_num)
-    (expresion ("(" expresion primitiva-binaria expresion ")")
-               exp-primitiva-binaria)
+    ; Todo lo que empieza con "(": una primitiva binaria como (a + b) o una
+    ; lista como (1, 2, 3), que es como el enunciado escribe las listas.
+    ; Las dos empiezan con "(" y una expresion, y sllgen (LL(1)) tiene que
+    ; decidir con el primer token cual regla usar; por eso las dos comparten
+    ; el comienzo "(" <expresion> y lo que viene despues (resto-parentesis)
+    ; decide: si sigue una primitiva binaria es una operacion; si sigue una
+    ; coma o el ")" es una lista. Asi se factoriza el prefijo comun para que la
+    ; gramatica siga siendo LL(1).
+    ; Ejemplos:  (x * x)    (count <= max_num)    (1, 2, 3)    (5)
+    (expresion ("(" expresion resto-parentesis)
+               exp-parentesis)
+
+    ; Lo que sigue despues de "(" <expresion> en una primitiva binaria: la
+    ; primitiva, la expresion de la derecha y el ")". Los parentesis son
+    ; obligatorios, como antes.
+    ; Ejemplo:  en (a + b) es  + b )
+    (resto-parentesis (primitiva-binaria expresion ")")
+                      resto-binaria)
+
+    ; Lo que sigue despues de "(" <expresion> en una lista: cero o mas
+    ; ", <expresion>" y el ")". Con cero queda una lista de un solo elemento.
+    ; Ejemplos:  en (1, 2, 3) es  , 2 , 3 )      en (5) es  )
+    (resto-parentesis ((arbno "," expresion) ")")
+                      resto-lista)
+
+    ;; -------------------------------- LISTAS ---------------------------------
+
+    ; empty: la lista vacia, como en el adendo de listas del enunciado.
+    ; Ejemplo:  list<int> nums = empty;
+    (expresion ("empty") exp-vacia)
+
+    ; Primitivas de dos argumentos, en notacion prefija: nombre y entre
+    ; parentesis los dos argumentos separados por coma, como en el adendo.
+    ; Ejemplos:  make-list(1, empty)    append(a, b)    ref-list(nums, 1)
+    (expresion (primitiva-dos-argumentos "(" expresion "," expresion ")")
+               exp-primitiva-dos-argumentos)
+
+    ;; ------------------------------- VECTORES --------------------------------
+
+    ; El literal de vector del enunciado: elementos separados por comas entre
+    ; corchetes. Puede estar vacio: [].
+    ; Ejemplo:  vector<int> nums3 = [1, 2, 3];
+    (expresion ("[" (separated-list expresion ",") "]")
+               exp-vector)
+
+    ; Primitivas de tres argumentos, en notacion prefija, como en el adendo de
+    ; vectores: set-vector(vec, pos, valor) e insert-val-vector(vec, pos, val).
+    ; Ejemplo:  set-vector(v, 1, 50)
+    (expresion (primitiva-tres-argumentos "(" expresion "," expresion "," expresion ")")
+               exp-primitiva-tres-argumentos)
+
+    ;; ----------------------------- DICCIONARIOS ------------------------------
+
+    ; El literal de diccionario del enunciado: pares clave : valor separados por
+    ; comas entre llaves. Puede estar vacio: {}.
+    ; "(separated-list expresion ":" expresion ",")" arma DOS listas paralelas:
+    ; una con las claves y otra con los valores.
+    ; Aunque los bloques (if, while, LOCALS...) tambien usan "{", no hay choque
+    ; de LL(1): en los bloques la "{" va despues de una palabra reservada y ya
+    ; se sabe que viene, y ninguna otra expresion empieza con "{"; asi que si
+    ; una expresion empieza con "{", es un diccionario.
+    ; Ejemplo:  dict<string, int> edades = {"Juan": 25, "Ana": 30};
+    (expresion ("{" (separated-list expresion ":" expresion ",") "}")
+               exp-diccionario)
+
+    ; create-dict(): "Crea un nuevo diccionario vacio", como en el adendo.
+    ; Ejemplo:  dict<string, int> d = create-dict();
+    (expresion ("create-dict" "(" ")")
+               exp-create-dict)
 
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
@@ -746,6 +984,104 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; neg invierte un booleano: True pasa a False y al reves. Ejemplo: neg(activo)
     (primitiva-unaria ("neg") primitiva-negacion)
+
+    ; solve resuelve una instancia SAT. El enunciado la llama "una operacion
+    ; primitiva denominada solve" con la forma solve(<instancia-sat>), asi que
+    ; es una primitiva unaria mas. Ejemplo:  solve(x)
+    (primitiva-unaria ("solve") primitiva-solve)
+
+    ;; --------------------- PRIMITIVAS UNARIAS DE LISTAS ----------------------
+    ; Las primitivas de listas del adendo que reciben un solo argumento.
+    ; sllgen reconoce empty? y list? como palabras reservadas aunque tengan "?",
+    ; igual que el zero? de los interpretadores de clase.
+
+    ; empty?(lst): True si la lista esta vacia. Ejemplo:  empty?(nums)
+    (primitiva-unaria ("empty?") primitiva-vacia?)
+
+    ; list?(x): True si el valor es una lista. Ejemplo:  list?(nums)
+    (primitiva-unaria ("list?") primitiva-lista?)
+
+    ; head(lst): el primer elemento. Ejemplo:  head(nums)
+    (primitiva-unaria ("head") primitiva-head)
+
+    ; tail(lst): la lista sin el primer elemento. Ejemplo:  tail(nums)
+    (primitiva-unaria ("tail") primitiva-tail)
+
+    ; length(lst): cuantos elementos tiene. Ejemplo:  length(nums)
+    (primitiva-unaria ("length") primitiva-length)
+
+    ;; ----------------- PRIMITIVAS DE DOS ARGUMENTOS (LISTAS) -----------------
+
+    ; make-list(elem, lst): una lista nueva con elem al inicio de lst.
+    ; Ejemplo:  make-list(1, empty)
+    (primitiva-dos-argumentos ("make-list") primitiva-make-list)
+
+    ; append(lst1, lst2): una lista nueva con los elementos de las dos.
+    ; Ejemplo:  append(a, b)
+    (primitiva-dos-argumentos ("append") primitiva-append)
+
+    ; ref-list(lst, pos): el elemento de la posicion pos, contando desde 0.
+    ; Ejemplo:  ref-list(nums, 1)
+    (primitiva-dos-argumentos ("ref-list") primitiva-ref-list)
+
+    ;; -------------------- PRIMITIVAS DE VECTORES (adendo 7) ------------------
+
+    ; vector?(x): True si el valor es un vector. Ejemplo:  vector?(v)
+    (primitiva-unaria ("vector?") primitiva-vector?)
+
+    ; make-vector(n): un vector de tamano n. Ejemplo:  make-vector(3)
+    (primitiva-unaria ("make-vector") primitiva-make-vector)
+
+    ; ref-vector(vec, pos): el elemento de la posicion pos. Ejemplo:  ref-vector(v, 1)
+    (primitiva-dos-argumentos ("ref-vector") primitiva-ref-vector)
+
+    ; append-vector(vec, valor): agrega valor al final. Ejemplo:  append-vector(v, 40)
+    (primitiva-dos-argumentos ("append-vector") primitiva-append-vector)
+
+    ; delete-val-vector(vec, pos): elimina el de la posicion pos.
+    ; Ejemplo:  delete-val-vector(v, 1)
+    (primitiva-dos-argumentos ("delete-val-vector") primitiva-delete-val-vector)
+
+    ; set-vector(vec, pos, valor): cambia el de la posicion pos.
+    ; Ejemplo:  set-vector(v, 1, 50)
+    (primitiva-tres-argumentos ("set-vector") primitiva-set-vector)
+
+    ; insert-val-vector(vec, pos, val): inserta val en la posicion pos.
+    ; Ejemplo:  insert-val-vector(v, 1, -5)
+    (primitiva-tres-argumentos ("insert-val-vector") primitiva-insert-val-vector)
+
+    ;; ------------------ PRIMITIVAS DE DICCIONARIOS (adendo 6) ----------------
+
+    ; dict?(x): True si el valor es un diccionario. Ejemplo:  dict?(d)
+    (primitiva-unaria ("dict?") primitiva-diccionario?)
+
+    ; keys(dic): la lista de las claves. Ejemplo:  keys(d)
+    (primitiva-unaria ("keys") primitiva-keys)
+
+    ; values(dic): la lista de los valores. Ejemplo:  values(d)
+    (primitiva-unaria ("values") primitiva-values)
+
+    ; keys-dict y values-dict: los nombres con los que las llama la seccion
+    ; 2.2.1 del enunciado; hacen lo mismo que keys y values.
+    ; Ejemplo:  keys-dict(d)    values-dict(d)
+    (primitiva-unaria ("keys-dict") primitiva-keys-dict)
+    (primitiva-unaria ("values-dict") primitiva-values-dict)
+
+    ; ref-dict(dic, clave): el valor asociado a la clave. Ejemplo:  ref-dict(d, "edad")
+    (primitiva-dos-argumentos ("ref-dict") primitiva-ref-dict)
+
+    ; make-dict(claves, valores): un diccionario "con claves y valores
+    ; especificos", a partir de una lista de claves y una de valores.
+    ; Ejemplo:  make-dict(("Juan", "Ana"), (25, 30))
+    (primitiva-dos-argumentos ("make-dict") primitiva-make-dict)
+
+    ; set-dict(dic, clave, valor): inserta o cambia el valor de la clave.
+    ; Ejemplo:  set-dict(d, "edad", 34)
+    (primitiva-tres-argumentos ("set-dict") primitiva-set-dict)
+
+    ; append-dict(dic, clave, valor): agrega un par nuevo.
+    ; Ejemplo:  append-dict(d, "Luis", 18)
+    (primitiva-tres-argumentos ("append-dict") primitiva-append-dict)
 
     )
   )
@@ -1431,8 +1767,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en longitud("hola") prim = (primitiva-longitud) y valor = "hola".
   (lambda (prim valor)
 
-    ; cases mira cual de las cuatro primitivas unarias llego (print ahora es
-    ; una expresion aparte, exp-print, porque recibe varios argumentos).
+    ; cases mira cual de las cinco primitivas unarias llego (print es una
+    ; expresion aparte, exp-print, porque recibe varios argumentos).
     ; Ejemplo: en add1(x) llega (primitiva-add1).
     (cases primitiva-unaria prim
 
@@ -1452,6 +1788,610 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: neg(True) da #f, neg(False) da #t y neg(0) da #t.
       (primitiva-negacion () (not (valor-verdadero? valor)))
 
+      ; solve: resuelve la instancia SAT con resolver-sat. Como pide el
+      ; enunciado, "La operacion solve debera recibir un valor de tipo
+      ; instancia SAT. Si recibe un valor de otro tipo, debera generar un error".
+      ; Ejemplo: solve(FNC 1 ((1))) da (satisfactible (#t)) y solve(5) da error.
+      (primitiva-solve ()
+
+                       ; instancia-sat? dice si el valor es una instancia SAT.
+                       (if (instancia-sat? valor)
+
+                           (resolver-sat valor)
+
+                           (eopl:error 'solve
+                                       "solve debe recibir una instancia SAT y recibio ~s" valor)
+
+                           )
+
+                       )
+
+      ;; --------------------------------- LISTAS --------------------------------
+
+      ; empty?(lst): True si es la lista vacia. null? (de clase) dice si una
+      ; lista esta vacia; list? es la funcion de Racket que dice si algo es una
+      ; lista. Si el valor no es una lista, no esta vacia: da False.
+      ; Ejemplo: empty?(empty) da #t y empty?((1, 2)) da #f.
+      (primitiva-vacia? () (and (list? valor) (null? valor)))
+
+      ; list?(x): True si el valor es una lista. Los vectores, los diccionarios
+      ; y las instancias SAT son otras estructuras, asi que dan False.
+      ; Ejemplo: list?(empty) da #t y list?(42) da #f.
+      (primitiva-lista? () (list? valor))
+
+      ; head(lst): el primer elemento, con car. "Genera un error si la lista
+      ; esta vacia".
+      ; Ejemplo: head((10, 20, 30)) da 10.
+      (primitiva-head ()
+                      (if (null? (revisar-lista 'head valor))
+                          (eopl:error 'head "La lista esta vacia")
+                          (car valor)))
+
+      ; tail(lst): una lista nueva con todos menos el primero, con cdr.
+      ; "Genera un error si la lista esta vacia".
+      ; Ejemplo: tail((10, 20, 30)) da (20 30).
+      (primitiva-tail ()
+                      (if (null? (revisar-lista 'tail valor))
+                          (eopl:error 'tail "La lista esta vacia")
+                          (cdr valor)))
+
+      ; length(lst): cuantos elementos tiene, con tamano-lista (la del Taller III).
+      ; Ejemplo: length((10, 20, 30)) da 3.
+      (primitiva-length () (tamano-lista (revisar-lista 'length valor)))
+
+      ;; -------------------------------- VECTORES -------------------------------
+
+      ; vector?(x): True si el valor es un vector de LogicFusion. Una lista no
+      ; es un vector.
+      ; Ejemplo: vector?([10, 20]) da #t y vector?(42) da #f.
+      (primitiva-vector? () (vector-lf? valor))
+
+      ; make-vector(n): "Crea un vector de tamano n". Cada posicion queda sin
+      ; valor ('sin-inicializar) y se llena con el valor inicial del tipo T
+      ; cuando el vector se guarda en una variable vector<T> (preparar-vector),
+      ; porque "La inicializacion de sus posiciones debe respetar el tipo de
+      ; dato declarado".
+      ; Ejemplo: vector<int> v = make-vector(3);  deja v = [0, 0, 0].
+      ; make-vector de Racket crea el vector de Racket del tamano pedido con
+      ; todas las posiciones en 'sin-inicializar.
+      (primitiva-make-vector ()
+                             (if (and (integer? valor) (exact? valor) (>= valor 0))
+                                 (crear-vector-de-racket (make-vector valor 'sin-inicializar))
+                                 (eopl:error 'make-vector
+                                             "El tamano debe ser un entero mayor o igual que 0 y recibio ~s"
+                                             valor)))
+
+      ;; ------------------------------ DICCIONARIOS -----------------------------
+
+      ; dict?(x): "Retorna True si el valor x es un diccionario y False en caso
+      ; contrario".
+      ; Ejemplo: dict?(create-dict()) da #t y dict?(42) da #f.
+      (primitiva-diccionario? () (diccionario? valor))
+
+      ; keys(dic): "Retorna una lista con todas las claves almacenadas en el
+      ; diccionario". map con car saca la clave de cada par, en el orden en que
+      ; se agregaron.
+      ; Ejemplo: keys({"Juan": 25, "Ana": 30}) da ("Juan" "Ana").
+      (primitiva-keys () (map car (pares-diccionario (revisar-diccionario 'keys valor))))
+
+      ; values(dic): "Retorna una lista con todos los valores almacenados en el
+      ; diccionario, conservando el orden correspondiente a las claves". cadr es
+      ; la funcion de Racket que saca el segundo elemento de una lista: aqui el
+      ; valor de cada par.
+      ; Ejemplo: values({"Juan": 25, "Ana": 30}) da (25 30).
+      (primitiva-values () (map cadr (pares-diccionario (revisar-diccionario 'values valor))))
+
+      ; keys-dict y values-dict: los mismos keys y values, con los nombres de la
+      ; seccion 2.2.1 del enunciado.
+      (primitiva-keys-dict () (map car (pares-diccionario (revisar-diccionario 'keys-dict valor))))
+
+      (primitiva-values-dict () (map cadr (pares-diccionario (revisar-diccionario 'values-dict valor))))
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  DICCIONARIOS
+;; ============================================================================
+;; Un diccionario de LogicFusion guarda una lista de pares (clave valor) en una
+;; casilla que se puede cambiar, asi que set-dict y append-dict lo modifican
+;; directamente. Las claves son unicas y se comparan con la misma regla de ==
+;; (2 y 2.0 son la misma clave). Todo se hace con funciones recursivas sobre
+;; listas (null?, car, cdr), como en clase.
+
+; Revisa que un valor sea un diccionario; si lo es lo devuelve y si no lanza un
+; error con el nombre de la primitiva.
+; Ejemplo: (revisar-diccionario 'keys 5) da error.
+(define revisar-diccionario
+
+  (lambda (primitiva valor)
+
+    (if (diccionario? valor)
+        valor
+        (eopl:error primitiva "Debe recibir un diccionario y recibio ~s" valor))
+
+    )
+
+  )
+
+
+; Dice si dos claves son iguales, con la misma regla de la primitiva ==.
+; Ejemplo: (misma-clave? "Juan" "Juan") da #t y (misma-clave? 2 2.0) da #t.
+(define misma-clave?
+
+  (lambda (clave1 clave2)
+
+    (aplicar-primitiva-binaria (primitiva-igual) clave1 clave2)
+
+    )
+
+  )
+
+
+; Busca el par de una clave en la lista de pares; devuelve el par o #f si la
+; clave no esta.
+; Ejemplo: (buscar-par "Ana" '(("Juan" 25) ("Ana" 30))) da ("Ana" 30).
+(define buscar-par
+
+  (lambda (clave pares)
+
+    (cond
+
+      ; Si ya no quedan pares, la clave no esta.
+      [(null? pares) #f]
+
+      ; Si la clave del primer par es la buscada, ese es el par.
+      [(misma-clave? (car (car pares)) clave) (car pares)]
+
+      ; Si no, se sigue buscando en los demas.
+      [else (buscar-par clave (cdr pares))]
+
+      )
+
+    )
+
+  )
+
+
+; Una lista de pares nueva donde la clave queda con el valor nuevo: si la
+; clave ya estaba se reemplaza su valor (en el mismo lugar) y si no estaba se
+; agrega el par al final.
+; Ejemplo: (poner-par "Ana" 31 '(("Juan" 25) ("Ana" 30))) da (("Juan" 25) ("Ana" 31)).
+(define poner-par
+
+  (lambda (clave valor pares)
+
+    (cond
+
+      ; Si ya no quedan pares, la clave no estaba: se agrega al final.
+      [(null? pares) (list (list clave valor))]
+
+      ; Si la clave del primer par es la buscada, se cambia su valor.
+      [(misma-clave? (car (car pares)) clave) (cons (list clave valor) (cdr pares))]
+
+      ; Si no, se deja el primer par y se sigue con los demas.
+      [else (cons (car pares) (poner-par clave valor (cdr pares)))]
+
+      )
+
+    )
+
+  )
+
+
+; Arma la lista de pares a partir de una lista de claves y una de valores (las
+; dos del mismo tamano), revisando que las claves sean unicas, como pide el
+; enunciado ("las claves son unicas").
+; Ejemplo: (armar-pares '("Juan" "Ana") '(25 30) '()) da (("Juan" 25) ("Ana" 30)).
+(define armar-pares
+
+  ; Recibe las claves, los valores y los pares que ya se armaron.
+  (lambda (claves valores pares)
+
+    (cond
+
+      ; Si ya no quedan claves, los pares estan listos.
+      [(null? claves) pares]
+
+      ; Si la clave ya estaba en los pares armados, esta repetida: error.
+      [(not (eqv? (buscar-par (car claves) pares) #f))
+       (eopl:error 'diccionario "Las claves deben ser unicas y ~s esta repetida" (car claves))]
+
+      ; Si no, se agrega el par al final y se sigue.
+      [else (armar-pares (cdr claves) (cdr valores)
+                         (append pares (list (list (car claves) (car valores)))))]
+
+      )
+
+    )
+
+  )
+
+
+; Revisa que una clave y un valor nuevos respeten los tipos T y U guardados en
+; el diccionario: "Cualquier adicion o modificacion al diccionario debe
+; coincidir con la definicion inicial de su tipo de datos". Si el diccionario
+; todavia no tiene tipos, no se revisa.
+; Ejemplo: con dict<string, int> d, (revisar-par-diccionario 'set-dict d "edad" "x") da error.
+(define revisar-par-diccionario
+
+  (lambda (primitiva d clave valor)
+
+    (cond
+
+      ; Sin tipos guardados: se acepta.
+      [(eqv? (tipo-de-diccionario d 1) #f) #t]
+
+      ; La clave no es del tipo T: error.
+      [(not (tipo-coincide? (tipo-de-diccionario d 1) clave))
+       (eopl:error primitiva "El diccionario es dict<~a,~a> y la clave ~s no es de tipo ~a"
+                   (nombre-tipo (tipo-de-diccionario d 1)) (nombre-tipo (tipo-de-diccionario d 2))
+                   clave (nombre-tipo (tipo-de-diccionario d 1)))]
+
+      ; El valor no es del tipo U: error.
+      [(not (tipo-coincide? (tipo-de-diccionario d 2) valor))
+       (eopl:error primitiva "El diccionario es dict<~a,~a> y el valor ~s no es de tipo ~a"
+                   (nombre-tipo (tipo-de-diccionario d 1)) (nombre-tipo (tipo-de-diccionario d 2))
+                   valor (nombre-tipo (tipo-de-diccionario d 2)))]
+
+      ; Los dos coinciden.
+      [else #t]
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  VECTORES
+;; ============================================================================
+;; Un vector de LogicFusion (vector-lf) guarda la lista de sus elementos en una
+;; casilla que se puede cambiar, asi que set-vector, append-vector,
+;; insert-val-vector y delete-val-vector "modifican directamente el vector
+;; recibido": arman la lista nueva con funciones recursivas sobre listas y la
+;; ponen en la casilla con cambiar-elementos-vector!. Las posiciones empiezan
+;; en cero, como dice el enunciado.
+
+; Revisa que un valor sea un vector de LogicFusion; si lo es lo devuelve y si
+; no lanza un error con el nombre de la primitiva.
+; Ejemplo: (revisar-vector 'ref-vector 5) da error.
+(define revisar-vector
+
+  (lambda (primitiva valor)
+
+    (if (vector-lf? valor)
+        valor
+        (eopl:error primitiva "Debe recibir un vector y recibio ~s" valor))
+
+    )
+
+  )
+
+
+; Revisa que una posicion sea un entero entre 0 y maximo (incluido); si lo es
+; la devuelve y si no lanza el error "fuera de rango".
+; Ejemplo: (revisar-posicion 'ref-vector 1 2) da 1 y (revisar-posicion 'ref-vector 3 2) da error.
+(define revisar-posicion
+
+  (lambda (primitiva pos maximo)
+
+    (if (and (integer? pos) (exact? pos) (>= pos 0) (<= pos maximo))
+        pos
+        (eopl:error primitiva "La posicion ~s esta fuera de rango: debe estar entre 0 y ~s"
+                    pos maximo))
+
+    )
+
+  )
+
+
+; Revisa que un valor nuevo respete el tipo T guardado en el vector, como pide
+; el enunciado: "Todas las operaciones deben garantizar que los elementos
+; almacenados respeten el tipo declarado en vector<T>, excepto cuando se
+; utiliza el tipo de dato void". Si el vector todavia no tiene tipo, no se
+; revisa. Si coincide devuelve el valor.
+; Ejemplo: con vector<int> v, (revisar-valor-vector 'set-vector v "hola") da error.
+(define revisar-valor-vector
+
+  (lambda (primitiva v valor)
+
+    (cond
+
+      ; Sin tipo guardado: se acepta.
+      [(eqv? (tipo-de-vector v) #f) valor]
+
+      ; El valor es del tipo T (void acepta todo): se acepta.
+      [(tipo-coincide? (tipo-de-vector v) valor) valor]
+
+      ; Si no, error con el tipo del vector.
+      [else (eopl:error primitiva "El vector es vector<~a> y no puede guardar ~s"
+                        (nombre-tipo (tipo-de-vector v)) valor)]
+
+      )
+
+    )
+
+  )
+
+
+; Una lista con n veces el mismo valor. Recursion con n.
+; Ejemplo: (lista-repetida 0 3) da (0 0 0).
+(define lista-repetida
+
+  (lambda (valor n)
+
+    (if (= n 0)
+        '()
+        (cons valor (lista-repetida valor (- n 1))))
+
+    )
+
+  )
+
+
+; Una lista nueva igual a la original pero con valor en la posicion pos.
+; Ejemplo: (reemplazar-posicion '(10 20 30) 1 50) da (10 50 30).
+(define reemplazar-posicion
+
+  (lambda (lista pos valor)
+
+    (if (= pos 0)
+        (cons valor (cdr lista))
+        (cons (car lista) (reemplazar-posicion (cdr lista) (- pos 1) valor)))
+
+    )
+
+  )
+
+
+; Una lista nueva sin el elemento de la posicion pos: los de la derecha
+; quedan una posicion a la izquierda.
+; Ejemplo: (quitar-posicion '(10 20 30 40) 1) da (10 30 40).
+(define quitar-posicion
+
+  (lambda (lista pos)
+
+    (if (= pos 0)
+        (cdr lista)
+        (cons (car lista) (quitar-posicion (cdr lista) (- pos 1))))
+
+    )
+
+  )
+
+
+; Una lista nueva con valor en la posicion pos: los que estaban desde pos
+; quedan una posicion a la derecha.
+; Ejemplo: (insertar-posicion '(10 20 30 40) 1 -5) da (10 -5 20 30 40).
+(define insertar-posicion
+
+  (lambda (lista pos valor)
+
+    (if (= pos 0)
+        (cons valor lista)
+        (cons (car lista) (insertar-posicion (cdr lista) (- pos 1) valor)))
+
+    )
+
+  )
+
+
+; Hace la operacion de una primitiva de tres argumentos ya evaluados. Las dos
+; cambian el vector y lo devuelven, para poder verlo o seguir usandolo.
+; Ejemplo: (aplicar-primitiva-tres-argumentos (primitiva-set-vector) v 1 50)
+;   con v = [10, 20, 30] deja v = [10, 50, 30].
+(define aplicar-primitiva-tres-argumentos
+
+  ; Recibe la primitiva y los tres valores.
+  (lambda (prim valor1 valor2 valor3)
+
+    (cases primitiva-tres-argumentos prim
+
+      ; set-vector(vec, pos, valor): "Modifica el elemento ubicado en la
+      ; posicion pos por el nuevo valor. El valor asignado debe coincidir con
+      ; el tipo de dato del vector". La posicion va de 0 a tamano - 1.
+      ; Con el vector de Racket esto es una sola escritura en la posicion:
+      ; no hay que volver a armar nada y el tamano no cambia.
+      ; Ejemplo: set-vector([10, 20, 30], 1, 50) deja [10, 50, 30].
+      (primitiva-set-vector ()
+                            (let ((v (revisar-vector 'set-vector valor1)))
+                              (let ((pos (revisar-posicion 'set-vector valor2
+                                                           (- (tamano-vector v) 1)))
+                                    (nuevo (revisar-valor-vector 'set-vector v valor3)))
+                                (let ((cambio (cambiar-elemento-vector! v pos nuevo)))
+                                  v))))
+
+      ; insert-val-vector(vec, pos, val): "Inserta el valor val en la posicion
+      ; pos y desplaza una posicion a la derecha todos los elementos a la
+      ; derecha de la posicion pos". La posicion va de 0 a tamano (en tamano
+      ; queda al final).
+      ; Aqui el tamano crece, asi que toca armar un vector de Racket nuevo y
+      ; dejarlo en la casilla: un vector de Racket no se puede agrandar.
+      ; Ejemplo: insert-val-vector([10, 20, 30, 40], 1, -5) deja [10, -5, 20, 30, 40].
+      (primitiva-insert-val-vector ()
+                                   (let ((v (revisar-vector 'insert-val-vector valor1)))
+                                     (let ((pos (revisar-posicion 'insert-val-vector valor2
+                                                                  (tamano-vector v)))
+                                           (nuevo (revisar-valor-vector 'insert-val-vector v valor3)))
+                                       (let ((cambio (cambiar-elementos-vector!
+                                                      v
+                                                      (vector-con-insertado (elementos-vector v) pos nuevo))))
+                                         v))))
+
+      ;; ------------------------------ DICCIONARIOS -----------------------------
+
+      ; set-dict(dic, clave, valor): "Inserta un nuevo par clave-valor o
+      ; actualiza el valor asociado a una clave existente. Esta operacion
+      ; modifica el diccionario". Revisa los tipos T y U y devuelve el mismo
+      ; diccionario, ya cambiado.
+      ; Ejemplo: set-dict(d, "edad", 34) y despues set-dict(d, "edad", 35) dejan {"edad": 35}.
+      (primitiva-set-dict ()
+                          (let ((revisado (revisar-par-diccionario 'set-dict
+                                                                   (revisar-diccionario 'set-dict valor1)
+                                                                   valor2 valor3)))
+                            (let ((cambio (cambiar-pares-diccionario!
+                                           valor1
+                                           (poner-par valor2 valor3 (pares-diccionario valor1)))))
+                              valor1)))
+
+      ; append-dict(dic, clave, valor): "agregar nuevos elementos clave y valor
+      ; al diccionario". Como las claves son unicas, si la clave ya existe da
+      ; error (para cambiar su valor esta set-dict). Revisa los tipos y
+      ; devuelve el mismo diccionario, ya cambiado.
+      ; Ejemplo: append-dict({"Juan": 25}, "Ana", 30) deja {"Juan": 25, "Ana": 30}.
+      (primitiva-append-dict ()
+                             (let ((revisado (revisar-par-diccionario 'append-dict
+                                                                      (revisar-diccionario 'append-dict valor1)
+                                                                      valor2 valor3)))
+                               (if (eqv? (buscar-par valor2 (pares-diccionario valor1)) #f)
+                                   (let ((cambio (cambiar-pares-diccionario!
+                                                  valor1
+                                                  (poner-par valor2 valor3 (pares-diccionario valor1)))))
+                                     valor1)
+                                   (eopl:error 'append-dict
+                                               "La clave ~s ya existe; para cambiar su valor se usa set-dict"
+                                               valor2))))
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  LISTAS
+;; ============================================================================
+;; Las listas de LogicFusion son listas de Racket, que tambien son inmutables:
+;; make-list, tail y append "generan nuevas listas sin modificar las
+;; originales", como pide el enunciado.
+
+; Revisa que un valor sea una lista; si lo es lo devuelve y si no lanza un
+; error con el nombre de la primitiva. list? es la funcion de Racket que dice
+; si algo es una lista.
+; Ejemplo: (revisar-lista 'head '(1 2)) da (1 2) y (revisar-lista 'head 5) da error.
+(define revisar-lista
+
+  ; Recibe el nombre de la primitiva (para el mensaje) y el valor.
+  (lambda (primitiva valor)
+
+    (if (list? valor)
+        valor
+        (eopl:error primitiva "Debe recibir una lista y recibio ~s" valor))
+
+    )
+
+  )
+
+
+; Hace la operacion de una primitiva de dos argumentos ya evaluados.
+; Ejemplo: (aplicar-primitiva-dos-argumentos (primitiva-ref-list) '(10 20 30) 1) da 20.
+(define aplicar-primitiva-dos-argumentos
+
+  ; Recibe la primitiva y los dos valores.
+  ; Ejemplo: en append(a, b) prim = (primitiva-append), valor1 = a y valor2 = b.
+  (lambda (prim valor1 valor2)
+
+    ; cases mira cual de las primitivas de dos argumentos llego.
+    (cases primitiva-dos-argumentos prim
+
+      ; make-list(elem, lst): "Construye una nueva lista agregando el elemento
+      ; elem al inicio de la lista lst", con cons.
+      ; Ejemplo: make-list(2, (1)) da (2 1).
+      (primitiva-make-list () (cons valor1 (revisar-lista 'make-list valor2)))
+
+      ; append(lst1, lst2): "Concatena dos listas y retorna una nueva lista con
+      ; los elementos de ambas". append es la funcion de Racket que une dos
+      ; listas (la usa tambien el interpretador de chequeo de tipos de clase).
+      ; Ejemplo: append((1, 2), (3, 4)) da (1 2 3 4).
+      (primitiva-append () (append (revisar-lista 'append valor1)
+                                   (revisar-lista 'append valor2)))
+
+      ; ref-list(lst, pos): "Retorna el elemento almacenado en la posicion pos
+      ; de la lista. Los indices comienzan en cero. Genera un error si la
+      ; posicion esta fuera de rango". list-ref saca el elemento de una
+      ; posicion, como en el apply-env del interpretador de chequeo de clase.
+      ; Ejemplo: ref-list((10, 20, 30), 1) da 20 y ref-list((10, 20, 30), 3) da error.
+      (primitiva-ref-list ()
+                          (if (and (integer? valor2)
+                                   (exact? valor2)
+                                   (>= valor2 0)
+                                   (< valor2 (tamano-lista (revisar-lista 'ref-list valor1))))
+                              (list-ref valor1 valor2)
+                              (eopl:error 'ref-list
+                                          "La posicion ~s esta fuera de rango: la lista tiene ~s elementos"
+                                          valor2 (tamano-lista (revisar-lista 'ref-list valor1)))))
+
+      ;; -------------------------------- VECTORES -------------------------------
+
+      ; ref-vector(vec, pos): "Retorna el elemento almacenado en la posicion pos
+      ; del vector. Genera un error si la posicion esta fuera de rango". La
+      ; posicion va de 0 a tamano - 1. Con el vector de Racket el elemento se
+      ; saca de una con vector-ref, sin recorrer nada.
+      ; Ejemplo: ref-vector([10, 20, 30], 1) da 20.
+      (primitiva-ref-vector ()
+                            (let ((v (revisar-vector 'ref-vector valor1)))
+                              (elemento-vector v
+                                               (revisar-posicion 'ref-vector valor2
+                                                                 (- (tamano-vector v) 1)))))
+
+      ; append-vector(vec, valor): "Agrega un nuevo elemento al final del
+      ; vector. El nuevo valor debe coincidir con el tipo de dato declarado".
+      ; El tamano crece, asi que se arma un vector de Racket nuevo con una
+      ; posicion mas y se deja en la casilla. Devuelve el mismo vector de
+      ; LogicFusion, ya cambiado.
+      ; Ejemplo: append-vector([10, 20, 30], 40) deja [10, 20, 30, 40].
+      (primitiva-append-vector ()
+                               (let ((v (revisar-vector 'append-vector valor1)))
+                                 (let ((nuevo (revisar-valor-vector 'append-vector v valor2)))
+                                   (let ((cambio (cambiar-elementos-vector!
+                                                  v
+                                                  (vector-con-final (elementos-vector v) nuevo))))
+                                     v))))
+
+      ; delete-val-vector(vec, pos): "Elimina el elemento ubicado en la posicion
+      ; pos. Los elementos que se encuentran a su derecha se desplazan una
+      ; posicion hacia la izquierda". El tamano baja, asi que tambien va un
+      ; vector de Racket nuevo. Devuelve el mismo vector, ya cambiado.
+      ; Ejemplo: delete-val-vector([10, 20, 30, 40], 1) deja [10, 30, 40].
+      (primitiva-delete-val-vector ()
+                                   (let ((v (revisar-vector 'delete-val-vector valor1)))
+                                     (let ((pos (revisar-posicion 'delete-val-vector valor2
+                                                                  (- (tamano-vector v) 1))))
+                                       (let ((cambio (cambiar-elementos-vector!
+                                                      v
+                                                      (vector-sin-posicion (elementos-vector v) pos))))
+                                         v))))
+
+      ;; ------------------------------ DICCIONARIOS -----------------------------
+
+      ; ref-dict(dic, clave): "Retorna el valor asociado a la clave dentro del
+      ; diccionario dic. Si la clave no existe, genera un error".
+      ; Ejemplo: ref-dict({"edad": 34}, "edad") da 34.
+      (primitiva-ref-dict ()
+                          (let ((par (buscar-par valor2 (pares-diccionario (revisar-diccionario 'ref-dict valor1)))))
+                            (if (eqv? par #f)
+                                (eopl:error 'ref-dict "La clave ~s no existe en el diccionario" valor2)
+                                (cadr par))))
+
+      ; make-dict(claves, valores): un diccionario "con claves y valores
+      ; especificos": la primera lista trae las claves y la segunda los valores,
+      ; en el mismo orden.
+      ; Ejemplo: make-dict(("Juan", "Ana"), (25, 30)) da {"Juan": 25, "Ana": 30}.
+      (primitiva-make-dict ()
+                           (if (= (tamano-lista (revisar-lista 'make-dict valor1))
+                                  (tamano-lista (revisar-lista 'make-dict valor2)))
+                               (crear-diccionario (armar-pares valor1 valor2 '()))
+                               (eopl:error 'make-dict
+                                           "Las claves y los valores deben ser del mismo tamano: ~s claves y ~s valores"
+                                           (tamano-lista valor1) (tamano-lista valor2))))
+
       )
 
     )
@@ -1470,7 +2410,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Ejemplo: print("Cuenta : ", 3) escribe  Cuenta : 3  y devuelve 3.
 
 ; Muestra UN valor en pantalla, sin saltar de linea. Los booleanos se muestran
-; como en LogicFusion y no como en Racket.
+; como en LogicFusion y no como en Racket, tambien dentro de una lista, para
+; que el resultado de solve salga como en el enunciado:
+; (satisfactible (False True True True)).
 ; Ejemplo: (mostrar-valor #t) escribe True y (mostrar-valor 42) escribe 42.
 (define mostrar-valor
 
@@ -1478,11 +2420,113 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: valor = "Cuenta : ".
   (lambda (valor)
 
-    ; Si es un booleano, se escribe True o False; cualquier otro valor tal cual.
-    ; Ejemplo: #f se escribe False y "hola" se escribe hola.
-    (if (boolean? valor)
-        (if valor (display "True") (display "False"))
-        (display valor))
+    ; Revisamos los casos uno por uno.
+    (cond
+
+      ; Un booleano se escribe True o False.
+      ; Ejemplo: #f se escribe False.
+      [(boolean? valor) (if valor (display "True") (display "False"))]
+
+      ; Una lista vacia se escribe ().
+      ; Ejemplo: la asignacion de (insatisfactible ()).
+      [(null? valor) (display "()")]
+
+      ; Una lista se escribe entre parentesis, con sus elementos separados
+      ; por espacios; let hace las cosas en orden.
+      ; Ejemplo: (list 'satisfactible (list #f #t)) se escribe (satisfactible (False True)).
+      [(pair? valor)
+       (let ((abre (display "(")))
+         (let ((elementos (mostrar-elementos valor " ")))
+           (display ")")))]
+
+      ; Un vector se escribe entre corchetes y con comas, como en el enunciado.
+      ; Ejemplo: el vector de (10 30 40) se escribe [10, 30, 40].
+      [(vector-lf? valor)
+       (let ((abre (display "[")))
+         (let ((elementos (if (= (tamano-vector valor) 0)
+                              #t
+                              (mostrar-elementos (lista-de-vector valor) ", "))))
+           (display "]")))]
+
+      ; Un diccionario se escribe entre llaves, cada par como clave: valor y
+      ; separados por comas, como en el enunciado.
+      ; Ejemplo: el diccionario de (("Juan" 25) ("Ana" 30)) se escribe {Juan: 25, Ana: 30}.
+      [(diccionario? valor)
+       (let ((abre (display "{")))
+         (let ((pares (if (null? (pares-diccionario valor))
+                          #t
+                          (mostrar-pares (pares-diccionario valor)))))
+           (display "}")))]
+
+      ; Cualquier otro valor se escribe tal cual.
+      ; Ejemplo: "hola" se escribe hola.
+      [else (display valor)]
+
+      )
+
+    )
+
+  )
+
+
+; Escribe los pares (clave valor) de un diccionario como clave: valor,
+; separados por ", ". Recorre la lista con null?, car y cdr; cadr es la
+; funcion de Racket que saca el segundo elemento de una lista (el valor).
+; Ejemplo: (mostrar-pares '(("Juan" 25) ("Ana" 30))) escribe  Juan: 25, Ana: 30
+(define mostrar-pares
+
+  ; Recibe la lista de pares (con por lo menos uno).
+  (lambda (pares)
+
+    (let ((clave (mostrar-valor (car (car pares)))))
+      (let ((dos-puntos (display ": ")))
+        (let ((valor (mostrar-valor (cadr (car pares)))))
+
+          (if (null? (cdr pares))
+
+              ; Si era el ultimo par, no se escribe nada mas.
+              #t
+
+              ; Si quedan mas, se escribe la coma y se siguen escribiendo.
+              (let ((coma (display ", ")))
+                (mostrar-pares (cdr pares)))
+
+              )
+
+          )
+
+        )
+
+      )
+
+    )
+
+  )
+
+
+; Escribe los elementos de una lista separados por el separador (un espacio
+; para las listas y ", " para los vectores), con mostrar-valor. Recorre la
+; lista con null?, car y cdr.
+; Ejemplo: (mostrar-elementos (list #f #t) " ") escribe  False True
+(define mostrar-elementos
+
+  ; Recibe la lista (con por lo menos un elemento) y el separador.
+  (lambda (lista separador)
+
+    (let ((primero (mostrar-valor (car lista))))
+
+      (if (null? (cdr lista))
+
+          ; Si era el ultimo, no se escribe nada mas.
+          #t
+
+          ; Si quedan mas, se escribe el separador y se siguen escribiendo.
+          (let ((espacio (display separador)))
+            (mostrar-elementos (cdr lista) separador))
+
+          )
+
+      )
 
     )
 
@@ -1553,12 +2597,487 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
    (parametros (list-of symbol?))
 
    ; Casilla 3: el cuerpo del lambda, guardado como arbol y SIN evaluar todavia.
-   ; Ejemplo: en return (x + y); el cuerpo es (exp-primitiva-binaria ...).
+   ; Ejemplo: en return (x + y); el cuerpo es (exp-parentesis x (resto-binaria + y)).
    (cuerpo expresion?)
 
    ; Casilla 4: el ambiente que existia cuando se creo el lambda.
    ; Ejemplo: si el lambda se crea en GLOBALS, aqui queda guardada la memoria de GLOBALS.
    (amb ambiente?)))
+
+
+
+
+;; ============================================================================
+;;  TIPOS COMPUESTOS: COMO SE GUARDAN LAS LISTAS, VECTORES Y DICCIONARIOS
+;; ============================================================================
+;; Cada tipo compuesto se guarda con la estructura de Racket que mejor le
+;; queda:
+;;   * list<T>: la lista misma de Racket, porque las listas del enunciado son
+;;     inmutables y las de Racket tambien.
+;;     Ejemplo: (1, 2, 3) se guarda como la lista (1 2 3).
+;;   * vector<T>: un VECTOR DE RACKET con los elementos, guardado a su vez en
+;;     una casilla. El vector de Racket es la estructura que corresponde,
+;;     porque el enunciado pide que los vectores sean mutables y que las
+;;     posiciones se puedan leer y cambiar por su indice: con vector-ref y
+;;     vector-set! eso es una sola operacion sobre la posicion, sin recorrer
+;;     ni volver a armar nada, y el cambio lo ven todas las variables que
+;;     esten apuntando a ese mismo vector.
+;;     La casilla sigue haciendo falta porque un vector de Racket tiene tamano
+;;     fijo: append-vector, insert-val-vector y delete-val-vector cambian el
+;;     tamano, asi que arman un vector nuevo y lo dejan en la casilla. La
+;;     casilla es un vector de Racket de dos posiciones, como las referencias
+;;     de la clase 16: en la 0 va el vector de los elementos y en la 1 el tipo T.
+;;     Ejemplo: [10, 20, 30] se guarda como (un-vector #(#(10 20 30) #f)).
+;;   * dict<T,U>: una lista de pares (clave valor), cada par como una lista de
+;;     dos elementos, tambien en una casilla que se puede cambiar, porque los
+;;     valores del diccionario son mutables.
+;;     Ejemplo: {"Juan": 25, "Ana": 30} se guarda como
+;;     (un-diccionario #((("Juan" 25) ("Ana" 30)))).
+;; Los vectores y los diccionarios tienen su propio define-datatype para que se
+;; puedan distinguir de las listas: (vector? x), (dict? x) y (list? x) deben
+;; responder distinto.
+
+; Tipo de dato vector-lf: un vector de LogicFusion (se llama vector-lf para no
+; confundirlo con los vectores de Racket, que son los que guardan por dentro
+; los elementos y la casilla).
+; Ejemplo: (un-vector (vector (vector 10 20 30) #f)).
+(define-datatype vector-lf vector-lf?
+
+  ; Unica variante: una casilla con los elementos y el tipo T.
+  (un-vector
+
+   ; La casilla: un vector de Racket de dos posiciones. En la posicion 0 esta
+   ; el VECTOR DE RACKET con los elementos y en la posicion 1 el tipo T de
+   ; esos elementos (el de la declaracion vector<T>), o #f si todavia no se
+   ; sabe. El tipo se guarda porque el enunciado pide que "Todas las
+   ; operaciones deben garantizar que los elementos almacenados respeten el
+   ; tipo declarado en vector<T>". vector? es la funcion de Racket que dice si
+   ; algo es un vector de Racket.
+   ; Ejemplo: #(#(10 20 30) #(struct:tipo-entero)).
+   (casilla vector?)))
+
+
+; Tipo de dato diccionario: un diccionario de LogicFusion.
+; Ejemplo: (un-diccionario (list->vector (list '(("Juan" 25) ("Ana" 30))))).
+(define-datatype diccionario diccionario?
+
+  ; Unica variante: una casilla con la lista de pares (clave valor).
+  (un-diccionario
+
+   ; La casilla: un vector de Racket de tres posiciones. En la posicion 0 esta
+   ; la lista de pares (clave valor), en la 1 el tipo T de las claves y en la
+   ; 2 el tipo U de los valores (los de la declaracion dict<T,U>), o #f si
+   ; todavia no se saben. Los tipos se guardan porque "Cualquier adicion o
+   ; modificacion al diccionario debe coincidir con la definicion inicial de
+   ; su tipo de datos".
+   ; Ejemplo: #((("Juan" 25) ("Ana" 30)) #(struct:tipo-cadena) #(struct:tipo-entero)).
+   (casilla vector?)))
+
+
+; Crea un vector de LogicFusion a partir de un vector de Racket ya armado,
+; todavia sin tipo (#f): el tipo se guarda cuando el vector se guarda en una
+; variable vector<T>.
+; vector es la funcion de Racket que arma un vector con los valores dados:
+; (vector 'a 'b) da #(a b). Aqui arma la casilla de dos posiciones.
+; Ejemplo: (crear-vector-de-racket #(10 20 30)) da (un-vector #(#(10 20 30) #f)).
+(define crear-vector-de-racket
+
+  ; Recibe el vector de Racket con los elementos.
+  (lambda (elementos)
+
+    (un-vector (vector elementos #f))
+
+    )
+
+  )
+
+
+; Crea un vector de LogicFusion a partir de la LISTA de sus elementos. Es la
+; puerta de entrada que usan el literal [1, 2, 3] y valor-inicial, que traen
+; los elementos en una lista.
+; list->vector es la funcion de Racket que pasa una lista a un vector de
+; Racket (la misma de extender-ambiente).
+; Ejemplo: (crear-vector '(10 20 30)) da (un-vector #(#(10 20 30) #f)).
+(define crear-vector
+
+  ; Recibe la lista de elementos.
+  (lambda (elementos)
+
+    (crear-vector-de-racket (list->vector elementos))
+
+    )
+
+  )
+
+
+; Cambia el vector de Racket que guarda los elementos. Solo hace falta para
+; las operaciones que cambian el TAMANO (append, insert y delete), porque un
+; vector de Racket tiene tamano fijo y toca poner uno nuevo en la casilla.
+; Para cambiar un elemento sin cambiar el tamano NO se usa esta funcion, sino
+; cambiar-elemento-vector!, que escribe directamente en la posicion.
+; vector-set! es la funcion de Racket que cambia lo que hay en una posicion de
+; un vector de Racket (la misma de setref!).
+; Ejemplo: con v = [10, 20], (cambiar-elementos-vector! v #(10 20 30)) deja v = [10, 20, 30].
+(define cambiar-elementos-vector!
+
+  ; Recibe el vector de LogicFusion y el vector de Racket nuevo.
+  (lambda (v elementos)
+
+    (cases vector-lf v
+
+      (un-vector (casilla) (vector-set! casilla 0 elementos))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve el tipo T guardado en un vector, o #f si todavia no tiene.
+; Ejemplo: con vector<int> v = [1, 2];  da (tipo-entero).
+(define tipo-de-vector
+
+  (lambda (v)
+
+    (cases vector-lf v
+
+      (un-vector (casilla) (vector-ref casilla 1))
+
+      )
+
+    )
+
+  )
+
+
+; Guarda el tipo T en un vector que todavia no tiene tipo; si ya tiene, lo deja
+; como estaba (el vector se declaro primero con ese tipo).
+; Ejemplo: en vector<int> v = [1, 2];  queda guardado (tipo-entero).
+(define guardar-tipo-vector!
+
+  (lambda (v t)
+
+    (cases vector-lf v
+
+      (un-vector (casilla)
+                 (if (eqv? (vector-ref casilla 1) #f)
+                     (vector-set! casilla 1 t)
+                     #t))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve el VECTOR DE RACKET con los elementos de un vector de LogicFusion.
+; vector-ref es la funcion de Racket que saca lo que hay en una posicion de un
+; vector de Racket (la misma de deref): aqui saca el vector de la posicion 0.
+; Ejemplo: (elementos-vector (crear-vector '(10 20 30))) da #(10 20 30).
+(define elementos-vector
+
+  ; Recibe el vector de LogicFusion.
+  (lambda (v)
+
+    (cases vector-lf v
+
+      (un-vector (casilla) (vector-ref casilla 0))
+
+      )
+
+    )
+
+  )
+
+
+; Cuantos elementos tiene un vector de LogicFusion.
+; vector-length es la funcion de Racket que dice el tamano de un vector de
+; Racket. Antes habia que recorrer toda la lista para contarlos; ahora el
+; tamano se sabe de una.
+; Ejemplo: (tamano-vector (crear-vector '(10 20 30))) da 3.
+(define tamano-vector
+
+  ; Recibe el vector de LogicFusion.
+  (lambda (v)
+
+    (vector-length (elementos-vector v))
+
+    )
+
+  )
+
+
+; Saca el elemento que esta en la posicion pos de un vector de LogicFusion.
+; Las posiciones empiezan en cero.
+; Ejemplo: (elemento-vector v 1) con v = [10, 20, 30] da 20.
+(define elemento-vector
+
+  ; Recibe el vector de LogicFusion y la posicion.
+  (lambda (v pos)
+
+    (vector-ref (elementos-vector v) pos)
+
+    )
+
+  )
+
+
+; Cambia el elemento que esta en la posicion pos de un vector de LogicFusion.
+; Esta es la ganancia de usar el vector de Racket: escribe directamente en la
+; casilla, sin volver a armar nada. Como escribe sobre el mismo vector, el
+; cambio lo ven todas las variables que esten apuntando a el.
+; Ejemplo: con v = [10, 20, 30], (cambiar-elemento-vector! v 1 50) deja v = [10, 50, 30].
+(define cambiar-elemento-vector!
+
+  ; Recibe el vector de LogicFusion, la posicion y el valor nuevo.
+  (lambda (v pos valor)
+
+    (vector-set! (elementos-vector v) pos valor)
+
+    )
+
+  )
+
+
+; Pasa los elementos de un vector de LogicFusion a una lista de Racket, para
+; las partes que trabajan con listas: mostrarlo en pantalla y revisar que
+; todos los elementos sean del tipo T.
+; vector->list es la funcion de Racket que pasa un vector a una lista.
+; Ejemplo: (lista-de-vector (crear-vector '(10 20))) da (10 20).
+(define lista-de-vector
+
+  ; Recibe el vector de LogicFusion.
+  (lambda (v)
+
+    (vector->list (elementos-vector v))
+
+    )
+
+  )
+
+
+; Copia "cuantos" elementos de un vector de Racket a otro: empieza a leer en
+; la posicion "desde" del origen y a escribir en la posicion "hasta" del
+; destino. Recursion con cuantos, igual que las funciones sobre listas.
+; Sirve para las tres operaciones que cambian el tamano del vector.
+; Ejemplo: copiar 2 elementos de #(10 20 30) desde 1 a un destino en 0
+;   deja el destino con 20 y 30 en sus dos primeras posiciones.
+(define copiar-posiciones!
+
+  ; Recibe el vector origen, por donde empieza a leer, el destino, por donde
+  ; empieza a escribir, y cuantos elementos copiar.
+  (lambda (origen desde destino hasta cuantos)
+
+    (if (= cuantos 0)
+
+        ; Si ya no quedan elementos por copiar, termina.
+        #t
+
+        ; Copia uno y sigue con el siguiente de cada lado.
+        (let ((copia (vector-set! destino hasta (vector-ref origen desde))))
+          (copiar-posiciones! origen (+ desde 1) destino (+ hasta 1) (- cuantos 1))))
+
+    )
+
+  )
+
+
+; Un vector de Racket NUEVO, con un elemento mas al final. Hay que crear uno
+; nuevo porque los vectores de Racket tienen tamano fijo.
+; make-vector crea el vector nuevo ya lleno con el valor, asi que la ultima
+; posicion queda lista y solo hay que copiar encima las anteriores.
+; Ejemplo: (vector-con-final #(10 20) 30) da #(10 20 30).
+(define vector-con-final
+
+  ; Recibe el vector de Racket y el valor que va al final.
+  (lambda (vec valor)
+
+    (let ((n (vector-length vec)))
+
+      (let ((nuevo (make-vector (+ n 1) valor)))
+
+        (let ((copia (copiar-posiciones! vec 0 nuevo 0 n)))
+
+          nuevo)))
+
+    )
+
+  )
+
+
+; Un vector de Racket NUEVO con valor en la posicion pos: los que estaban
+; desde pos quedan una posicion a la derecha.
+; La posicion pos ya queda con el valor porque make-vector llena todo con el,
+; asi que solo se copian los de la izquierda y los de la derecha.
+; Ejemplo: (vector-con-insertado #(10 20 30) 1 -5) da #(10 -5 20 30).
+(define vector-con-insertado
+
+  ; Recibe el vector de Racket, la posicion y el valor.
+  (lambda (vec pos valor)
+
+    (let ((n (vector-length vec)))
+
+      (let ((nuevo (make-vector (+ n 1) valor)))
+
+        ; Los de la izquierda de pos quedan donde estaban.
+        (let ((izquierda (copiar-posiciones! vec 0 nuevo 0 pos)))
+
+          ; Los de pos en adelante se corren una posicion a la derecha.
+          (let ((derecha (copiar-posiciones! vec pos nuevo (+ pos 1) (- n pos))))
+
+            nuevo))))
+
+    )
+
+  )
+
+
+; Un vector de Racket NUEVO sin el elemento de la posicion pos: los de la
+; derecha quedan una posicion a la izquierda.
+; Ejemplo: (vector-sin-posicion #(10 20 30 40) 1) da #(10 30 40).
+(define vector-sin-posicion
+
+  ; Recibe el vector de Racket y la posicion que se quita.
+  (lambda (vec pos)
+
+    (let ((n (vector-length vec)))
+
+      ; El vector nuevo tiene un elemento menos; se llena con 0 y enseguida se
+      ; copia todo encima.
+      (let ((nuevo (make-vector (- n 1) 0)))
+
+        ; Los de la izquierda de pos quedan donde estaban.
+        (let ((izquierda (copiar-posiciones! vec 0 nuevo 0 pos)))
+
+          ; Los de la derecha de pos se corren una posicion a la izquierda.
+          (let ((derecha (copiar-posiciones! vec (+ pos 1) nuevo pos (- n pos 1))))
+
+            nuevo))))
+
+    )
+
+  )
+
+
+; Cambia por el valor inicial de T cada posicion que make-vector dejo sin
+; valor. Escribe directamente sobre el vector, sin armar uno nuevo. Recursion
+; con la posicion.
+; Ejemplo: en vector<int> v = make-vector(3);  deja #(0 0 0).
+(define llenar-sin-inicializar!
+
+  ; Recibe el vector de Racket, la posicion por la que va y el valor inicial.
+  (lambda (vec pos valor)
+
+    (if (= pos (vector-length vec))
+
+        ; Si ya recorrio todas las posiciones, termina.
+        #t
+
+        ; Si esta posicion quedo sin valor, le pone el valor inicial; si ya
+        ; tenia valor, la deja como estaba. Luego sigue con la siguiente.
+        (let ((cambio (if (eqv? (vector-ref vec pos) 'sin-inicializar)
+                          (vector-set! vec pos valor)
+                          #t)))
+          (llenar-sin-inicializar! vec (+ pos 1) valor)))
+
+    )
+
+  )
+
+
+; Crea un diccionario de LogicFusion a partir de la lista de sus pares,
+; todavia sin tipos (#f): se guardan cuando el diccionario se guarda en una
+; variable dict<T,U>.
+; Ejemplo: (crear-diccionario '(("Juan" 25))) da (un-diccionario #((("Juan" 25)) #f #f)).
+(define crear-diccionario
+
+  ; Recibe la lista de pares (clave valor).
+  (lambda (pares)
+
+    (un-diccionario (list->vector (list pares #f #f)))
+
+    )
+
+  )
+
+
+; Cambia la lista de pares de un diccionario: asi se hace que sea mutable.
+; vector-set! es la funcion de Racket que cambia lo que hay en una posicion de
+; un vector de Racket (la misma de setref!).
+; Ejemplo: (cambiar-pares-diccionario! d '(("Juan" 26))) deja d = {"Juan": 26}.
+(define cambiar-pares-diccionario!
+
+  (lambda (d pares)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla) (vector-set! casilla 0 pares))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve el tipo de las claves (posicion 1) o de los valores (posicion 2)
+; guardado en un diccionario, o #f si todavia no tiene.
+; Ejemplo: con dict<string, int> d,  (tipo-de-diccionario d 2) da (tipo-entero).
+(define tipo-de-diccionario
+
+  (lambda (d posicion)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla) (vector-ref casilla posicion))
+
+      )
+
+    )
+
+  )
+
+
+; Guarda los tipos T y U en un diccionario que todavia no tiene tipos; si ya
+; tiene, lo deja como estaba (se declaro primero con esos tipos).
+; Ejemplo: en dict<string, int> d = {"Juan": 25};  quedan string e int.
+(define guardar-tipos-diccionario!
+
+  (lambda (d tipo-claves tipo-valores)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla)
+                      (if (eqv? (vector-ref casilla 1) #f)
+                          (let ((claves (vector-set! casilla 1 tipo-claves)))
+                            (vector-set! casilla 2 tipo-valores))
+                          #t))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve la lista de pares (clave valor) de un diccionario de LogicFusion.
+; Ejemplo: (pares-diccionario (crear-diccionario '(("Juan" 25)))) da (("Juan" 25)).
+(define pares-diccionario
+
+  ; Recibe el diccionario.
+  (lambda (d)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla) (vector-ref casilla 0))
+
+      )
+
+    )
+
+  )
 
 
 
@@ -1608,6 +3127,299 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: 1 y (-2 3) dan (1 -2 3).
       (una-clausula (primer-literal resto-literales)
                     (cons primer-literal resto-literales))
+
+      )
+
+    )
+
+  )
+
+
+;; ---------------------- INSTANCIAS SAT: VALIDACIONES ---------------------
+
+; Revisa las condiciones que pide el enunciado y, si todo esta bien, devuelve
+; la misma instancia:
+;   * "El numero de variables de la instancia debe ser un entero positivo."
+;   * "Los indices de las variables deben estar entre 1 y n, donde n es el
+;     numero de variables declarado en la instancia."
+; Las otras condiciones (cada clausula tiene uno o mas literales, and entre
+; clausulas y or entre literales) ya las revisa la gramatica.
+; Ejemplo: FNC 2 ((1 or -2)) pasa; FNC 0 ((1)) y FNC 2 ((1 or 3)) dan error.
+(define validar-instancia-sat
+
+  ; Recibe la instancia ya armada.
+  ; Ejemplo: (una-instancia-sat 2 '((1 -2))).
+  (lambda (instancia)
+
+    ; cases abre la instancia para sacar sus dos casillas.
+    (cases instancia-sat instancia
+
+      (una-instancia-sat (num-variables clausulas)
+
+                         ; El numero de variables debe ser un entero exacto mayor que 0.
+                         ; Ejemplo: 4 pasa; 0, -1 y 2.5 no pasan.
+                         (if (and (integer? num-variables) (exact? num-variables) (> num-variables 0))
+
+                             ; Si esta bien, se revisan los literales de todas las clausulas.
+                             ; Ejemplo: con n = 2, los literales deben ser 1, 2, -1 o -2.
+                             (let ((revisadas (validar-clausulas-sat clausulas num-variables)))
+
+                               instancia
+
+                               )
+
+                             (eopl:error 'evaluar-expresion
+                                         "El numero de variables de la instancia SAT debe ser un entero positivo: ~s"
+                                         num-variables)
+
+                             )
+
+                         )
+
+      )
+
+    )
+
+  )
+
+
+; Revisa que todos los literales de todas las clausulas esten en el rango.
+; Recorre la lista de clausulas con null?, car y cdr.
+; Ejemplo: (validar-clausulas-sat '((1 -2) (2)) 2) da #t.
+(define validar-clausulas-sat
+
+  ; Recibe la lista de clausulas y el numero de variables n.
+  ; Ejemplo: clausulas = ((1 -2) (2)), n = 2.
+  (lambda (clausulas n)
+
+    (if (null? clausulas)
+
+        ; Si ya no quedan clausulas, todas estaban bien.
+        #t
+
+        ; Si no, se revisa la primera y despues las demas.
+        ; Ejemplo: primero (1 -2) y despues ((2)).
+        (let ((primera (validar-literales-sat (car clausulas) n)))
+
+          (validar-clausulas-sat (cdr clausulas) n)
+
+          )
+
+        )
+
+    )
+
+  )
+
+
+; Revisa que cada literal de una clausula sea un entero con indice entre 1 y n
+; (sin el signo, porque el signo solo dice si es la variable o su negacion).
+; Ejemplo: con n = 2, (1 -2) pasa y (1 3) da error porque 3 es mayor que 2.
+(define validar-literales-sat
+
+  ; Recibe la lista de literales de una clausula y el numero de variables n.
+  ; Ejemplo: literales = (1 -2), n = 2.
+  (lambda (literales n)
+
+    (cond
+
+      ; Si ya no quedan literales, todos estaban bien.
+      [(null? literales) #t]
+
+      ; Si el primero es un entero y su indice esta entre 1 y n, seguimos.
+      ; Ejemplo: -2 tiene indice 2, que esta entre 1 y 2.
+      [(and (integer? (car literales))
+            (exact? (car literales))
+            (>= (valor-absoluto (car literales)) 1)
+            (<= (valor-absoluto (car literales)) n))
+       (validar-literales-sat (cdr literales) n)]
+
+      ; Si no, el literal esta fuera de rango: error.
+      ; Ejemplo: 3 con n = 2, o 0, que no es ninguna variable.
+      [else (eopl:error 'evaluar-expresion
+                        "El literal ~s esta fuera de rango: los indices de las variables deben estar entre 1 y ~s"
+                        (car literales) n)]
+
+      )
+
+    )
+
+  )
+
+
+; El valor absoluto de un numero: el indice de la variable de un literal.
+; Ejemplo: (valor-absoluto -2) da 2 y (valor-absoluto 3) da 3.
+(define valor-absoluto
+
+  (lambda (x)
+
+    ; Si es negativo se le cambia el signo restandolo de 0.
+    (if (< x 0) (- 0 x) x)
+
+    )
+
+  )
+
+
+;; ----------------------- INSTANCIAS SAT: solve -----------------------------
+
+; Resuelve una instancia SAT por busqueda exhaustiva, como pide el enunciado:
+; "un mecanismo de busqueda exhaustiva que explore las posibles asignaciones
+; de valores booleanos ... podra detener la busqueda tan pronto encuentre una
+; asignacion satisfactoria". Devuelve una lista:
+;   (satisfactible (<valor de x1> <valor de x2> ...))  si encuentra asignacion
+;   (insatisfactible ())                               si ninguna sirve
+; No usa set ni setref!, asi que "no debera modificar las variables, listas,
+; vectores o diccionarios definidos en el programa".
+; Ejemplo: FNC 2 ((1 or 2) and (-1)) da (satisfactible (#f #t)).
+(define resolver-sat
+
+  ; Recibe la instancia ya validada.
+  ; Ejemplo: (una-instancia-sat 2 '((1 2) (-1))).
+  (lambda (instancia)
+
+    (cases instancia-sat instancia
+
+      (una-instancia-sat (num-variables clausulas)
+
+                         ; buscar-asignacion prueba las asignaciones; da la primera
+                         ; que satisface todas las clausulas o #f si ninguna sirve.
+                         (let ((asignacion (buscar-asignacion clausulas '() num-variables)))
+
+                           (if (eqv? asignacion #f)
+
+                               ; Ninguna asignacion sirvio.
+                               ; Ejemplo: FNC 2 ((1 or 2) and (-1) and (-2)).
+                               (list 'insatisfactible '())
+
+                               ; Se encontro una: va con la palabra satisfactible.
+                               ; Ejemplo: (satisfactible (#f #t #t #t)).
+                               (list 'satisfactible asignacion)
+
+                               )
+
+                           )
+
+                         )
+
+      )
+
+    )
+
+  )
+
+
+; Prueba las 2^n asignaciones con recursion: le va dando valor a las
+; variables 1, 2, ..., n en orden, primero True y despues False. Cuando ya
+; tiene el valor de las n variables, revisa si la formula se cumple. Si se
+; cumple devuelve esa asignacion y la busqueda se detiene; si no, devuelve #f
+; y se prueba la siguiente.
+; Ejemplo: con n = 1 prueba (#t) y despues (#f).
+(define buscar-asignacion
+
+  ; Recibe las clausulas, la asignacion que va armando (los valores de las
+  ; primeras variables) y cuantas variables le faltan por asignar.
+  ; Ejemplo: clausulas = ((1 2) (-1)), asignacion = (), faltan = 2.
+  (lambda (clausulas asignacion faltan)
+
+    (if (= faltan 0)
+
+        ; Ya estan todas las variables: se revisa si la formula es verdadera.
+        ; Ejemplo: con (#f #t), (1 or 2) y (-1) son verdaderas: sirve.
+        (if (formula-verdadera? clausulas asignacion)
+            asignacion
+            #f)
+
+        ; Si faltan variables, se prueba la siguiente con True; append la pone
+        ; al final de la asignacion, en la posicion de su variable.
+        ; Ejemplo: de (#f) se prueba (#f #t).
+        (let ((con-verdadero (buscar-asignacion clausulas
+                                                (append asignacion (list #t))
+                                                (- faltan 1))))
+
+          ; Si con True se encontro una asignacion, esa es la respuesta;
+          ; si no, se prueba la misma variable con False.
+          ; Ejemplo: si (#f #t ...) no sirve se prueba (#f #f ...).
+          (if (eqv? con-verdadero #f)
+              (buscar-asignacion clausulas (append asignacion (list #f)) (- faltan 1))
+              con-verdadero)
+
+          )
+
+        )
+
+    )
+
+  )
+
+
+; La instancia es verdadera si TODAS sus clausulas son verdaderas.
+; Ejemplo: con (#f #t), ((1 2) (-1)) es verdadera.
+(define formula-verdadera?
+
+  ; Recibe las clausulas y la asignacion completa.
+  (lambda (clausulas asignacion)
+
+    (cond
+
+      ; Si ya no quedan clausulas, todas fueron verdaderas.
+      [(null? clausulas) #t]
+
+      ; Si la primera es verdadera, se revisan las demas.
+      [(clausula-verdadera? (car clausulas) asignacion)
+       (formula-verdadera? (cdr clausulas) asignacion)]
+
+      ; Si una clausula es falsa, la formula es falsa.
+      [else #f]
+
+      )
+
+    )
+
+  )
+
+
+; Una clausula es verdadera si AL MENOS UNO de sus literales es verdadero.
+; Ejemplo: con (#f #t), (1 2) es verdadera porque la variable 2 es True.
+(define clausula-verdadera?
+
+  ; Recibe la lista de literales y la asignacion completa.
+  (lambda (literales asignacion)
+
+    (cond
+
+      ; Si ya no quedan literales, ninguno fue verdadero.
+      [(null? literales) #f]
+
+      ; Si el primero es verdadero, la clausula es verdadera.
+      [(literal-verdadero? (car literales) asignacion) #t]
+
+      ; Si no, se revisan los demas.
+      [else (clausula-verdadera? (cdr literales) asignacion)]
+
+      )
+
+    )
+
+  )
+
+
+; Valor de un literal con una asignacion: un literal positivo vale lo mismo
+; que su variable y uno negativo vale lo contrario. La variable k esta en la
+; posicion k - 1 de la asignacion, y list-ref la saca.
+; Ejemplo: con (#f #t), el literal 2 da #t y el literal -1 da #t.
+(define literal-verdadero?
+
+  ; Recibe el literal y la asignacion completa.
+  (lambda (literal asignacion)
+
+    ; El valor de la variable del literal.
+    ; Ejemplo: el literal -1 es la variable 1, que esta en la posicion 0.
+    (let ((valor-variable (list-ref asignacion (- (valor-absoluto literal) 1))))
+
+      (if (> literal 0)
+          valor-variable
+          (not valor-variable))
 
       )
 
@@ -1705,35 +3517,62 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                       )
 
-      ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
+      ;; ------------------- PRIMITIVAS BINARIAS Y LISTAS ------------------------
 
-      ; Primitiva binaria: se evaluan los dos lados y luego se hace la operacion.
-      ; Ejemplo: (a + b) con a = 10 y b = 4.
-      (exp-primitiva-binaria (exp-izquierda prim exp-derecha)
+      ; "(" <expresion> <resto>: llega la primera expresion y el resto, que
+      ; dice si es una primitiva binaria o una lista.
+      ; Ejemplo: (a + b) llega como exp-izquierda = a y resto = (resto-binaria + b);
+      ;   (1, 2, 3) llega como exp-izquierda = 1 y resto = (resto-lista (2 3)).
+      (exp-parentesis (exp-izquierda resto)
 
-                             ; let guarda los dos valores ya evaluados.
-                             ; Ejemplo: valor1 = 10 y valor2 = 4.
-                             (let
+                      ; cases mira cual de los dos restos llego.
+                      (cases resto-parentesis resto
 
-                                 (
+                        ; Primitiva binaria: se evaluan los dos lados y luego se
+                        ; hace la operacion.
+                        ; Ejemplo: (a + b) con a = 10 y b = 4.
+                        (resto-binaria (prim exp-derecha)
 
-                                  ; Evaluamos el lado izquierdo.
-                                  ; Ejemplo: a da 10.
-                                  (valor1 (evaluar-expresion exp-izquierda amb))
+                                       ; let guarda los dos valores ya evaluados.
+                                       ; Ejemplo: valor1 = 10 y valor2 = 4.
+                                       (let
 
-                                  ; Evaluamos el lado derecho.
-                                  ; Ejemplo: b da 4.
-                                  (valor2 (evaluar-expresion exp-derecha amb))
+                                           (
 
-                                  )
+                                            ; Evaluamos el lado izquierdo.
+                                            ; Ejemplo: a da 10.
+                                            (valor1 (evaluar-expresion exp-izquierda amb))
 
-                               ; Con los dos valores listos se aplica la primitiva.
-                               ; Ejemplo: suma de 10 y 4 da 14.
-                               (aplicar-primitiva-binaria prim valor1 valor2)
+                                            ; Evaluamos el lado derecho.
+                                            ; Ejemplo: b da 4.
+                                            (valor2 (evaluar-expresion exp-derecha amb))
 
-                               )
+                                            )
 
-                             )
+                                         ; Con los dos valores listos se aplica la primitiva.
+                                         ; Ejemplo: suma de 10 y 4 da 14.
+                                         (aplicar-primitiva-binaria prim valor1 valor2)
+
+                                         )
+
+                                       )
+
+                        ; Lista: se evalua cada elemento, en orden, y queda una
+                        ; lista de Racket, que es como se guardan las listas de
+                        ; LogicFusion. cons junta el primer elemento con los demas
+                        ; y map evalua cada uno, igual que los argumentos de una
+                        ; invocacion.
+                        ; Ejemplo: (1, (2 + 3), x) con x = 7 da (1 5 7).
+                        (resto-lista (resto-exps)
+
+                                     (map (lambda (elemento) (evaluar-expresion elemento amb))
+                                          (cons exp-izquierda resto-exps))
+
+                                     )
+
+                        )
+
+                      )
 
       ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
@@ -1746,6 +3585,73 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                             (aplicar-primitiva-unaria prim (evaluar-expresion exp-operando amb))
 
                             )
+
+      ;; -------------------------------- LISTAS ---------------------------------
+
+      ; empty: la lista vacia de Racket.
+      ; Ejemplo: list<int> nums = empty;  deja nums = ().
+      (exp-vacia () '())
+
+      ; Primitiva de dos argumentos: se evaluan los dos, en orden, y luego se
+      ; hace la operacion.
+      ; Ejemplo: append(a, b) con a = (1 2) y b = (3) da (1 2 3).
+      (exp-primitiva-dos-argumentos (prim exp-1 exp-2)
+
+                                    ; let guarda los dos valores ya evaluados.
+                                    (let ((valor1 (evaluar-expresion exp-1 amb))
+                                          (valor2 (evaluar-expresion exp-2 amb)))
+
+                                      (aplicar-primitiva-dos-argumentos prim valor1 valor2)
+
+                                      )
+
+                                    )
+
+      ;; ------------------------------- VECTORES --------------------------------
+
+      ; [<exp>, <exp>, ...]: se evalua cada elemento, en orden, con map, y se
+      ; guardan en un vector nuevo (su tipo se guarda al declararlo).
+      ; Ejemplo: [10, (10 * 2), 30] da el vector [10, 20, 30].
+      (exp-vector (elementos)
+
+                  (crear-vector (map (lambda (elemento) (evaluar-expresion elemento amb))
+                                     elementos))
+
+                  )
+
+      ; Primitiva de tres argumentos: se evaluan los tres, en orden, y luego se
+      ; hace la operacion.
+      ; Ejemplo: set-vector(v, 1, 50).
+      (exp-primitiva-tres-argumentos (prim exp-1 exp-2 exp-3)
+
+                                     (let ((valor1 (evaluar-expresion exp-1 amb))
+                                           (valor2 (evaluar-expresion exp-2 amb))
+                                           (valor3 (evaluar-expresion exp-3 amb)))
+
+                                       (aplicar-primitiva-tres-argumentos prim valor1 valor2 valor3)
+
+                                       )
+
+                                     )
+
+      ;; ----------------------------- DICCIONARIOS ------------------------------
+
+      ; {<clave>: <valor>, ...}: llegan la lista de claves y la de valores; se
+      ; evaluan en orden con map y armar-pares junta cada clave con su valor,
+      ; revisando que las claves sean unicas.
+      ; Ejemplo: {"Juan": 25, "Ana": 30} da el diccionario con (("Juan" 25) ("Ana" 30)).
+      (exp-diccionario (claves valores)
+
+                       (crear-diccionario
+                        (armar-pares (map (lambda (clave) (evaluar-expresion clave amb)) claves)
+                                     (map (lambda (valor) (evaluar-expresion valor amb)) valores)
+                                     '()))
+
+                       )
+
+      ; create-dict(): un diccionario vacio.
+      ; Ejemplo: dict<string, int> d = create-dict();  deja d = {}.
+      (exp-create-dict () (crear-diccionario '()))
 
       ;; ----------------------------- CONDICIONALES -----------------------------
 
@@ -1969,11 +3875,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (exp-fnc (num-variables primera-clausula resto-clausulas)
 
                ; cons junta la primera clausula con las demas y map convierte
-               ; cada una en su lista de literales.
+               ; cada una en su lista de literales. validar-instancia-sat revisa
+               ; las condiciones del enunciado (n positivo y literales entre 1
+               ; y n) y devuelve la misma instancia si todo esta bien.
                ; Ejemplo: ((una-clausula 1 (2)) (una-clausula -1 ())) da ((1 2) (-1)).
-               (una-instancia-sat num-variables
-                                  (map clausula->literales
-                                       (cons primera-clausula resto-clausulas)))
+               (validar-instancia-sat
+                (una-instancia-sat num-variables
+                                   (map clausula->literales
+                                        (cons primera-clausula resto-clausulas))))
 
                )
 
@@ -2218,7 +4127,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en int a = 10;  tipo-declarado = (tipo-entero), valor = 10, nombre = a.
   (lambda (tipo-declarado valor nombre)
 
-    ; cases mira cual de los seis tipos se declaro.
+    ; cases mira cual de los nueve tipos se declaro (seis primitivos y tres
+    ; compuestos).
     ; Ejemplo: en string nombre = "Ana";  llega (tipo-cadena).
     (cases tipo tipo-declarado
 
@@ -2337,6 +4247,299 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                     )
 
                 )
+
+      ;; ---------------------------- tipos compuestos --------------------------
+
+      ; list<T>, vector<T> y dict<T,U>: tipo-coincide? revisa la estructura y
+      ; el tipo de cada elemento. Si no coincide, el error dice el tipo completo
+      ; con nombre-tipo, por ejemplo list<int>.
+      ; Ejemplo: list<int> con (1 2 3) pasa; con (1 "dos") da error.
+      (tipo-lista (tipo-elementos)
+                  (validar-tipo-compuesto tipo-declarado valor nombre))
+
+      (tipo-vector (tipo-elementos)
+                   (validar-tipo-compuesto tipo-declarado valor nombre))
+
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (validar-tipo-compuesto tipo-declarado valor nombre))
+
+      )
+
+    )
+
+  )
+
+
+;; --------------------------- TIPOS COMPUESTOS ----------------------------
+
+; Valida un valor contra un tipo compuesto: si coincide lo devuelve y si no
+; lanza el error con el tipo escrito completo.
+; ~a escribe la cadena sin comillas, para que el mensaje diga list<int>.
+; En un vector<T>, antes de revisar se llenan las posiciones que dejo
+; make-vector sin valor, y despues de revisar se guarda T en el vector, para
+; que set-vector, append-vector e insert-val-vector revisen el tipo.
+; Ejemplo: (validar-tipo-compuesto (tipo-lista (tipo-entero)) '(1 2) 'nums) da (1 2).
+(define validar-tipo-compuesto
+
+  ; Recibe el tipo declarado, el valor y el nombre de la variable.
+  (lambda (tipo-declarado valor nombre)
+
+    ; let hace las cosas en orden: primero prepara el vector (si lo es).
+    (let ((preparado (preparar-vector tipo-declarado valor)))
+
+      (if (tipo-coincide? tipo-declarado valor)
+
+          ; Si coincide, se guarda el tipo en el vector (si lo es) y se devuelve.
+          (let ((guardado (guardar-tipo-si-es-vector tipo-declarado valor)))
+            valor)
+
+          (eopl:error 'validar-tipo "La variable ~s es ~a y no puede guardar ~s"
+                      nombre (nombre-tipo tipo-declarado) valor)
+
+          )
+
+      )
+
+    )
+
+  )
+
+
+; Si el tipo es vector<T> y el valor es un vector, cambia cada posicion que
+; dejo make-vector sin valor por el valor inicial de T, como pide el enunciado:
+; "La inicializacion de sus posiciones debe respetar el tipo de dato declarado".
+; Ejemplo: vector<int> v = make-vector(3);  deja v = [0, 0, 0].
+(define preparar-vector
+
+  (lambda (t valor)
+
+    (cases tipo t
+
+      (tipo-vector (tipo-elementos)
+                   (if (vector-lf? valor)
+                       ; Escribe el valor inicial directamente en las
+                       ; posiciones que quedaron sin valor, sin armar un
+                       ; vector nuevo.
+                       (llenar-sin-inicializar! (elementos-vector valor)
+                                                0
+                                                (valor-inicial tipo-elementos))
+                       #t))
+
+      (else #t)
+
+      )
+
+    )
+
+  )
+
+
+; Si el tipo es vector<T> y el valor es un vector, guarda T en el vector; si
+; es dict<T,U> y el valor es un diccionario, guarda T y U en el diccionario.
+(define guardar-tipo-si-es-vector
+
+  (lambda (t valor)
+
+    (cases tipo t
+
+      (tipo-vector (tipo-elementos)
+                   (if (vector-lf? valor)
+                       (guardar-tipo-vector! valor tipo-elementos)
+                       #t))
+
+      ; Lo mismo para los diccionarios: dict<T,U> guarda T y U.
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (if (diccionario? valor)
+                            (guardar-tipos-diccionario! valor tipo-claves tipo-valores)
+                            #t))
+
+      (else #t)
+
+      )
+
+    )
+
+  )
+
+
+; El valor con el que make-vector llena cada posicion, segun el tipo T del
+; vector: 0 para int, 0.0 para float, "" para string, False para bool, 0
+; para void, y vacios para los tipos compuestos.
+; Ejemplo: (valor-inicial (tipo-booleano)) da #f.
+(define valor-inicial
+
+  (lambda (t)
+
+    (cases tipo t
+
+      (tipo-entero () 0)
+
+      (tipo-flotante () 0.0)
+
+      (tipo-cadena () "")
+
+      (tipo-booleano () #f)
+
+      (tipo-void () 0)
+
+      ; Una instancia SAT no tiene un valor inicial natural.
+      (tipo-sat () (eopl:error 'make-vector "No se puede inicializar un vector<sat> con make-vector"))
+
+      (tipo-lista (tipo-elementos) '())
+
+      (tipo-vector (tipo-elementos) (crear-vector '()))
+
+      (tipo-diccionario (tipo-claves tipo-valores) (crear-diccionario '()))
+
+      )
+
+    )
+
+  )
+
+
+; Dice si un valor es del tipo dado (#t o #f), sin lanzar error. Sirve para
+; los elementos de las listas, los vectores y los diccionarios, que pueden ser
+; de cualquier tipo, incluso otro tipo compuesto.
+; Ejemplo: (tipo-coincide? (tipo-entero) 5) da #t y (tipo-coincide? (tipo-entero) 2.5) da #f.
+(define tipo-coincide?
+
+  ; Recibe el tipo y el valor.
+  (lambda (t valor)
+
+    ; cases mira cual de los nueve tipos es; las reglas son las mismas de
+    ; validar-tipo.
+    (cases tipo t
+
+      ; int: entero exacto, sin parte decimal.
+      (tipo-entero () (and (integer? valor) (exact? valor)))
+
+      ; float: cualquier numero.
+      (tipo-flotante () (number? valor))
+
+      ; string: string? es la funcion de Racket que dice si es una cadena.
+      (tipo-cadena () (string? valor))
+
+      ; bool: True o False.
+      (tipo-booleano () (boolean? valor))
+
+      ; void: acepta cualquier valor.
+      (tipo-void () #t)
+
+      ; sat: una instancia SAT.
+      (tipo-sat () (instancia-sat? valor))
+
+      ; list<T>: list? es la funcion de Racket que dice si algo es una lista
+      ; (terminada en vacio); ademas cada elemento debe ser de tipo T.
+      ; Ejemplo: (1 2 3) es list<int>.
+      (tipo-lista (tipo-elementos)
+                  (and (list? valor)
+                       (todos-coinciden? tipo-elementos valor)))
+
+      ; vector<T>: debe ser un vector de LogicFusion y cada elemento de tipo T.
+      ; Ejemplo: (crear-vector '(1.5 2)) es vector<float>.
+      (tipo-vector (tipo-elementos)
+                   (and (vector-lf? valor)
+                        (todos-coinciden? tipo-elementos (lista-de-vector valor))))
+
+      ; dict<T,U>: debe ser un diccionario de LogicFusion, cada clave de tipo T
+      ; y cada valor de tipo U.
+      ; Ejemplo: (crear-diccionario '(("Juan" 25))) es dict<string,int>.
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (and (diccionario? valor)
+                             (pares-coinciden? tipo-claves tipo-valores (pares-diccionario valor))))
+
+      )
+
+    )
+
+  )
+
+
+; Dice si TODOS los elementos de una lista son del tipo dado.
+; Recorre la lista con null?, car y cdr.
+; Ejemplo: (todos-coinciden? (tipo-entero) '(1 2 3)) da #t y con '(1 "x") da #f.
+(define todos-coinciden?
+
+  (lambda (t elementos)
+
+    (cond
+
+      ; Si ya no quedan elementos, todos coincidieron.
+      [(null? elementos) #t]
+
+      ; Si el primero coincide, se revisan los demas.
+      [(tipo-coincide? t (car elementos)) (todos-coinciden? t (cdr elementos))]
+
+      ; Si uno no coincide, la respuesta es #f.
+      [else #f]
+
+      )
+
+    )
+
+  )
+
+
+; Dice si TODOS los pares (clave valor) tienen la clave del tipo T y el valor
+; del tipo U. cadr es la funcion de Racket que saca el segundo elemento de una
+; lista: (cadr '("Juan" 25)) da 25.
+; Ejemplo: (pares-coinciden? (tipo-cadena) (tipo-entero) '(("Juan" 25))) da #t.
+(define pares-coinciden?
+
+  (lambda (tipo-claves tipo-valores pares)
+
+    (cond
+
+      ; Si ya no quedan pares, todos coincidieron.
+      [(null? pares) #t]
+
+      ; El primer par: (car par) es la clave y (cadr par) es el valor.
+      [(and (tipo-coincide? tipo-claves (car (car pares)))
+            (tipo-coincide? tipo-valores (cadr (car pares))))
+       (pares-coinciden? tipo-claves tipo-valores (cdr pares))]
+
+      ; Si un par no coincide, la respuesta es #f.
+      [else #f]
+
+      )
+
+    )
+
+  )
+
+
+; Escribe un tipo como texto, para los mensajes de error.
+; string-append es la funcion de Racket que pega varias cadenas en una sola
+; (tambien la usa concat).
+; Ejemplo: (nombre-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))) da "dict<string,int>".
+(define nombre-tipo
+
+  (lambda (t)
+
+    (cases tipo t
+
+      (tipo-entero () "int")
+
+      (tipo-flotante () "float")
+
+      (tipo-cadena () "string")
+
+      (tipo-booleano () "bool")
+
+      (tipo-void () "void")
+
+      (tipo-sat () "sat")
+
+      (tipo-lista (tipo-elementos)
+                  (string-append "list<" (nombre-tipo tipo-elementos) ">"))
+
+      (tipo-vector (tipo-elementos)
+                   (string-append "vector<" (nombre-tipo tipo-elementos) ">"))
+
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (string-append "dict<" (nombre-tipo tipo-claves) ","
+                                       (nombre-tipo tipo-valores) ">"))
 
       )
 
@@ -2575,11 +4778,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 6 de <tipo> (tipo-sat en E54), 18 de <expresion> (exp-print en E41,
+;; <programa>), 9 de <tipo> (tipo-sat en E54, tipo-lista en E56, tipo-vector
+;; en E57 y tipo-diccionario en E58), 18 de <expresion> (exp-print en E41,
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
 ;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
 ;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
-;; <primitiva-binaria> y 4 de <primitiva-unaria>.
+;; <primitiva-binaria>, 17 de <primitiva-unaria> (primitiva-solve en E55, las
+;; de listas en E61-E65, las de vectores en E70-E71 y las de diccionarios en
+;; E79-E83), 2 de <resto-parentesis> (resto-binaria en E17 y resto-lista en
+;; E59), 8 de <primitiva-dos-argumentos> (E66-E68, E72-E74 y E84-E85), 4 de
+;; <primitiva-tres-argumentos> (E75-E76 y E86-E87) y, entre las expresiones,
+;; exp-vacia en E60, exp-primitiva-dos-argumentos en E66-E68, exp-vector en
+;; E69, exp-primitiva-tres-argumentos en E75-E76, exp-diccionario en E77 y
+;; exp-create-dict en E78.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -2675,12 +4886,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a; } }"))
 (display "\n")
 
-; E17 - <expresion> -> exp-primitiva-binaria                       [PRIMITIVAS BINARIAS]
-; Operador en medio y parentesis obligatorios.
+; E17 - <expresion> -> exp-parentesis con <resto-parentesis> -> resto-binaria   [PRIMITIVAS BINARIAS]
+; Operador en medio y parentesis obligatorios. Sale como exp-parentesis con
+; el lado izquierdo y el resto (resto-binaria + 3).
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return (2 + 3); } }"))
 (display "\n")
 
-; E18 - <expresion> -> exp-primitiva-binaria, anidada              [PRIMITIVAS BINARIAS]
+; E18 - <expresion> -> exp-parentesis con resto-binaria, anidada   [PRIMITIVAS BINARIAS]
 ; Asi se escribe (2+3)*4 en LogicFusion.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return ((2 + 3) * 4); } }"))
 (display "\n")
@@ -2924,6 +5136,163 @@ PROGRAM {
 ; E54 - <tipo> -> tipo-sat                                         [TIPOS] [INSTANCIAS SAT]
 ; El ejemplo del tipo sat del enunciado: sat problema = FNC 3 ((1 or -2) and (2));
 (display (scan&parse "GLOBALS { sat problema = FNC 3 ((1 or -2) and (2)); } PROGRAM { proc main () { return problema; } }"))
+(display "\n")
+
+; E55 - <primitiva-unaria> -> primitiva-solve                      [PRIMITIVAS UNARIAS] [INSTANCIAS SAT]
+; solve(x) del enunciado: sale como una primitiva unaria aplicada a x.
+(display (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return solve(x); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  TIPOS COMPUESTOS: producciones de <tipo> -> tipo-lista, tipo-vector y tipo-diccionario
+;; ---------------------------------------------------------------------------
+;; Los literales (1, 2, 3), [1, 2, 3] y {"Juan": 25} todavia no estan, asi que
+;; los tipos se muestran en los parametros de un lambda.
+
+; E56 - <tipo> -> tipo-lista                                       [TIPOS COMPUESTOS]
+(display (scan&parse "GLOBALS { proc primero = lambda (list<int> nums) { return nums; } } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E57 - <tipo> -> tipo-vector                                      [TIPOS COMPUESTOS]
+(display (scan&parse "GLOBALS { proc tomar = lambda (vector<float> valores) { return valores; } } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E58 - <tipo> -> tipo-diccionario, con un tipo compuesto adentro  [TIPOS COMPUESTOS]
+(display (scan&parse "GLOBALS { proc tomar = lambda (dict<string, list<int>> notas) { return notas; } } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  LISTAS: literal, empty y primitivas de listas
+;; ---------------------------------------------------------------------------
+
+; E59 - <resto-parentesis> -> resto-lista: el literal (1, 2, 3)     [LISTAS]
+; Sale como exp-parentesis con el primer elemento y (resto-lista (los demas)).
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return nums; } }"))
+(display "\n")
+
+; E60 - <expresion> -> exp-vacia                                    [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return nums; } }"))
+(display "\n")
+
+; E61 - <primitiva-unaria> -> primitiva-vacia?                      [LISTAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return empty?(empty); } }"))
+(display "\n")
+
+; E62 - <primitiva-unaria> -> primitiva-lista?                      [LISTAS]
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return list?(42); } }"))
+(display "\n")
+
+; E63 - <primitiva-unaria> -> primitiva-head                        [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return head(nums); } }"))
+(display "\n")
+
+; E64 - <primitiva-unaria> -> primitiva-tail                        [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return tail(nums); } }"))
+(display "\n")
+
+; E65 - <primitiva-unaria> -> primitiva-length                      [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return length(nums); } }"))
+(display "\n")
+
+; E66 - <expresion> -> exp-primitiva-dos-argumentos y <primitiva-dos-argumentos> -> primitiva-make-list   [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return nums; } }"))
+(display "\n")
+
+; E67 - <primitiva-dos-argumentos> -> primitiva-append              [LISTAS]
+(display (scan&parse "GLOBALS { list<int> a = (1, 2); list<int> b = (3, 4); } PROGRAM { proc main () { return append(a, b); } }"))
+(display "\n")
+
+; E68 - <primitiva-dos-argumentos> -> primitiva-ref-list            [LISTAS]
+(display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return ref-list(nums, 1); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  VECTORES: literal y primitivas de vectores
+;; ---------------------------------------------------------------------------
+
+; E69 - <expresion> -> exp-vector: el literal [1, 2, 3]             [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; } PROGRAM { proc main () { return nums3; } }"))
+(display "\n")
+
+; E70 - <primitiva-unaria> -> primitiva-vector?                     [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return vector?(v); } }"))
+(display "\n")
+
+; E71 - <primitiva-unaria> -> primitiva-make-vector                 [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = make-vector(3); } PROGRAM { proc main () { return v; } }"))
+(display "\n")
+
+; E72 - <primitiva-dos-argumentos> -> primitiva-ref-vector          [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 1); } }"))
+(display "\n")
+
+; E73 - <primitiva-dos-argumentos> -> primitiva-append-vector       [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return append-vector(v, 40); } }"))
+(display "\n")
+
+; E74 - <primitiva-dos-argumentos> -> primitiva-delete-val-vector   [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 1); } }"))
+(display "\n")
+
+; E75 - <expresion> -> exp-primitiva-tres-argumentos y <primitiva-tres-argumentos> -> primitiva-set-vector   [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return set-vector(v, 1, 50); } }"))
+(display "\n")
+
+; E76 - <primitiva-tres-argumentos> -> primitiva-insert-val-vector  [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 1, -5); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  DICCIONARIOS: literal, create-dict y primitivas de diccionarios
+;; ---------------------------------------------------------------------------
+
+; E77 - <expresion> -> exp-diccionario: el literal {"Juan": 25, "Ana": 30}   [DICCIONARIOS]
+; En el arbol salen dos listas paralelas: las claves y los valores.
+(display (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return edades; } }"))
+(display "\n")
+
+; E78 - <expresion> -> exp-create-dict                             [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return d; } }"))
+(display "\n")
+
+; E79 - <primitiva-unaria> -> primitiva-diccionario?               [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return dict?(d); } }"))
+(display "\n")
+
+; E80 - <primitiva-unaria> -> primitiva-keys                       [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return keys(d); } }"))
+(display "\n")
+
+; E81 - <primitiva-unaria> -> primitiva-values                     [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return values(d); } }"))
+(display "\n")
+
+; E82 - <primitiva-unaria> -> primitiva-keys-dict                  [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return keys-dict(d); } }"))
+(display "\n")
+
+; E83 - <primitiva-unaria> -> primitiva-values-dict                [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return values-dict(d); } }"))
+(display "\n")
+
+; E84 - <primitiva-dos-argumentos> -> primitiva-ref-dict           [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"edad\": 34}; } PROGRAM { proc main () { return ref-dict(d, \"edad\"); } }"))
+(display "\n")
+
+; E85 - <primitiva-dos-argumentos> -> primitiva-make-dict          [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return d; } }"))
+(display "\n")
+
+; E86 - <primitiva-tres-argumentos> -> primitiva-set-dict          [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return set-dict(d, \"edad\", 34); } }"))
+(display "\n")
+
+; E87 - <primitiva-tres-argumentos> -> primitiva-append-dict       [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; } PROGRAM { proc main () { return append-dict(d, \"Ana\", 30); } }"))
 (display "\n")
 
 
@@ -3566,6 +5935,269 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  INSTANCIAS SAT: VALIDACIONES Y solve
+;; ---------------------------------------------------------------------------
+
+; P89 - Ejemplo 1 del enunciado: instancia satisfactible. print muestra el
+; resultado como en el enunciado y despues sale el mismo valor como lista.
+; Resultado: (satisfactible (False True True True))  y despues (satisfactible (#f #t #t #t))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
+(display "\n")
+
+; P90 - Ejemplo 2 del enunciado: (x or y) and (no x) and (no y) no tiene solucion.
+; Resultado: (insatisfactible ())  y despues (insatisfactible ())
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
+(display "\n")
+
+; P91 - solve con la instancia escrita directamente como argumento.
+; Resultado: (satisfactible (#f #t))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return solve(FNC 2 ((1 or 2) and (-1))); } }")))
+(display "\n")
+
+; P92 - El resultado de solve es un valor void y se puede guardar en una
+; variable; solve no modifica la instancia, que sigue igual.
+; Resultado: (satisfactible (True))  y despues #(struct:una-instancia-sat 1 ((1)))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { set resultado -> solve(x); print(resultado); x; }; } }")))
+(display "\n")
+
+; P93 - Validaciones que si pasan: una misma variable aparece varias veces,
+; incluso con signos diferentes, y el literal mas alto es n. (1 or -1) siempre
+; es verdadera y (3) obliga a que la variable 3 sea True.
+; Resultado: (satisfactible (#t #t #t))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 3 ((1 or -1) and (3) and (3 or -2)); } PROGRAM { proc main () { return solve(x); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  TIPOS COMPUESTOS
+;; ---------------------------------------------------------------------------
+;; Como los literales todavia no estan, P94-P98 llaman directamente a
+;; validar-tipo con valores armados como los va a guardar el interpretador:
+;; listas de Racket, crear-vector y crear-diccionario.
+
+; P94 - list<int> acepta una lista de enteros.
+; Resultado: (1 2 3)
+(display (validar-tipo (tipo-lista (tipo-entero)) (list 1 2 3) 'nums))
+(display "\n")
+
+; P95 - vector<float> acepta un vector cuyos elementos son numeros, como
+; vector<float> nums4 = [1.5, 2.3, 3.8]; del enunciado.
+; Al pasar la validacion, el vector guarda su tipo (float) en la casilla.
+; Resultado: #(struct:un-vector #(#(1.5 2.3 3.8) #(struct:tipo-flotante)))
+(display (validar-tipo (tipo-vector (tipo-flotante)) (crear-vector (list 1.5 2.3 3.8)) 'nums4))
+(display "\n")
+
+; P96 - dict<string, int> acepta los pares del enunciado {"Juan": 25, "Ana": 30}.
+; Al pasar la validacion, el diccionario guarda sus tipos (string e int).
+; Resultado: #(struct:un-diccionario #(((Juan 25) (Ana 30)) #(struct:tipo-cadena) #(struct:tipo-entero)))
+(display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))
+                       (crear-diccionario (list (list "Juan" 25) (list "Ana" 30))) 'edades))
+(display "\n")
+
+; P97 - dict<string, void> acepta valores de cualquier tipo, como
+; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
+; Resultado: #(struct:un-diccionario #(((Nombre Juan) (Edad 40) (Casado #t)) #(struct:tipo-cadena) #(struct:tipo-void)))
+(display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-void))
+                       (crear-diccionario (list (list "Nombre" "Juan") (list "Edad" 40) (list "Casado" #t))) 'datos))
+(display "\n")
+
+; P98 - Tipos compuestos dentro de otros: list<list<int>>.
+; Resultado: ((1 2) () (3))
+(display (validar-tipo (tipo-lista (tipo-lista (tipo-entero))) (list (list 1 2) (list) (list 3)) 'matriz))
+(display "\n")
+
+; P99 - En un programa: el resultado de solve es una lista, asi que se puede
+; guardar en una variable list<void>.
+; Resultado: (satisfactible (#t))
+(display (evaluar-programa (scan&parse "GLOBALS { list<void> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  LISTAS (adendo 5 del enunciado)
+;; ---------------------------------------------------------------------------
+
+; P100 - El literal de lista del enunciado: list<int> nums1 = (1, 2, 3);
+; Resultado: (1 2 3)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums1 = (1, 2, 3); } PROGRAM { proc main () { return nums1; } }")))
+(display "\n")
+
+; P101 - Los elementos son expresiones y list<float> acepta decimales, como
+; list<float> nums2 = (1.5, 2.3, 3.8); del enunciado.
+; Resultado: ((1.5 2.3 3.8) (5 6))
+(display (evaluar-programa (scan&parse "GLOBALS { list<float> nums2 = (1.5, 2.3, 3.8); int a = 2; } PROGRAM { proc main () { return (nums2, ((a + 3), (a * 3))); } }")))
+(display "\n")
+
+; P102 - 5.0.1 empty y 5.0.2 empty?: empty?(empty) da True y empty?((1, 2, 3)) da False.
+; Resultado: (() #t #f)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = empty; } PROGRAM { proc main () { return (nums, empty?(empty), empty?((1, 2, 3))); } }")))
+(display "\n")
+
+; P103 - 5.0.3 make-list: nums = make-list(1, empty); y despues
+; nums = make-list(2, nums); da (2 1).
+; Resultado: (2 1)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = make-list(1, empty); } PROGRAM { proc main () { return BLOCK { set nums -> make-list(2, nums); nums; }; } }")))
+(display "\n")
+
+; P104 - 5.0.4 list?: list?(empty) da True y list?(42) da False; una instancia
+; SAT tampoco es una lista.
+; Resultado: (#t #f #f)
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (list?(empty), list?(42), list?(FNC 1 ((1)))); } }")))
+(display "\n")
+
+; P105 - 5.0.5 head y 5.0.6 tail con nums = (10, 20, 30).
+; Resultado: (10 (20 30))
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (head(nums), tail(nums)); } }")))
+(display "\n")
+
+; P106 - 5.0.7 append: a = (1, 2) y b = (3, 4) dan (1 2 3 4).
+; Resultado: (1 2 3 4)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); list<int> b = (3, 4); } PROGRAM { proc main () { return append(a, b); } }")))
+(display "\n")
+
+; P107 - 5.0.8 ref-list y 5.0.9 length con nums = (10, 20, 30).
+; Resultado: (20 3)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return (ref-list(nums, 1), length(nums)); } }")))
+(display "\n")
+
+; P108 - 5.0.10 Las listas son inmutables: make-list, tail y append dan
+; listas nuevas y la original no cambia.
+; Resultado: (0 1 2), (2), (1 2 1 2)  y despues (1 2)
+(display (evaluar-programa (scan&parse "GLOBALS { list<int> a = (1, 2); } PROGRAM { proc main () { return BLOCK { print(make-list(0, a)); print(tail(a)); print(append(a, a)); a; }; } }")))
+(display "\n")
+
+; P109 - Una lista de un solo elemento, listas de listas y print con booleanos.
+; Resultado: ((5) ((1 2) (3)))  y  (True False)
+(display (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), (3)); } PROGRAM { proc main () { return BLOCK { print((True, False)); ((5), m); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  VECTORES (adendo 7 del enunciado)
+;; ---------------------------------------------------------------------------
+;; print muestra los vectores como en el enunciado, entre corchetes y con
+;; comas: [10, 20, 30]. Por eso cada prueba muestra el vector con print y
+;; devuelve un valor corto.
+
+; P110 - Los literales de vector del enunciado:
+; vector<int> nums3 = [1, 2, 3];  y  vector<float> nums4 = [1.5, 2.3, 3.8];
+; Resultado: [1, 2, 3] [1.5, 2.3, 3.8]  y despues 3
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; vector<float> nums4 = [1.5, 2.3, 3.8]; } PROGRAM { proc main () { return BLOCK { print(nums3, \" \", nums4); ref-vector(nums3, 2); }; } }")))
+(display "\n")
+
+; P111 - 7.0.1 vector?: vector?(v) da True y vector?(42) da False; una lista
+; no es un vector.
+; Resultado: (#t #f #f)
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return (vector?(v), vector?(42), vector?((1, 2))); } }")))
+(display "\n")
+
+; P112 - 7.0.2 make-vector(n): las posiciones se inician segun el tipo
+; declarado: 0 para int y False para bool.
+; Resultado: [0, 0, 0] [False, False]  y despues 3
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(3); vector<bool> b = make-vector(2); } PROGRAM { proc main () { return BLOCK { print(v, \" \", b); length((ref-vector(v, 0), ref-vector(v, 1), ref-vector(v, 2))); }; } }")))
+(display "\n")
+
+; P113 - 7.0.3 ref-vector: v = [10, 20, 30] y ref-vector(v, 1) da 20.
+; Resultado: 20
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 1); } }")))
+(display "\n")
+
+; P114 - 7.0.4 set-vector: set-vector(v, 1, 50); ref-vector(v, 1) da 50.
+; Resultado: [10, 50, 30]  y despues 50
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { set-vector(v, 1, 50); print(v); ref-vector(v, 1); }; } }")))
+(display "\n")
+
+; P115 - 7.0.5 append-vector: append-vector(v, 40) deja [10, 20, 30, 40].
+; Resultado: [10, 20, 30, 40]  y despues 40
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { append-vector(v, 40); print(v); ref-vector(v, 3); }; } }")))
+(display "\n")
+
+; P116 - 7.0.6 delete-val-vector: delete-val-vector(v, 1) deja [10, 30, 40].
+; Resultado: [10, 30, 40]  y despues 30
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { delete-val-vector(v, 1); print(v); ref-vector(v, 1); }; } }")))
+(display "\n")
+
+; P117 - 7.0.7 insert-val-vector: insert-val-vector(v, 1, -5) deja
+; [10, -5, 20, 30, 40]; con la posicion igual al tamano, queda al final.
+; Resultado: [10, -5, 20, 30, 40], [10, -5, 20, 30, 40, 50]  y despues -5
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { insert-val-vector(v, 1, -5); print(v); insert-val-vector(v, 5, 50); print(v); ref-vector(v, 1); }; } }")))
+(display "\n")
+
+; P118 - 7.0.8 Los vectores son mutables y las operaciones "modifican
+; directamente el vector recibido": un procedimiento que recibe v y le hace
+; set-vector cambia el mismo vector.
+; Resultado: [99, 20]  y despues 99
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20]; proc poner = lambda (vector<int> w) { return set-vector(w, 0, 99); } } PROGRAM { proc main () { return BLOCK { evaluar poner (v) finEval; print(v); ref-vector(v, 0); }; } }")))
+(display "\n")
+
+; P119 - vector<void> acepta valores de cualquier tipo, como dice el enunciado
+; ("excepto cuando se utiliza el tipo de dato void"); un vector puede empezar vacio.
+; Resultado: [1, hola, True]  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { vector<void> v = []; } PROGRAM { proc main () { return BLOCK { append-vector(v, 1); append-vector(v, \"hola\"); append-vector(v, True); print(v); ref-vector(v, 2); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  DICCIONARIOS (adendo 6 del enunciado)
+;; ---------------------------------------------------------------------------
+;; print muestra los diccionarios entre llaves, con cada par como clave: valor.
+
+; P120 - El literal del enunciado: dict<string, int> edades = {"Juan": 25, "Ana": 30};
+; Resultado: {Juan: 25, Ana: 30}  y despues 30
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { print(edades); ref-dict(edades, \"Ana\"); }; } }")))
+(display "\n")
+
+; P121 - dict<string, void> acepta valores de cualquier tipo, como
+; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
+; Resultado: {Nombre: Juan, Edad: 40, Casado: True}  y despues 40
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, void> datos = {\"Nombre\": \"Juan\", \"Edad\": 40, \"Casado\": True}; } PROGRAM { proc main () { return BLOCK { print(datos); ref-dict(datos, \"Edad\"); }; } }")))
+(display "\n")
+
+; P122 - 6.0.1 create-dict() y 6.0.2 dict?: dict?(d) da True y dict?(42) da False.
+; Resultado: {}  y despues (#t #f)
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { print(d); (dict?(d), dict?(42)); }; } }")))
+(display "\n")
+
+; P123 - 6.0.3 ref-dict: set-dict(d, "edad", 34); ref-dict(d, "edad") da 34.
+; Resultado: 34
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); ref-dict(d, \"edad\"); }; } }")))
+(display "\n")
+
+; P124 - 6.0.4 set-dict: con 34 y despues 35, la clave queda con 35.
+; Resultado: {edad: 35}  y despues 35
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"edad\", 35); print(d); ref-dict(d, \"edad\"); }; } }")))
+(display "\n")
+
+; P125 - 6.0.5 keys y 6.0.6 values: las claves y los valores, en el orden
+; correspondiente; keys-dict y values-dict hacen lo mismo.
+; Resultado: ((Juan Ana) (25 30) (Juan Ana) (25 30))
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return (keys(d), values(d), keys-dict(d), values-dict(d)); } }")))
+(display "\n")
+
+; P126 - append-dict agrega un par nuevo al final.
+; Resultado: {Juan: 25, Ana: 30, Luis: 18}  y despues 18
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { append-dict(d, \"Luis\", 18); print(d); ref-dict(d, \"Luis\"); }; } }")))
+(display "\n")
+
+; P127 - make-dict crea un diccionario "con claves y valores especificos".
+; Resultado: {Juan: 25, Ana: 30}  y despues 25
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return BLOCK { print(d); ref-dict(d, \"Juan\"); }; } }")))
+(display "\n")
+
+; P128 - Los valores son mutables a traves de las claves: un procedimiento que
+; recibe el diccionario y le hace set-dict cambia el mismo diccionario.
+; Resultado: {Juan: 26}  y despues 26
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", (ref-dict(e, \"Juan\") + 1)); } } PROGRAM { proc main () { return BLOCK { evaluar cumplir (d) finEval; print(d); ref-dict(d, \"Juan\"); }; } }")))
+(display "\n")
+
+; P129 - Claves de tipo int, un diccionario adentro de un if y un diccionario
+; vacio con {}: la "{" no choca con las llaves de los bloques.
+; Resultado: (dos 0)
+(display (evaluar-programa (scan&parse "GLOBALS { dict<int, string> numeros = {1: \"uno\", 2: \"dos\"}; } PROGRAM { proc main () { return (ref-dict(numeros, 2), length(keys(if (False) { {1: 1} } else { {} }))); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3696,5 +6328,124 @@ PROGRAM {
 ; X29 - Al modificar una variable sat tambien se valida el tipo.    [TIPOS] [INSTANCIAS SAT] [ASIGNACION]
 ; Resultado: validar-tipo: La variable x es sat y no puede guardar "hola"
 (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return set x -> \"hola\"; } }"))
+
+; X30 - "El numero de variables de la instancia debe ser un entero positivo".   [INSTANCIAS SAT]
+; Resultado: evaluar-expresion: El numero de variables de la instancia SAT debe ser un entero positivo: 0
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 0 ((1)); } PROGRAM { proc main () { return 0; } }"))
+
+; X31 - "Los indices de las variables deben estar entre 1 y n": 3 con n = 2.   [INSTANCIAS SAT]
+; Resultado: evaluar-expresion: El literal 3 esta fuera de rango: los indices de las variables deben estar entre 1 y 2
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 3)); } PROGRAM { proc main () { return 0; } }"))
+
+; X32 - El literal 0 no es ninguna variable (los indices empiezan en 1).   [INSTANCIAS SAT]
+; Resultado: evaluar-expresion: El literal 0 esta fuera de rango: los indices de las variables deben estar entre 1 y 2
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1) and (0)); } PROGRAM { proc main () { return 0; } }"))
+
+; X33 - solve con un valor que no es una instancia SAT.             [INSTANCIAS SAT]
+; Resultado: solve: solve debe recibir una instancia SAT y recibio 5
+(evaluar-programa (scan&parse "GLOBALS { int x = 5; } PROGRAM { proc main () { return solve(x); } }"))
+
+; X34 - list<int> con un elemento que no es int: el resultado de solve tiene
+; la palabra satisfactible y una lista.                          [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable r es list<int> y no puede guardar (satisfactible (#t))
+(evaluar-programa (scan&parse "GLOBALS { list<int> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }"))
+
+; X35 - Un numero no es una lista.                                  [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable nums es list<int> y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = 5; } PROGRAM { proc main () { return nums; } }"))
+
+; X36 - Una lista no es un vector: vector<int> exige un vector.     [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable v es vector<int> y no puede guardar (1 2)
+(validar-tipo (tipo-vector (tipo-entero)) (list 1 2) 'v)
+
+; X37 - dict<string,int> con un valor que no es int.               [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable edades es dict<string,int> y no puede guardar ...
+(validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero)) (crear-diccionario (list (list "Juan" "veinte"))) 'edades)
+
+; X38 - head de la lista vacia: "Genera un error si la lista esta vacia".   [LISTAS]
+; Resultado: head: La lista esta vacia
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return head(empty); } }"))
+
+; X39 - tail de la lista vacia.                                       [LISTAS]
+; Resultado: tail: La lista esta vacia
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return tail(empty); } }"))
+
+; X40 - ref-list con una posicion fuera de rango (las posiciones van de 0 a 2).   [LISTAS]
+; Resultado: ref-list: La posicion 3 esta fuera de rango: la lista tiene 3 elementos
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return ref-list(nums, 3); } }"))
+
+; X41 - Las primitivas de listas solo reciben listas.               [LISTAS]
+; Resultado: length: Debe recibir una lista y recibio 5
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return length(5); } }"))
+
+; X42 - Una lista con un elemento de otro tipo en un list<int>.     [LISTAS] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable nums es list<int> y no puede guardar (1 "dos")
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = (1, \"dos\"); } PROGRAM { proc main () { return nums; } }"))
+
+; X43 - ref-vector con una posicion fuera de rango.                [VECTORES]
+; Resultado: ref-vector: La posicion 3 esta fuera de rango: debe estar entre 0 y 2
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 3); } }"))
+
+; X44 - set-vector con un valor de otro tipo: "El valor asignado debe
+; coincidir con el tipo de dato del vector".                        [VECTORES]
+; Resultado: set-vector: El vector es vector<int> y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return set-vector(v, 0, \"hola\"); } }"))
+
+; X45 - append-vector con un valor de otro tipo: "El nuevo valor debe
+; coincidir con el tipo de dato declarado".                         [VECTORES]
+; Resultado: append-vector: El vector es vector<int> y no puede guardar 2.5
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return append-vector(v, 2.5); } }"))
+
+; X46 - delete-val-vector con una posicion fuera de rango.         [VECTORES]
+; Resultado: delete-val-vector: La posicion 4 esta fuera de rango: debe estar entre 0 y 3
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 4); } }"))
+
+; X47 - insert-val-vector con una posicion mas alla del final.     [VECTORES]
+; Resultado: insert-val-vector: La posicion 5 esta fuera de rango: debe estar entre 0 y 4
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 5, 1); } }"))
+
+; X48 - make-vector con un tamano negativo.                         [VECTORES]
+; Resultado: make-vector: El tamano debe ser un entero mayor o igual que 0 y recibio -1
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(-1); } PROGRAM { proc main () { return v; } }"))
+
+; X49 - Un vector con un elemento de otro tipo en un vector<int>.   [VECTORES] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable v es vector<int> y no puede guardar ...
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [1, \"dos\"]; } PROGRAM { proc main () { return v; } }"))
+
+; X50 - Las primitivas de vectores solo reciben vectores: una lista no sirve.   [VECTORES]
+; Resultado: ref-vector: Debe recibir un vector y recibio (1 2)
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ref-vector((1, 2), 0); } }"))
+
+; X51 - ref-dict con una clave que no existe: "Si la clave no existe, genera un error".   [DICCIONARIOS]
+; Resultado: ref-dict: La clave "Luis" no existe en el diccionario
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; } PROGRAM { proc main () { return ref-dict(d, \"Luis\"); } }"))
+
+; X52 - set-dict con un valor que no respeta dict<T,U>.             [DICCIONARIOS]
+; Resultado: set-dict: El diccionario es dict<string,int> y el valor "dos" no es de tipo int
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return set-dict(d, \"b\", \"dos\"); } }"))
+
+; X53 - append-dict con una clave que no respeta dict<T,U>.         [DICCIONARIOS]
+; Resultado: append-dict: El diccionario es dict<string,int> y la clave 5 no es de tipo string
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return append-dict(d, 5, 2); } }"))
+
+; X54 - append-dict con una clave que ya existe: las claves son unicas.   [DICCIONARIOS]
+; Resultado: append-dict: La clave "a" ya existe; para cambiar su valor se usa set-dict
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return append-dict(d, \"a\", 2); } }"))
+
+; X55 - Un literal con una clave repetida: "las claves son unicas". [DICCIONARIOS]
+; Resultado: diccionario: Las claves deben ser unicas y "Juan" esta repetida
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Juan\": 30}; } PROGRAM { proc main () { return d; } }"))
+
+; X56 - Un diccionario con un valor de otro tipo en un dict<string, int>.   [DICCIONARIOS] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable edades es dict<string,int> y no puede guardar ...
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": \"veinte\"}; } PROGRAM { proc main () { return edades; } }"))
+
+; X57 - make-dict con listas de distinto tamano.                    [DICCIONARIOS]
+; Resultado: make-dict: Las claves y los valores deben ser del mismo tamano: 2 claves y 1 valores
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"a\", \"b\"), (1)); } PROGRAM { proc main () { return d; } }"))
+
+; X58 - Las primitivas de diccionarios solo reciben diccionarios.   [DICCIONARIOS]
+; Resultado: keys: Debe recibir un diccionario y recibio (1 2)
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return keys((1, 2)); } }"))
 
 |#
