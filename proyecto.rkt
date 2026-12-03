@@ -81,6 +81,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  aplicar-primitiva-tres-argumentos,
 ;;                                  revisar-vector, revisar-valor-vector,
 ;;                                  mostrar-valor (escribe [10, 20, 30])
+;;   DICCIONARIOS ................. gramatica (exp-diccionario, exp-create-dict,
+;;                                  primitivas de uno, dos y tres argumentos),
+;;                                  diccionario, cambiar-pares-diccionario!,
+;;                                  revisar-diccionario, buscar-par, poner-par,
+;;                                  armar-pares, revisar-par-diccionario,
+;;                                  mostrar-pares (escribe {Juan: 25, Ana: 30})
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-expresion
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
@@ -136,7 +142,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Racket, vector-lf y diccionario)
 ;;   * lista        (1, 2, 3)   YA HECHO (exp-parentesis con resto-lista)
 ;;   * vector       [1, 2, 3]   YA HECHO (exp-vector)
-;;   * diccionario  {"Juan": 25, "Ana": 30}
+;;   * diccionario  {"Juan": 25, "Ana": 30}   YA HECHO (exp-diccionario)
 ;;
 ;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion), con validacion
 ;;   del tipo del valor nuevo y error al modificar una const.
@@ -164,7 +170,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;     ref-list y length   YA HECHAS
 ;;   * de vectores: vector?, make-vector, ref-vector, set-vector,
 ;;     append-vector, delete-val-vector e insert-val-vector   YA HECHAS
-;;   * de diccionarios: las del adendo 6
+;;   * de diccionarios: dict?, create-dict, make-dict, ref-dict, set-dict,
+;;     append-dict, keys, values, keys-dict y values-dict   YA HECHAS
 ;;   (print con varios argumentos YA ESTA HECHO: print("Cuenta : ", count))
 ;;
 ;; ----------------------------------------------------------------------------
@@ -219,6 +226,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * En el for, la inicializacion "i->1" y la condicion "i <= num" arrancan
 ;;     las dos con un identificador; se separan por posicion, no por token.
 ;;     (Con la asignacion escrita como  set i -> 1  este choque ya no ocurre.)
+;;   * El diccionario {"Juan": 25} usa "{", igual que los bloques. NO HUBO
+;;     CHOQUE: en los bloques la "{" va despues de una palabra reservada, y
+;;     ninguna otra expresion empieza con "{".
 ;;
 ;; ============================================================================
 
@@ -285,6 +295,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-primitiva-dos-argumentos>
 ;;             ::= <exp-vector>
 ;;             ::= <exp-primitiva-tres-argumentos>
+;;             ::= <exp-diccionario>
+;;             ::= <exp-create-dict>
 ;;             ::= <exp-condicional>
 ;;             ::= <exp-procedimiento>
 ;;             ::= <exp-aplicacion>
@@ -319,6 +331,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-vector> ::= "[" {<expresion>}*(,) "]"
 ;;
 ;; <exp-primitiva-tres-argumentos> ::= <primitiva-tres-argumentos> ( <expresion> , <expresion> , <expresion> )
+;;
+;; <exp-diccionario> ::= "{" {<expresion> : <expresion>}*(,) "}"
+;;
+;; <exp-create-dict> ::= create-dict ( )
 ;;
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
@@ -401,6 +417,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-length>
 ;;                    ::= <primitiva-vector?>
 ;;                    ::= <primitiva-make-vector>
+;;                    ::= <primitiva-diccionario?>
+;;                    ::= <primitiva-keys>
+;;                    ::= <primitiva-values>
+;;                    ::= <primitiva-keys-dict>
+;;                    ::= <primitiva-values-dict>
 ;;
 ;; <primitiva-add1> ::= add1
 ;;
@@ -426,6 +447,16 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <primitiva-make-vector> ::= make-vector
 ;;
+;; <primitiva-diccionario?> ::= dict?
+;;
+;; <primitiva-keys> ::= keys
+;;
+;; <primitiva-values> ::= values
+;;
+;; <primitiva-keys-dict> ::= keys-dict
+;;
+;; <primitiva-values-dict> ::= values-dict
+;;
 ;;
 ;; <primitiva-dos-argumentos> ::= <primitiva-make-list>
 ;;                            ::= <primitiva-append>
@@ -433,6 +464,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                            ::= <primitiva-ref-vector>
 ;;                            ::= <primitiva-append-vector>
 ;;                            ::= <primitiva-delete-val-vector>
+;;                            ::= <primitiva-ref-dict>
+;;                            ::= <primitiva-make-dict>
 ;;
 ;; <primitiva-make-list> ::= make-list
 ;;
@@ -446,13 +479,23 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <primitiva-delete-val-vector> ::= delete-val-vector
 ;;
+;; <primitiva-ref-dict> ::= ref-dict
+;;
+;; <primitiva-make-dict> ::= make-dict
+;;
 ;;
 ;; <primitiva-tres-argumentos> ::= <primitiva-set-vector>
 ;;                             ::= <primitiva-insert-val-vector>
+;;                             ::= <primitiva-set-dict>
+;;                             ::= <primitiva-append-dict>
 ;;
 ;; <primitiva-set-vector> ::= set-vector
 ;;
 ;; <primitiva-insert-val-vector> ::= insert-val-vector
+;;
+;; <primitiva-set-dict> ::= set-dict
+;;
+;; <primitiva-append-dict> ::= append-dict
 ;;
 ;;
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
@@ -723,6 +766,25 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (expresion (primitiva-tres-argumentos "(" expresion "," expresion "," expresion ")")
                exp-primitiva-tres-argumentos)
 
+    ;; ----------------------------- DICCIONARIOS ------------------------------
+
+    ; El literal de diccionario del enunciado: pares clave : valor separados por
+    ; comas entre llaves. Puede estar vacio: {}.
+    ; "(separated-list expresion ":" expresion ",")" arma DOS listas paralelas:
+    ; una con las claves y otra con los valores.
+    ; Aunque los bloques (if, while, LOCALS...) tambien usan "{", no hay choque
+    ; de LL(1): en los bloques la "{" va despues de una palabra reservada y ya
+    ; se sabe que viene, y ninguna otra expresion empieza con "{"; asi que si
+    ; una expresion empieza con "{", es un diccionario.
+    ; Ejemplo:  dict<string, int> edades = {"Juan": 25, "Ana": 30};
+    (expresion ("{" (separated-list expresion ":" expresion ",") "}")
+               exp-diccionario)
+
+    ; create-dict(): "Crea un nuevo diccionario vacio", como en el adendo.
+    ; Ejemplo:  dict<string, int> d = create-dict();
+    (expresion ("create-dict" "(" ")")
+               exp-create-dict)
+
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
     ; Operacion de un operando, en notacion prefija: nombre y luego parentesis.
@@ -987,6 +1049,39 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; insert-val-vector(vec, pos, val): inserta val en la posicion pos.
     ; Ejemplo:  insert-val-vector(v, 1, -5)
     (primitiva-tres-argumentos ("insert-val-vector") primitiva-insert-val-vector)
+
+    ;; ------------------ PRIMITIVAS DE DICCIONARIOS (adendo 6) ----------------
+
+    ; dict?(x): True si el valor es un diccionario. Ejemplo:  dict?(d)
+    (primitiva-unaria ("dict?") primitiva-diccionario?)
+
+    ; keys(dic): la lista de las claves. Ejemplo:  keys(d)
+    (primitiva-unaria ("keys") primitiva-keys)
+
+    ; values(dic): la lista de los valores. Ejemplo:  values(d)
+    (primitiva-unaria ("values") primitiva-values)
+
+    ; keys-dict y values-dict: los nombres con los que las llama la seccion
+    ; 2.2.1 del enunciado; hacen lo mismo que keys y values.
+    ; Ejemplo:  keys-dict(d)    values-dict(d)
+    (primitiva-unaria ("keys-dict") primitiva-keys-dict)
+    (primitiva-unaria ("values-dict") primitiva-values-dict)
+
+    ; ref-dict(dic, clave): el valor asociado a la clave. Ejemplo:  ref-dict(d, "edad")
+    (primitiva-dos-argumentos ("ref-dict") primitiva-ref-dict)
+
+    ; make-dict(claves, valores): un diccionario "con claves y valores
+    ; especificos", a partir de una lista de claves y una de valores.
+    ; Ejemplo:  make-dict(("Juan", "Ana"), (25, 30))
+    (primitiva-dos-argumentos ("make-dict") primitiva-make-dict)
+
+    ; set-dict(dic, clave, valor): inserta o cambia el valor de la clave.
+    ; Ejemplo:  set-dict(d, "edad", 34)
+    (primitiva-tres-argumentos ("set-dict") primitiva-set-dict)
+
+    ; append-dict(dic, clave, valor): agrega un par nuevo.
+    ; Ejemplo:  append-dict(d, "Luis", 18)
+    (primitiva-tres-argumentos ("append-dict") primitiva-append-dict)
 
     )
   )
@@ -1766,6 +1861,186 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                              "El tamano debe ser un entero mayor o igual que 0 y recibio ~s"
                                              valor)))
 
+      ;; ------------------------------ DICCIONARIOS -----------------------------
+
+      ; dict?(x): "Retorna True si el valor x es un diccionario y False en caso
+      ; contrario".
+      ; Ejemplo: dict?(create-dict()) da #t y dict?(42) da #f.
+      (primitiva-diccionario? () (diccionario? valor))
+
+      ; keys(dic): "Retorna una lista con todas las claves almacenadas en el
+      ; diccionario". map con car saca la clave de cada par, en el orden en que
+      ; se agregaron.
+      ; Ejemplo: keys({"Juan": 25, "Ana": 30}) da ("Juan" "Ana").
+      (primitiva-keys () (map car (pares-diccionario (revisar-diccionario 'keys valor))))
+
+      ; values(dic): "Retorna una lista con todos los valores almacenados en el
+      ; diccionario, conservando el orden correspondiente a las claves". cadr es
+      ; la funcion de Racket que saca el segundo elemento de una lista: aqui el
+      ; valor de cada par.
+      ; Ejemplo: values({"Juan": 25, "Ana": 30}) da (25 30).
+      (primitiva-values () (map cadr (pares-diccionario (revisar-diccionario 'values valor))))
+
+      ; keys-dict y values-dict: los mismos keys y values, con los nombres de la
+      ; seccion 2.2.1 del enunciado.
+      (primitiva-keys-dict () (map car (pares-diccionario (revisar-diccionario 'keys-dict valor))))
+
+      (primitiva-values-dict () (map cadr (pares-diccionario (revisar-diccionario 'values-dict valor))))
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  DICCIONARIOS
+;; ============================================================================
+;; Un diccionario de LogicFusion guarda una lista de pares (clave valor) en una
+;; casilla que se puede cambiar, asi que set-dict y append-dict lo modifican
+;; directamente. Las claves son unicas y se comparan con la misma regla de ==
+;; (2 y 2.0 son la misma clave). Todo se hace con funciones recursivas sobre
+;; listas (null?, car, cdr), como en clase.
+
+; Revisa que un valor sea un diccionario; si lo es lo devuelve y si no lanza un
+; error con el nombre de la primitiva.
+; Ejemplo: (revisar-diccionario 'keys 5) da error.
+(define revisar-diccionario
+
+  (lambda (primitiva valor)
+
+    (if (diccionario? valor)
+        valor
+        (eopl:error primitiva "Debe recibir un diccionario y recibio ~s" valor))
+
+    )
+
+  )
+
+
+; Dice si dos claves son iguales, con la misma regla de la primitiva ==.
+; Ejemplo: (misma-clave? "Juan" "Juan") da #t y (misma-clave? 2 2.0) da #t.
+(define misma-clave?
+
+  (lambda (clave1 clave2)
+
+    (aplicar-primitiva-binaria (primitiva-igual) clave1 clave2)
+
+    )
+
+  )
+
+
+; Busca el par de una clave en la lista de pares; devuelve el par o #f si la
+; clave no esta.
+; Ejemplo: (buscar-par "Ana" '(("Juan" 25) ("Ana" 30))) da ("Ana" 30).
+(define buscar-par
+
+  (lambda (clave pares)
+
+    (cond
+
+      ; Si ya no quedan pares, la clave no esta.
+      [(null? pares) #f]
+
+      ; Si la clave del primer par es la buscada, ese es el par.
+      [(misma-clave? (car (car pares)) clave) (car pares)]
+
+      ; Si no, se sigue buscando en los demas.
+      [else (buscar-par clave (cdr pares))]
+
+      )
+
+    )
+
+  )
+
+
+; Una lista de pares nueva donde la clave queda con el valor nuevo: si la
+; clave ya estaba se reemplaza su valor (en el mismo lugar) y si no estaba se
+; agrega el par al final.
+; Ejemplo: (poner-par "Ana" 31 '(("Juan" 25) ("Ana" 30))) da (("Juan" 25) ("Ana" 31)).
+(define poner-par
+
+  (lambda (clave valor pares)
+
+    (cond
+
+      ; Si ya no quedan pares, la clave no estaba: se agrega al final.
+      [(null? pares) (list (list clave valor))]
+
+      ; Si la clave del primer par es la buscada, se cambia su valor.
+      [(misma-clave? (car (car pares)) clave) (cons (list clave valor) (cdr pares))]
+
+      ; Si no, se deja el primer par y se sigue con los demas.
+      [else (cons (car pares) (poner-par clave valor (cdr pares)))]
+
+      )
+
+    )
+
+  )
+
+
+; Arma la lista de pares a partir de una lista de claves y una de valores (las
+; dos del mismo tamano), revisando que las claves sean unicas, como pide el
+; enunciado ("las claves son unicas").
+; Ejemplo: (armar-pares '("Juan" "Ana") '(25 30) '()) da (("Juan" 25) ("Ana" 30)).
+(define armar-pares
+
+  ; Recibe las claves, los valores y los pares que ya se armaron.
+  (lambda (claves valores pares)
+
+    (cond
+
+      ; Si ya no quedan claves, los pares estan listos.
+      [(null? claves) pares]
+
+      ; Si la clave ya estaba en los pares armados, esta repetida: error.
+      [(not (eqv? (buscar-par (car claves) pares) #f))
+       (eopl:error 'diccionario "Las claves deben ser unicas y ~s esta repetida" (car claves))]
+
+      ; Si no, se agrega el par al final y se sigue.
+      [else (armar-pares (cdr claves) (cdr valores)
+                         (append pares (list (list (car claves) (car valores)))))]
+
+      )
+
+    )
+
+  )
+
+
+; Revisa que una clave y un valor nuevos respeten los tipos T y U guardados en
+; el diccionario: "Cualquier adicion o modificacion al diccionario debe
+; coincidir con la definicion inicial de su tipo de datos". Si el diccionario
+; todavia no tiene tipos, no se revisa.
+; Ejemplo: con dict<string, int> d, (revisar-par-diccionario 'set-dict d "edad" "x") da error.
+(define revisar-par-diccionario
+
+  (lambda (primitiva d clave valor)
+
+    (cond
+
+      ; Sin tipos guardados: se acepta.
+      [(eqv? (tipo-de-diccionario d 1) #f) #t]
+
+      ; La clave no es del tipo T: error.
+      [(not (tipo-coincide? (tipo-de-diccionario d 1) clave))
+       (eopl:error primitiva "El diccionario es dict<~a,~a> y la clave ~s no es de tipo ~a"
+                   (nombre-tipo (tipo-de-diccionario d 1)) (nombre-tipo (tipo-de-diccionario d 2))
+                   clave (nombre-tipo (tipo-de-diccionario d 1)))]
+
+      ; El valor no es del tipo U: error.
+      [(not (tipo-coincide? (tipo-de-diccionario d 2) valor))
+       (eopl:error primitiva "El diccionario es dict<~a,~a> y el valor ~s no es de tipo ~a"
+                   (nombre-tipo (tipo-de-diccionario d 1)) (nombre-tipo (tipo-de-diccionario d 2))
+                   valor (nombre-tipo (tipo-de-diccionario d 2)))]
+
+      ; Los dos coinciden.
+      [else #t]
+
       )
 
     )
@@ -1949,6 +2224,40 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                                       (vector-con-insertado (elementos-vector v) pos nuevo))))
                                          v))))
 
+      ;; ------------------------------ DICCIONARIOS -----------------------------
+
+      ; set-dict(dic, clave, valor): "Inserta un nuevo par clave-valor o
+      ; actualiza el valor asociado a una clave existente. Esta operacion
+      ; modifica el diccionario". Revisa los tipos T y U y devuelve el mismo
+      ; diccionario, ya cambiado.
+      ; Ejemplo: set-dict(d, "edad", 34) y despues set-dict(d, "edad", 35) dejan {"edad": 35}.
+      (primitiva-set-dict ()
+                          (let ((revisado (revisar-par-diccionario 'set-dict
+                                                                   (revisar-diccionario 'set-dict valor1)
+                                                                   valor2 valor3)))
+                            (let ((cambio (cambiar-pares-diccionario!
+                                           valor1
+                                           (poner-par valor2 valor3 (pares-diccionario valor1)))))
+                              valor1)))
+
+      ; append-dict(dic, clave, valor): "agregar nuevos elementos clave y valor
+      ; al diccionario". Como las claves son unicas, si la clave ya existe da
+      ; error (para cambiar su valor esta set-dict). Revisa los tipos y
+      ; devuelve el mismo diccionario, ya cambiado.
+      ; Ejemplo: append-dict({"Juan": 25}, "Ana", 30) deja {"Juan": 25, "Ana": 30}.
+      (primitiva-append-dict ()
+                             (let ((revisado (revisar-par-diccionario 'append-dict
+                                                                      (revisar-diccionario 'append-dict valor1)
+                                                                      valor2 valor3)))
+                               (if (eqv? (buscar-par valor2 (pares-diccionario valor1)) #f)
+                                   (let ((cambio (cambiar-pares-diccionario!
+                                                  valor1
+                                                  (poner-par valor2 valor3 (pares-diccionario valor1)))))
+                                     valor1)
+                                   (eopl:error 'append-dict
+                                               "La clave ~s ya existe; para cambiar su valor se usa set-dict"
+                                               valor2))))
+
       )
 
     )
@@ -2060,6 +2369,29 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                                       (vector-sin-posicion (elementos-vector v) pos))))
                                          v))))
 
+      ;; ------------------------------ DICCIONARIOS -----------------------------
+
+      ; ref-dict(dic, clave): "Retorna el valor asociado a la clave dentro del
+      ; diccionario dic. Si la clave no existe, genera un error".
+      ; Ejemplo: ref-dict({"edad": 34}, "edad") da 34.
+      (primitiva-ref-dict ()
+                          (let ((par (buscar-par valor2 (pares-diccionario (revisar-diccionario 'ref-dict valor1)))))
+                            (if (eqv? par #f)
+                                (eopl:error 'ref-dict "La clave ~s no existe en el diccionario" valor2)
+                                (cadr par))))
+
+      ; make-dict(claves, valores): un diccionario "con claves y valores
+      ; especificos": la primera lista trae las claves y la segunda los valores,
+      ; en el mismo orden.
+      ; Ejemplo: make-dict(("Juan", "Ana"), (25, 30)) da {"Juan": 25, "Ana": 30}.
+      (primitiva-make-dict ()
+                           (if (= (tamano-lista (revisar-lista 'make-dict valor1))
+                                  (tamano-lista (revisar-lista 'make-dict valor2)))
+                               (crear-diccionario (armar-pares valor1 valor2 '()))
+                               (eopl:error 'make-dict
+                                           "Las claves y los valores deben ser del mismo tamano: ~s claves y ~s valores"
+                                           (tamano-lista valor1) (tamano-lista valor2))))
+
       )
 
     )
@@ -2116,9 +2448,54 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                               (mostrar-elementos (lista-de-vector valor) ", "))))
            (display "]")))]
 
+      ; Un diccionario se escribe entre llaves, cada par como clave: valor y
+      ; separados por comas, como en el enunciado.
+      ; Ejemplo: el diccionario de (("Juan" 25) ("Ana" 30)) se escribe {Juan: 25, Ana: 30}.
+      [(diccionario? valor)
+       (let ((abre (display "{")))
+         (let ((pares (if (null? (pares-diccionario valor))
+                          #t
+                          (mostrar-pares (pares-diccionario valor)))))
+           (display "}")))]
+
       ; Cualquier otro valor se escribe tal cual.
       ; Ejemplo: "hola" se escribe hola.
       [else (display valor)]
+
+      )
+
+    )
+
+  )
+
+
+; Escribe los pares (clave valor) de un diccionario como clave: valor,
+; separados por ", ". Recorre la lista con null?, car y cdr; cadr es la
+; funcion de Racket que saca el segundo elemento de una lista (el valor).
+; Ejemplo: (mostrar-pares '(("Juan" 25) ("Ana" 30))) escribe  Juan: 25, Ana: 30
+(define mostrar-pares
+
+  ; Recibe la lista de pares (con por lo menos uno).
+  (lambda (pares)
+
+    (let ((clave (mostrar-valor (car (car pares)))))
+      (let ((dos-puntos (display ": ")))
+        (let ((valor (mostrar-valor (cadr (car pares)))))
+
+          (if (null? (cdr pares))
+
+              ; Si era el ultimo par, no se escribe nada mas.
+              #t
+
+              ; Si quedan mas, se escribe la coma y se siguen escribiendo.
+              (let ((coma (display ", ")))
+                (mostrar-pares (cdr pares)))
+
+              )
+
+          )
+
+        )
 
       )
 
@@ -2287,9 +2664,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Unica variante: una casilla con la lista de pares (clave valor).
   (un-diccionario
 
-   ; La casilla: un vector de Racket de una posicion; en la posicion 0 esta la
-   ; lista de pares.
-   ; Ejemplo: #((("Juan" 25) ("Ana" 30))).
+   ; La casilla: un vector de Racket de tres posiciones. En la posicion 0 esta
+   ; la lista de pares (clave valor), en la 1 el tipo T de las claves y en la
+   ; 2 el tipo U de los valores (los de la declaracion dict<T,U>), o #f si
+   ; todavia no se saben. Los tipos se guardan porque "Cualquier adicion o
+   ; modificacion al diccionario debe coincidir con la definicion inicial de
+   ; su tipo de datos".
+   ; Ejemplo: #((("Juan" 25) ("Ana" 30)) #(struct:tipo-cadena) #(struct:tipo-entero)).
    (casilla vector?)))
 
 
@@ -2606,14 +2987,75 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
-; Crea un diccionario de LogicFusion a partir de la lista de sus pares.
-; Ejemplo: (crear-diccionario '(("Juan" 25))) da (un-diccionario #((("Juan" 25)))).
+; Crea un diccionario de LogicFusion a partir de la lista de sus pares,
+; todavia sin tipos (#f): se guardan cuando el diccionario se guarda en una
+; variable dict<T,U>.
+; Ejemplo: (crear-diccionario '(("Juan" 25))) da (un-diccionario #((("Juan" 25)) #f #f)).
 (define crear-diccionario
 
   ; Recibe la lista de pares (clave valor).
   (lambda (pares)
 
-    (un-diccionario (list->vector (list pares)))
+    (un-diccionario (list->vector (list pares #f #f)))
+
+    )
+
+  )
+
+
+; Cambia la lista de pares de un diccionario: asi se hace que sea mutable.
+; vector-set! es la funcion de Racket que cambia lo que hay en una posicion de
+; un vector de Racket (la misma de setref!).
+; Ejemplo: (cambiar-pares-diccionario! d '(("Juan" 26))) deja d = {"Juan": 26}.
+(define cambiar-pares-diccionario!
+
+  (lambda (d pares)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla) (vector-set! casilla 0 pares))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve el tipo de las claves (posicion 1) o de los valores (posicion 2)
+; guardado en un diccionario, o #f si todavia no tiene.
+; Ejemplo: con dict<string, int> d,  (tipo-de-diccionario d 2) da (tipo-entero).
+(define tipo-de-diccionario
+
+  (lambda (d posicion)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla) (vector-ref casilla posicion))
+
+      )
+
+    )
+
+  )
+
+
+; Guarda los tipos T y U en un diccionario que todavia no tiene tipos; si ya
+; tiene, lo deja como estaba (se declaro primero con esos tipos).
+; Ejemplo: en dict<string, int> d = {"Juan": 25};  quedan string e int.
+(define guardar-tipos-diccionario!
+
+  (lambda (d tipo-claves tipo-valores)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla)
+                      (if (eqv? (vector-ref casilla 1) #f)
+                          (let ((claves (vector-set! casilla 1 tipo-claves)))
+                            (vector-set! casilla 2 tipo-valores))
+                          #t))
+
+      )
 
     )
 
@@ -3191,6 +3633,25 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                        )
 
                                      )
+
+      ;; ----------------------------- DICCIONARIOS ------------------------------
+
+      ; {<clave>: <valor>, ...}: llegan la lista de claves y la de valores; se
+      ; evaluan en orden con map y armar-pares junta cada clave con su valor,
+      ; revisando que las claves sean unicas.
+      ; Ejemplo: {"Juan": 25, "Ana": 30} da el diccionario con (("Juan" 25) ("Ana" 30)).
+      (exp-diccionario (claves valores)
+
+                       (crear-diccionario
+                        (armar-pares (map (lambda (clave) (evaluar-expresion clave amb)) claves)
+                                     (map (lambda (valor) (evaluar-expresion valor amb)) valores)
+                                     '()))
+
+                       )
+
+      ; create-dict(): un diccionario vacio.
+      ; Ejemplo: dict<string, int> d = create-dict();  deja d = {}.
+      (exp-create-dict () (crear-diccionario '()))
 
       ;; ----------------------------- CONDICIONALES -----------------------------
 
@@ -3873,7 +4334,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
-; Si el tipo es vector<T> y el valor es un vector, guarda T en el vector.
+; Si el tipo es vector<T> y el valor es un vector, guarda T en el vector; si
+; es dict<T,U> y el valor es un diccionario, guarda T y U en el diccionario.
 (define guardar-tipo-si-es-vector
 
   (lambda (t valor)
@@ -3884,6 +4346,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                    (if (vector-lf? valor)
                        (guardar-tipo-vector! valor tipo-elementos)
                        #t))
+
+      ; Lo mismo para los diccionarios: dict<T,U> guarda T y U.
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (if (diccionario? valor)
+                            (guardar-tipos-diccionario! valor tipo-claves tipo-valores)
+                            #t))
 
       (else #t)
 
@@ -4315,12 +4783,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
 ;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
 ;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
-;; <primitiva-binaria>, 12 de <primitiva-unaria> (primitiva-solve en E55, las
-;; de listas en E61-E65 y las de vectores en E70-E71), 2 de <resto-parentesis>
-;; (resto-binaria en E17 y resto-lista en E59), 6 de <primitiva-dos-argumentos>
-;; (E66-E68 y E72-E74), 2 de <primitiva-tres-argumentos> (E75-E76) y, entre las
-;; expresiones, exp-vacia en E60, exp-primitiva-dos-argumentos en E66-E68,
-;; exp-vector en E69 y exp-primitiva-tres-argumentos en E75-E76.
+;; <primitiva-binaria>, 17 de <primitiva-unaria> (primitiva-solve en E55, las
+;; de listas en E61-E65, las de vectores en E70-E71 y las de diccionarios en
+;; E79-E83), 2 de <resto-parentesis> (resto-binaria en E17 y resto-lista en
+;; E59), 8 de <primitiva-dos-argumentos> (E66-E68, E72-E74 y E84-E85), 4 de
+;; <primitiva-tres-argumentos> (E75-E76 y E86-E87) y, entre las expresiones,
+;; exp-vacia en E60, exp-primitiva-dos-argumentos en E66-E68, exp-vector en
+;; E69, exp-primitiva-tres-argumentos en E75-E76, exp-diccionario en E77 y
+;; exp-create-dict en E78.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -4773,6 +5243,56 @@ PROGRAM {
 
 ; E76 - <primitiva-tres-argumentos> -> primitiva-insert-val-vector  [VECTORES]
 (display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 1, -5); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  DICCIONARIOS: literal, create-dict y primitivas de diccionarios
+;; ---------------------------------------------------------------------------
+
+; E77 - <expresion> -> exp-diccionario: el literal {"Juan": 25, "Ana": 30}   [DICCIONARIOS]
+; En el arbol salen dos listas paralelas: las claves y los valores.
+(display (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return edades; } }"))
+(display "\n")
+
+; E78 - <expresion> -> exp-create-dict                             [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return d; } }"))
+(display "\n")
+
+; E79 - <primitiva-unaria> -> primitiva-diccionario?               [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return dict?(d); } }"))
+(display "\n")
+
+; E80 - <primitiva-unaria> -> primitiva-keys                       [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return keys(d); } }"))
+(display "\n")
+
+; E81 - <primitiva-unaria> -> primitiva-values                     [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return values(d); } }"))
+(display "\n")
+
+; E82 - <primitiva-unaria> -> primitiva-keys-dict                  [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return keys-dict(d); } }"))
+(display "\n")
+
+; E83 - <primitiva-unaria> -> primitiva-values-dict                [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return values-dict(d); } }"))
+(display "\n")
+
+; E84 - <primitiva-dos-argumentos> -> primitiva-ref-dict           [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"edad\": 34}; } PROGRAM { proc main () { return ref-dict(d, \"edad\"); } }"))
+(display "\n")
+
+; E85 - <primitiva-dos-argumentos> -> primitiva-make-dict          [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return d; } }"))
+(display "\n")
+
+; E86 - <primitiva-tres-argumentos> -> primitiva-set-dict          [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return set-dict(d, \"edad\", 34); } }"))
+(display "\n")
+
+; E87 - <primitiva-tres-argumentos> -> primitiva-append-dict       [DICCIONARIOS]
+(display (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; } PROGRAM { proc main () { return append-dict(d, \"Ana\", 30); } }"))
 (display "\n")
 
 
@@ -5468,14 +5988,15 @@ PROGRAM {
 (display "\n")
 
 ; P96 - dict<string, int> acepta los pares del enunciado {"Juan": 25, "Ana": 30}.
-; Resultado: #(struct:un-diccionario #(((Juan 25) (Ana 30))))
+; Al pasar la validacion, el diccionario guarda sus tipos (string e int).
+; Resultado: #(struct:un-diccionario #(((Juan 25) (Ana 30)) #(struct:tipo-cadena) #(struct:tipo-entero)))
 (display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))
                        (crear-diccionario (list (list "Juan" 25) (list "Ana" 30))) 'edades))
 (display "\n")
 
 ; P97 - dict<string, void> acepta valores de cualquier tipo, como
 ; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
-; Resultado: #(struct:un-diccionario #(((Nombre Juan) (Edad 40) (Casado #t))))
+; Resultado: #(struct:un-diccionario #(((Nombre Juan) (Edad 40) (Casado #t)) #(struct:tipo-cadena) #(struct:tipo-void)))
 (display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-void))
                        (crear-diccionario (list (list "Nombre" "Juan") (list "Edad" 40) (list "Casado" #t))) 'datos))
 (display "\n")
@@ -5613,6 +6134,66 @@ PROGRAM {
 ; ("excepto cuando se utiliza el tipo de dato void"); un vector puede empezar vacio.
 ; Resultado: [1, hola, True]  y despues #t
 (display (evaluar-programa (scan&parse "GLOBALS { vector<void> v = []; } PROGRAM { proc main () { return BLOCK { append-vector(v, 1); append-vector(v, \"hola\"); append-vector(v, True); print(v); ref-vector(v, 2); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  DICCIONARIOS (adendo 6 del enunciado)
+;; ---------------------------------------------------------------------------
+;; print muestra los diccionarios entre llaves, con cada par como clave: valor.
+
+; P120 - El literal del enunciado: dict<string, int> edades = {"Juan": 25, "Ana": 30};
+; Resultado: {Juan: 25, Ana: 30}  y despues 30
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { print(edades); ref-dict(edades, \"Ana\"); }; } }")))
+(display "\n")
+
+; P121 - dict<string, void> acepta valores de cualquier tipo, como
+; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
+; Resultado: {Nombre: Juan, Edad: 40, Casado: True}  y despues 40
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, void> datos = {\"Nombre\": \"Juan\", \"Edad\": 40, \"Casado\": True}; } PROGRAM { proc main () { return BLOCK { print(datos); ref-dict(datos, \"Edad\"); }; } }")))
+(display "\n")
+
+; P122 - 6.0.1 create-dict() y 6.0.2 dict?: dict?(d) da True y dict?(42) da False.
+; Resultado: {}  y despues (#t #f)
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { print(d); (dict?(d), dict?(42)); }; } }")))
+(display "\n")
+
+; P123 - 6.0.3 ref-dict: set-dict(d, "edad", 34); ref-dict(d, "edad") da 34.
+; Resultado: 34
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); ref-dict(d, \"edad\"); }; } }")))
+(display "\n")
+
+; P124 - 6.0.4 set-dict: con 34 y despues 35, la clave queda con 35.
+; Resultado: {edad: 35}  y despues 35
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"edad\", 35); print(d); ref-dict(d, \"edad\"); }; } }")))
+(display "\n")
+
+; P125 - 6.0.5 keys y 6.0.6 values: las claves y los valores, en el orden
+; correspondiente; keys-dict y values-dict hacen lo mismo.
+; Resultado: ((Juan Ana) (25 30) (Juan Ana) (25 30))
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return (keys(d), values(d), keys-dict(d), values-dict(d)); } }")))
+(display "\n")
+
+; P126 - append-dict agrega un par nuevo al final.
+; Resultado: {Juan: 25, Ana: 30, Luis: 18}  y despues 18
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Ana\": 30}; } PROGRAM { proc main () { return BLOCK { append-dict(d, \"Luis\", 18); print(d); ref-dict(d, \"Luis\"); }; } }")))
+(display "\n")
+
+; P127 - make-dict crea un diccionario "con claves y valores especificos".
+; Resultado: {Juan: 25, Ana: 30}  y despues 25
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"Juan\", \"Ana\"), (25, 30)); } PROGRAM { proc main () { return BLOCK { print(d); ref-dict(d, \"Juan\"); }; } }")))
+(display "\n")
+
+; P128 - Los valores son mutables a traves de las claves: un procedimiento que
+; recibe el diccionario y le hace set-dict cambia el mismo diccionario.
+; Resultado: {Juan: 26}  y despues 26
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", (ref-dict(e, \"Juan\") + 1)); } } PROGRAM { proc main () { return BLOCK { evaluar cumplir (d) finEval; print(d); ref-dict(d, \"Juan\"); }; } }")))
+(display "\n")
+
+; P129 - Claves de tipo int, un diccionario adentro de un if y un diccionario
+; vacio con {}: la "{" no choca con las llaves de los bloques.
+; Resultado: (dos 0)
+(display (evaluar-programa (scan&parse "GLOBALS { dict<int, string> numeros = {1: \"uno\", 2: \"dos\"}; } PROGRAM { proc main () { return (ref-dict(numeros, 2), length(keys(if (False) { {1: 1} } else { {} }))); } }")))
 (display "\n")
 
 
@@ -5834,5 +6415,37 @@ PROGRAM {
 ; X50 - Las primitivas de vectores solo reciben vectores: una lista no sirve.   [VECTORES]
 ; Resultado: ref-vector: Debe recibir un vector y recibio (1 2)
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ref-vector((1, 2), 0); } }"))
+
+; X51 - ref-dict con una clave que no existe: "Si la clave no existe, genera un error".   [DICCIONARIOS]
+; Resultado: ref-dict: La clave "Luis" no existe en el diccionario
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; } PROGRAM { proc main () { return ref-dict(d, \"Luis\"); } }"))
+
+; X52 - set-dict con un valor que no respeta dict<T,U>.             [DICCIONARIOS]
+; Resultado: set-dict: El diccionario es dict<string,int> y el valor "dos" no es de tipo int
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return set-dict(d, \"b\", \"dos\"); } }"))
+
+; X53 - append-dict con una clave que no respeta dict<T,U>.         [DICCIONARIOS]
+; Resultado: append-dict: El diccionario es dict<string,int> y la clave 5 no es de tipo string
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return append-dict(d, 5, 2); } }"))
+
+; X54 - append-dict con una clave que ya existe: las claves son unicas.   [DICCIONARIOS]
+; Resultado: append-dict: La clave "a" ya existe; para cambiar su valor se usa set-dict
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return append-dict(d, \"a\", 2); } }"))
+
+; X55 - Un literal con una clave repetida: "las claves son unicas". [DICCIONARIOS]
+; Resultado: diccionario: Las claves deben ser unicas y "Juan" esta repetida
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25, \"Juan\": 30}; } PROGRAM { proc main () { return d; } }"))
+
+; X56 - Un diccionario con un valor de otro tipo en un dict<string, int>.   [DICCIONARIOS] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable edades es dict<string,int> y no puede guardar ...
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> edades = {\"Juan\": \"veinte\"}; } PROGRAM { proc main () { return edades; } }"))
+
+; X57 - make-dict con listas de distinto tamano.                    [DICCIONARIOS]
+; Resultado: make-dict: Las claves y los valores deben ser del mismo tamano: 2 claves y 1 valores
+(evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"a\", \"b\"), (1)); } PROGRAM { proc main () { return d; } }"))
+
+; X58 - Las primitivas de diccionarios solo reciben diccionarios.   [DICCIONARIOS]
+; Resultado: keys: Debe recibir un diccionario y recibio (1 2)
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return keys((1, 2)); } }"))
 
 |#
