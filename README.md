@@ -639,6 +639,58 @@ proc factorial = lambda (int n) {
   (un `if` sin `else` y una rama sin `return`). Las demás pruebas dan los
   mismos resultados
 
+En `GLOBALS` y en `LOCALS` las variables, constantes y procedimientos se
+escriben en cualquier orden, y una variable puede llamar un `proc` del mismo
+bloque, como en el adendo (pág. 11) y en `LOCALS` (*"variables locales
+(también funciones)"*, pág. 4):
+
+```
+GLOBALS {
+  proc cuadrado = lambda (int x) {
+    return x * x;
+  }
+  int resultado = cuadrado(4);
+}
+```
+
+- antes las variables tenían que ir antes que los `proc`: `int resultado`
+  después del `proc` daba error de parsing, y una variable no podía llamar un
+  `proc` del mismo bloque (`la variable no existe: cuadrado`)
+- en la gramática, el `proc` pasó a ser una declaración más,
+  `dec-procedimiento`, junto a `dec-variable` y `dec-constante`. `GLOBALS` y
+  `LOCALS` quedan con un solo `(arbno declaracion)`, y `un-programa` y
+  `exp-locals` ya no tienen las cuatro listas de los procedimientos. No hay
+  choque de LL(1): SLLGEN mira la primera palabra, `proc`, `const` o un tipo
+- en la semántica, todo el bloque queda en un solo ambiente, como un
+  `letrec`. `extender-ambiente-recursivo` (el `extend-env-recursively` de la
+  clase 16) ahora recibe todas las declaraciones: crea un `extendido` con una
+  casilla por declaración (nombres, tipos y marcas de `const` con
+  `nombre-declaracion`, `tipo-declaracion` y `constante-declaracion?`), llena
+  con `'sin-valor` y pone en la casilla de cada `proc` su `closure`, que
+  guarda ese mismo ambiente. Después `evaluar-declaraciones` evalúa las
+  variables y constantes en orden y guarda cada valor en su casilla con
+  `setref!` (`casilla-del-bloque` da la referencia). Así cada `proc` ve a
+  todos los demás y a todas las variables del bloque, y una variable puede
+  llamar un `proc` escrito antes o después de ella
+- las variables siguen funcionando como antes, en orden: `posicion-en-nivel`
+  hace que `apply-env-ref`, `apply-env-tipo` y `apply-env-constante?` salten
+  las casillas que todavía tienen `'sin-valor`. Por eso
+  `int a = b + 1; int b = 2;` sigue dando `la variable no existe: b` y
+  `LOCALS { int a = a + 10; } { a; }` sigue usando la `a` de afuera
+- `revisar-nombres-repetidos` da error si un nombre se declara dos veces en
+  el mismo bloque (antes `int a = 1; int a = 2;` dejaba `a = 2`), porque las
+  dos declaraciones quedarían en el mismo ambiente
+- el ejemplo `E101` (un `proc` y una variable que lo llama), las pruebas
+  `P162`–`P166` (los dos ejemplos del adendo tal cual, que dan `16` y `120`,
+  variables de `LOCALS` que llaman un `proc` local escrito antes o después,
+  un `proc` que usa una variable escrita después, recursión mutua con una
+  variable en medio, una `const` después del `proc` que la usa y más) y los
+  casos de error `X80`–`X81` (un nombre repetido y un `proc` llamado antes de
+  que tenga valor la variable que usa). `X10` ahora muestra el error de usar
+  una variable antes de su declaración, porque el que mostraba (una variable
+  después de un `proc`) ya no es un error. Las demás pruebas dan los mismos
+  resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1374,6 +1426,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Tipo declarado de la lista en `make-list` y `append` | `P148`–`P151` | `make-list("a", l)` y `append(l, ("x", "y"))` con `list<void> l = (1, 2)`, `make-list(1.5, f)` con `list<float> f = (1, 2)`, un parámetro `list<void>`, una `list<void>` de `LOCALS` cambiada con `->`, un `make-list` dentro de otro y una variable `void` que guarda una lista |
 | `return` sin `;` | `P152`–`P156` | los ejemplos de `BLOCK` (pág. 3), `LOCALS` (pág. 4) e iteración (pág. 4) del enunciado copiados tal cual (dan `100`, `33.6` y `120`), `{ return <cuerpo> }` sin `;` en un `proc`, en un `lambda` que se devuelve, en un `proc` de `LOCALS` y en `main`, y `return` con y sin `;` mezclados en un factorial recursivo |
 | `return` dentro de las ramas del `if` | `P157`–`P161` | el factorial recursivo del adendo (pág. 11) copiado tal cual (da `120`), un `if` dentro del `else` con `return` sin `;`, `main` con un `if` y un `return` en cada rama, recursión mutua en `LOCALS` y un `lambda` con `if`, y una rama que devuelve un `BLOCK` con recursión de 1000 niveles |
+| Declaraciones en cualquier orden | `P162`–`P166` | los dos ejemplos del adendo (pág. 11) tal cual (`int resultado = cuadrado(4);` y `int resultado = factorial(5);` después del `proc`, dan `16` y `120`), variables de `LOCALS` que llaman un `proc` local escrito antes o después, un `proc` que usa una variable escrita después, recursión mutua con una variable en medio, una variable de `LOCALS` que usa la de afuera con el mismo nombre, un `proc` que cambia una variable al declarar otra, una `const` después del `proc` que la usa y un vector llenado por un `proc` |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1386,13 +1439,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 251 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 262 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160` y `P161` usan `print` y ese texto
-también aparece en pantalla, y `P86` muestra dos resultados.
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161` y `P163`–`P166` usan `print` y ese texto
+también aparece en pantalla, y `P86` y `P162` muestran dos resultados.
 
-Los casos de error `X01`–`X79` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X81` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1405,7 +1458,7 @@ ventana de abajo después de presionar **Run**:
 | `X07` | invocar algo que no es un procedimiento |
 | `X08` | declarar con `proc` algo que no es un `lambda`: error de sintaxis de SLLGEN |
 | `X09` | dividir entre cero |
-| `X10` | una variable declarada después de un `proc`: error de sintaxis de SLLGEN |
+| `X10` | `int a = b + 1; int b = 2;`: una variable existe desde que se evalúa su declaración |
 | `X11` | un programa sin la función principal `main`: error de sintaxis de SLLGEN |
 | `X12` | un `LOCALS` sin ninguna declaración local |
 | `X13` | usar una variable de `LOCALS` afuera de su `LOCALS` |
@@ -1475,6 +1528,8 @@ ventana de abajo después de presionar **Run**:
 | `X77` | `{ return }`: el `return` necesita una expresión |
 | `X78` | `{ if (n > 0) { return 1; } }`: el `if` del cuerpo de un `proc` necesita su `else` |
 | `X79` | `{ if (n > 0) { 1 } else { return 0; } }`: cada rama necesita su `return` (u otro `if`) |
+| `X80` | `int f = 1; proc f = ...`: el mismo nombre declarado dos veces en un bloque |
+| `X81` | `proc f` usa `base`, pero se llama en `int r = f();` antes de `int base = 21;` |
 
 ## Estado actual
 
@@ -1487,7 +1542,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Especificación léxica | identificadores, enteros, flotantes, cadenas y comentarios con `%` |
 | Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp> }` |
 | `return` | `{ return <exp> }` en `main`, en los `proc` y en los `lambda`; el `;` después de la expresión es opcional (`fin-return`), como en el enunciado. El cuerpo también puede ser un `if` con un `return` en cada rama (`cuerpo-if`), como el factorial del adendo |
-| Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
+| Declaraciones | variables, constantes con `const` y procedimientos con `proc`, en cualquier orden, en `GLOBALS` y en `LOCALS` (todo el bloque en un solo ambiente, como un `letrec`) |
 | Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
 | Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
 | Operaciones | con el operador en la mitad y sin paréntesis obligatorios, como en el enunciado: `count + 1`, `n - 1`, `base * height / 2`, `count <= max_num`; precedencia en la gramática (`exp-operacion`, `una-suma`, `un-producto`) y paréntesis para agrupar: `(2 + 3) * 4` |
@@ -1505,7 +1560,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 92 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 93 producciones |
 
 ### Semántica implementada
 
@@ -1532,7 +1587,7 @@ Lo que ya **funciona** del intérprete:
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que una asignación a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
 | Procedimientos | `aplicar-procedimiento`: revisa la cantidad de argumentos y evalúa el cuerpo con alcance estático; `evaluar-cuerpo` evalúa el `return`, o el `if` y solo el `return` de la rama escogida |
-| Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
+| Procedimientos recursivos | todas las declaraciones de `GLOBALS`, y las de cada `LOCALS`, quedan en un solo ambiente que arma `extender-ambiente-recursivo`, como un `letrec`: cada `proc` puede llamarse a sí mismo, como pide el enunciado, y una variable puede llamar un `proc` del bloque escrito antes o después de ella |
 | Recursión mutua | sale sola del `letrec`: como todos los `proc` de un bloque están en el mismo grupo, cada uno ve a todos los demás |
 | `LOCALS` | ambiente local con `ambiente-de-declaraciones` sobre el ambiente actual y cuerpo evaluado en orden con `evaluar-secuencia`; error si no tiene declaraciones |
 | `BLOCK` | evalúa sus instrucciones en orden con `evaluar-secuencia` (cada una con `evaluar-instruccion`), en el mismo ambiente donde está escrito, y devuelve la última, como el `begin` de la clase 16 |
@@ -1546,7 +1601,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 161 pruebas y 79 casos de error que cubren toda la semántica anterior |
+| Pruebas | 166 pruebas y 81 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -1570,12 +1625,14 @@ Lo que ya **funciona** del intérprete:
   resultado de `solve` con `#t`/`#f`. Con `print(solve(x))` sale igual que
   en el enunciado: `(satisfactible (False True True True))`.
 
-- **En `GLOBALS` y en `LOCALS` las variables van antes que los `proc`.**
-  Todos los `proc` de un bloque forman un solo grupo, como un `letrec`, y
-  SLLGEN es LL(1): si se pudieran mezclar, al leer un `proc` no sabría si
-  sigue el grupo o empieza otra declaración. Por eso una variable no puede
-  usar un `proc` del mismo bloque en su valor inicial. La prueba `X10`
-  muestra el error.
+- **En un mismo bloque no se puede declarar dos veces el mismo nombre.**
+  Todas las declaraciones de `GLOBALS` (o de un `LOCALS`) quedan en el mismo
+  ambiente, así que `int a = 1; int a = 2;` da error (`X80`). Un `LOCALS`
+  sí puede declarar un nombre que ya existe afuera.
+- **Una variable existe desde que se evalúa su declaración.** Los `proc` se
+  pueden usar desde cualquier parte del bloque, pero una variable no se
+  puede usar en una declaración anterior: `int a = b + 1; int b = 2;` da
+  error (`X10`), igual que un `proc` que la use si se llama antes (`X81`).
 - **Después de `proc` siempre va un `lambda`**, como en el enunciado. Ya no
   se puede escribir `proc sumar10 = sumador(10)`; el
   procedimiento que devuelve `sumador` se invoca directamente:
@@ -1623,9 +1680,9 @@ negativos del SAT, como `(1 or -2 or 3)`, se arman en la gramática con
 | Asignación como en el enunciado | ✅ `a -> 9`, sin `set` |
 | Primitivas de cadenas | ✅ `longitud` y `concatenar` |
 
-El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
-`return` de `main`, pero esa expresión puede ser un `LOCALS` o un `BLOCK` con
-varias instrucciones.
+El cuerpo de un `lambda` es un `return` con **una sola** expresión, igual que
+el de `main` (o un `if` con un `return` en cada rama), pero esa expresión
+puede ser un `LOCALS` o un `BLOCK` con varias instrucciones.
 
 ### Cómo se hicieron los procedimientos recursivos
 
@@ -1636,16 +1693,15 @@ letrec {<identificador> ({<identificador>}*(,)) = <expresion>}* in <expresion>
 ```
 
 El programador escribe los procedimientos como pide el enunciado, sin la
-palabra `letrec`, pero la gramática los junta todos en un solo grupo, como los
-procedimientos de un `letrec`. Así el bloque `GLOBALS` funciona como "las
-variables, y encima un `letrec` con todos los procedimientos":
+palabra `letrec`, mezclados con las variables en cualquier orden. Todo el
+bloque `GLOBALS` (o `LOCALS`) queda en un solo ambiente, como un `letrec`:
 
 | Parte | Qué hace |
 |---|---|
-| Producción de `<programa>` | después de las variables, `{proc <id> = lambda ( {<tipo> <id>}*(,) ) { return <exp> ; }}*` arma cuatro listas paralelas: nombres, tipos, parámetros y cuerpos |
-| `extender-ambiente-recursivo` | es el `extend-env-recursively` de la clase 16: crea un `extendido` con los nombres de los procedimientos y un vector, y llena cada casilla con `vector-set!` con su `closure`, que guarda ese mismo ambiente |
-| Búsqueda con `apply-env` | cuando alguien busca `fact`, encuentra su referencia en ese vector y `deref` devuelve la `closure`, cuyo ambiente contiene a `fact` y a todos los demás procedimientos |
-| `ambiente-de-declaraciones` | pone un solo `extender-ambiente-recursivo` con todo el grupo encima de las variables del bloque; la usan `evaluar-programa` (para `GLOBALS`) y el caso `exp-locals` de `evaluar-factor` (para `LOCALS`) |
+| Producción de `<declaracion>` | `dec-procedimiento`: `proc <id> = lambda ( {<tipo> <id>}*(,) ) { <cuerpo-proc> }` es una declaración más, junto a `dec-variable` y `dec-constante` |
+| `extender-ambiente-recursivo` | es el `extend-env-recursively` de la clase 16, pero con una casilla por cada declaración del bloque: crea un `extendido` con todos los nombres, sus tipos y sus marcas de `const` (`nombre-declaracion`, `tipo-declaracion` y `constante-declaracion?`) y un vector lleno de `'sin-valor`, y llena con `vector-set!` la casilla de cada `proc` con su `closure`, que guarda ese mismo ambiente |
+| `ambiente-de-declaraciones` | revisa que no haya nombres repetidos, llama a `extender-ambiente-recursivo` y después `evaluar-declaraciones` evalúa las variables y constantes en orden y guarda cada valor en su casilla con `setref!`. La usan `evaluar-programa` (para `GLOBALS`) y el caso `exp-locals` de `evaluar-factor` (para `LOCALS`) |
+| Búsqueda con `apply-env` | cuando alguien busca `fact`, encuentra su referencia en ese vector y `deref` devuelve la `closure`, cuyo ambiente contiene a `fact`, a todos los demás procedimientos y a las variables del bloque. `posicion-en-nivel` salta las casillas que todavía tienen `'sin-valor`, así que una variable existe desde que se evalúa su declaración |
 
 La recursión mutua no se programó aparte: como dijo el docente, es la
 naturaleza del `letrec`. En el código, todas las partes se encuentran

@@ -46,11 +46,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   VALORES ...................... lexica, gramatica, evaluar-factor (el
 ;;                                  menos unario es exp-negativo)
 ;;   PROGRAMA ..................... gramatica, evaluar-declaraciones,
+;;                                  evaluar-declaracion, casilla-del-bloque,
 ;;                                  evaluar-programa
 ;;   VALORES DENOTADOS ............ referencia, deref, setref!, apply-env-ref,
 ;;                                  apply-env
 ;;   VARIABLES .................... gramatica, ambiente, extender-ambiente,
-;;                                  buscar-posicion, apply-env-ref, apply-env,
+;;                                  buscar-posicion, posicion-en-nivel,
+;;                                  apply-env-ref, apply-env,
 ;;                                  evaluar-factor, evaluar-declaracion
 ;;   ASIGNACION ................... gramatica (resto-asignacion),
 ;;                                  evaluar-expresion, factor-solo,
@@ -123,7 +125,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-factor,
 ;;                                  evaluar-invocaciones, aplicar-procedimiento,
 ;;                                  validar-argumentos
-;;   PROCEDIMIENTOS RECURSIVOS .... gramatica, extender-ambiente-recursivo, iota,
+;;   PROCEDIMIENTOS RECURSIVOS .... gramatica (dec-procedimiento),
+;;                                  extender-ambiente-recursivo, iota,
+;;                                  nombre-declaracion, tipo-declaracion,
+;;                                  constante-declaracion?,
+;;                                  revisar-nombres-repetidos,
 ;;                                  ambiente-de-declaraciones, evaluar-factor
 ;;                                  (LOCALS) (recursion mutua incluida)
 ;;   LOCALS ....................... gramatica, evaluar-factor,
@@ -236,26 +242,40 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;     }
 ;;   }
 ;;
-;; pero la gramatica junta TODOS los proc de GLOBALS en un solo grupo, como
-;; los procedimientos de un letrec: el bloque GLOBALS es "las variables, y
-;; encima un letrec con todos los procedimientos". En la semantica basta con
-;; un solo extender-ambiente-recursivo (el extend-env-recursively de la
-;; clase 16) en evaluar-programa: crea un ambiente cuyo vector guarda las
-;; closures, y cada closure guarda ese mismo ambiente, asi que cada
-;; procedimiento se ve a si mismo y a todos los demas.
+;; y un proc es una declaracion mas (dec-procedimiento), asi que se puede
+;; mezclar con las variables en cualquier orden, como en el adendo (pag. 11):
+;;
+;;   GLOBALS {
+;;     proc cuadrado = lambda (int x) { return x * x; }
+;;     int resultado = cuadrado(4);
+;;   }
+;;
+;; En la semantica, el bloque GLOBALS se arma como un letrec: un solo
+;; extender-ambiente-recursivo (el extend-env-recursively de la clase 16)
+;; crea un ambiente con una casilla por declaracion y pone en las casillas de
+;; los proc sus closures, y cada closure guarda ese mismo ambiente, asi que
+;; cada procedimiento se ve a si mismo, a todos los demas y a todas las
+;; variables del bloque. Despues ambiente-de-declaraciones evalua las
+;; variables en orden y guarda cada valor en su casilla: como los proc ya
+;; estan, una variable puede llamar un proc del bloque.
 ;; La recursion mutua no hubo que programarla aparte: sale sola del letrec.
 ;;
 ;;   proc par   = lambda (int n) { return if (n == 0) { True }  else { impar(n - 1) }; }
 ;;   proc impar = lambda (int n) { return if (n == 0) { False } else { par(n - 1) }; }
 ;;
-;; LOCALS funciona igual: sus declaraciones son "las variables, y encima un
-;; letrec con todos sus procedimientos", sobre el ambiente donde se escribe.
-;; Por eso los proc de LOCALS tambien son recursivos por defecto, como pide el
-;; enunciado ("cualquier cantidad de variables locales (tambien funciones)").
+;; Las variables siguen funcionando en orden: cada una existe desde que se
+;; evalua su declaracion (posicion-en-nivel salta las casillas que todavia no
+;; tienen valor), asi que  int a = b + 1; int b = 2;  da error con b.
+;;
+;; LOCALS funciona igual, sobre el ambiente donde se escribe. Por eso los
+;; proc de LOCALS tambien son recursivos por defecto y una variable local
+;; puede llamar un proc local, como pide el enunciado ("cualquier cantidad de
+;; variables locales (tambien funciones)").
 ;; GLOBALS y LOCALS usan la misma funcion: ambiente-de-declaraciones.
 ;;
-;; Reglas que salen de usar letrec (sllgen es LL(1) y no deja mezclarlos):
-;;   * En GLOBALS y en LOCALS van primero las variables y constantes, y despues los proc.
+;; Reglas:
+;;   * En un mismo bloque no se puede declarar dos veces el mismo nombre,
+;;     porque todas las declaraciones quedan en el mismo ambiente.
 ;;   * Despues de proc siempre va un lambda, como dice el enunciado:
 ;;     proc <nombre> = lambda(<tipos> <parametros>) { return <cuerpo> }.
 ;; Para encontrar las partes, buscar "PROCEDIMIENTOS RECURSIVOS".
@@ -304,17 +324,18 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <programa> ::= <un-programa>
 ;;
-;; <un-programa> ::= GLOBALS "{" {<declaracion>}* {<procedimiento>}* "}" PROGRAM "{" proc main "(" ")" "{" <cuerpo-proc> "}" "}"
+;; <un-programa> ::= GLOBALS "{" {<declaracion>}* "}" PROGRAM "{" proc main "(" ")" "{" <cuerpo-proc> "}" "}"
 ;;
 ;;
 ;; <declaracion> ::= <dec-variable>
 ;;               ::= <dec-constante>
+;;               ::= <dec-procedimiento>
 ;;
 ;; <dec-variable> ::= <tipo> <identificador> = <expresion> ;
 ;;
 ;; <dec-constante> ::= const <tipo> <identificador> = <expresion> ;
 ;;
-;; <procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" <cuerpo-proc> "}"
+;; <dec-procedimiento> ::= proc <identificador> = lambda ( {<tipo> <identificador>}*(,) ) "{" <cuerpo-proc> "}"
 ;;
 ;;
 ;; <tipo> ::= <tipo-entero>
@@ -420,7 +441,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" <cuerpo-proc> "}"
 ;;
-;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <instruccion> {<instruccion>}* "}"
+;; <exp-locals> ::= LOCALS "{" {<declaracion>}* "}" "{" <instruccion> {<instruccion>}* "}"
 ;;
 ;; <exp-block> ::= BLOCK "{" <instruccion> {<instruccion>}* "}"
 ;;
@@ -708,37 +729,16 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ;; ------------------------------- PROGRAMA --------------------------------
 
     ; Todo programa tiene dos bloques: GLOBALS y PROGRAM. El "(arbno declaracion)"
-    ; junta en una lista las variables y constantes globales (pueden ser cero).
+    ; junta en una lista las declaraciones globales (pueden ser cero):
+    ; variables, constantes y procedimientos, en cualquier orden, como en el
+    ; adendo (pag. 11), donde  int resultado = factorial(5);  va despues del
+    ; proc factorial.
     ; PROGRAM contiene la funcion principal main, como pide el enunciado: no
-    ; recibe parametros y su return dice que valor da el programa.
+    ; recibe parametros y su return dice que valor da el programa. Lo que va
+    ; entre sus llaves es un cuerpo-proc, igual que en un proc.
     ; Las palabras fijas (proc, main, return...) no se guardan en el arbol.
     ; Ejemplo:  GLOBALS { int a = 10; } PROGRAM { proc main () { return a; } }
-
-    ;; ---------------- PROCEDIMIENTOS Y PROCEDIMIENTOS RECURSIVOS -------------
-
-    ; Despues de las variables vienen los procedimientos, escritos como pide el
-    ; enunciado:  proc <nombre> = lambda (<tipo> <parametro>, ...) { return <cuerpo> }
-    ; Lo que va entre las llaves es un cuerpo-proc (ver CUERPO DE UN
-    ; PROCEDIMIENTO): un return o un if con un return en cada rama. El main
-    ; tambien tiene un cuerpo-proc. El ";" despues del return es opcional
-    ; (ver FIN DE UN RETURN).
-    ; El segundo "(arbno ...)" los junta TODOS en un solo grupo, igual que el
-    ; letrec de clase:  letrec {<id> ({<id>}*(,)) = <exp>}* in <exp>.
-    ; sllgen arma cuatro listas paralelas, una casilla por procedimiento:
-    ;   nombres-procs     (par impar)
-    ;   tipos-procs       ((tipo-entero) (tipo-entero))
-    ;   parametros-procs  ((n) (n))
-    ;   cuerpos-procs     (cuerpo-par cuerpo-impar)
-    ; Como todos quedan en el mismo grupo, cada procedimiento ve a todos los
-    ; demas: la recursion y la recursion mutua salen solas, sin programarlas.
-    ; Las variables van primero y los proc despues porque sllgen es LL(1): si se
-    ; pudieran mezclar, al leer un "proc" no sabria si sigue el grupo o si
-    ; empieza otra declaracion.
-    ; Ejemplo:  GLOBALS { int a = 10; proc doble = lambda (int x) { return (x * 2); } } ...
-    (programa ("GLOBALS" "{" (arbno declaracion)
-               (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                      "{" cuerpo-proc "}")
-               "}"
+    (programa ("GLOBALS" "{" (arbno declaracion) "}"
                "PROGRAM" "{" "proc" "main" "(" ")" "{" cuerpo-proc "}" "}")
               un-programa)
 
@@ -755,6 +755,27 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Ejemplo:  const float pi = 3.1415;
     (declaracion ("const" tipo identificador "=" expresion ";")
                  dec-constante)
+
+    ;; ---------------- PROCEDIMIENTOS Y PROCEDIMIENTOS RECURSIVOS -------------
+
+    ; Declarar un procedimiento, escrito como pide el enunciado:
+    ;   proc <nombre> = lambda (<tipo> <parametro>, ...) { return <cuerpo> }
+    ; Lo que va entre las llaves es un cuerpo-proc (ver CUERPO DE UN
+    ; PROCEDIMIENTO): un return o un if con un return en cada rama. El ";"
+    ; despues del return es opcional (ver FIN DE UN RETURN).
+    ; Es una declaracion mas, asi que en GLOBALS y en LOCALS se puede mezclar
+    ; con las variables en cualquier orden. No hay choque de LL(1): sllgen
+    ; mira la primera palabra, "proc", "const" o un tipo.
+    ; "(separated-list tipo identificador ",")" arma DOS listas paralelas: una
+    ; con los tipos de los parametros y otra con sus nombres.
+    ; Al evaluar el bloque, todos los proc quedan en el mismo ambiente que las
+    ; variables, como en el letrec de clase (ver extender-ambiente-recursivo):
+    ; cada procedimiento ve a todos los demas y a todas las variables del
+    ; bloque, asi que la recursion y la recursion mutua salen solas.
+    ; Ejemplo:  proc doble = lambda (int x) { return (x * 2); }
+    (declaracion ("proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
+                  "{" cuerpo-proc "}")
+                 dec-procedimiento)
 
     ;; --------------------------------- TIPOS ---------------------------------
 
@@ -1036,17 +1057,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; de cualquier cantidad de variables locales (tambien funciones) y un cuerpo
     ; donde se pueden acceder las variables y escribir cualquier cantidad de
     ; instrucciones, al final se retorna la ejecucion de la ultima instruccion".
-    ; Las declaraciones se escriben igual que en GLOBALS: primero las variables
-    ; y despues los proc, que forman un solo grupo como el letrec de clase.
+    ; Las declaraciones se escriben igual que en GLOBALS: variables, constantes
+    ; y proc en cualquier orden, y una variable puede usar un proc del mismo
+    ; LOCALS, como dice el enunciado ("variables locales (tambien funciones)").
     ; El cuerpo es una o mas instrucciones (ver INSTRUCCIONES abajo): cada
     ; expresion termina en ";" y los while y for pueden ir sin ";" despues de
     ; su llave.
     ; Como es una expresion, sirve dentro de funciones y dentro de main.
     ; Ejemplo:  LOCALS { int x = 2; int y = 3; } { print(x); (x * y); }
-    (factor ("LOCALS" "{" (arbno declaracion)
-             (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
-                    "{" cuerpo-proc "}")
-             "}"
+    (factor ("LOCALS" "{" (arbno declaracion) "}"
              "{" instruccion (arbno instruccion) "}")
             exp-locals)
 
@@ -1569,54 +1588,134 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ;; >>>>>>>>>>>>>>>> INICIO: PROCEDIMIENTOS RECURSIVOS <<<<<<<<<<<<<<<<
 
-; Crea el ambiente de los procedimientos recursivos, como el
+; Crea el ambiente de un bloque de declaraciones (GLOBALS o LOCALS), como el
 ; extend-env-recursively de la clase 16: un extendido cuyo vector guarda las
 ; closures, y cada closure guarda ESE MISMO ambiente, asi que cada
 ; procedimiento se ve a si mismo y a los demas (recursion y recursion mutua).
+; A diferencia del de clase, el vector tambien tiene una casilla por cada
+; variable y constante del bloque, porque el enunciado deja escribirlas en
+; cualquier orden: asi cada procedimiento ve todas las variables del bloque y
+; una variable puede llamar un procedimiento del bloque. Las casillas de las
+; variables quedan con 'sin-valor; las llena despues ambiente-de-declaraciones,
+; en orden, con su valor ya evaluado.
 ; Los nombres de los procedimientos se guardan con tipo void, porque la
 ; gramatica no tiene un tipo proc, y no son const, porque el enunciado solo
 ; hace inmutables las declaraciones const.
-; Ejemplo: (extender-ambiente-recursivo '(fact) '(((tipo-entero))) '((n)) (list cuerpo) amb)
-;   da (extendido '(fact) (list (tipo-void)) '(#f)
-;                 (vector (closure (list (tipo-entero)) '(n) cuerpo <este mismo ambiente>)) amb).
+; Ejemplo: con  proc cuadrado = lambda (int x) {...}  int r = cuadrado(4);  da
+;   (extendido '(cuadrado r) (list (tipo-void) (tipo-entero)) '(#f #f)
+;              (vector (closure (list (tipo-entero)) '(x) cuerpo <este mismo ambiente>) 'sin-valor)
+;              amb-anterior).
 (define extender-ambiente-recursivo
 
-  ; Recibe los nombres, los tipos de los parametros, los parametros y los
-  ; cuerpos de los procedimientos, y el ambiente de abajo.
-  ; Ejemplo: nombres-procs = (par impar), tipos-procs = (((tipo-entero)) ((tipo-entero))),
-  ;   parametros-procs = ((n) (n)).
-  (lambda (nombres-procs tipos-procs parametros-procs cuerpos-procs amb-anterior)
+  ; Recibe la lista de declaraciones del bloque y el ambiente de abajo.
+  ; Ejemplo: declaraciones = (proc cuadrado = ...  int r = cuadrado(4);).
+  (lambda (declaraciones amb-anterior)
 
-    ; Un vector con una casilla por procedimiento, todavia sin las closures.
-    ; Ejemplo: para (par impar) un vector de 2 casillas.
-    (let ((vec (make-vector (tamano-lista nombres-procs))))
+    ; Un vector con una casilla por declaracion, todas con 'sin-valor.
+    ; make-vector recibe el tamano y con que llenar cada casilla.
+    ; Ejemplo: para (cuadrado r) da (vector 'sin-valor 'sin-valor).
+    (let ((vec (make-vector (tamano-lista declaraciones) 'sin-valor)))
 
-      ; El ambiente nuevo: los nombres de los procedimientos, su tipo void,
-      ; su marca de que no son const y ese vector.
-      ; map arma una lista del mismo tamano que nombres-procs.
-      ; Ejemplo: (extendido '(par impar) (list (tipo-void) (tipo-void)) '(#f #f) vec amb-anterior).
-      (let ((amb (extendido nombres-procs
-                            (map (lambda (nombre) (tipo-void)) nombres-procs)
-                            (map (lambda (nombre) #f) nombres-procs)
+      ; El ambiente nuevo: los nombres, los tipos y las marcas de const de
+      ; todas las declaraciones, en el mismo orden, y ese vector.
+      ; map arma una lista del mismo tamano que declaraciones.
+      ; Ejemplo: (extendido '(cuadrado r) (list (tipo-void) (tipo-entero)) '(#f #f) vec amb-anterior).
+      (let ((amb (extendido (map nombre-declaracion declaraciones)
+                            (map tipo-declaracion declaraciones)
+                            (map constante-declaracion? declaraciones)
                             vec
                             amb-anterior)))
 
-        ; Llenamos cada casilla con su closure, que guarda el ambiente amb.
-        ; Ejemplo: la casilla 0 recibe (closure (list (tipo-entero)) '(n) cuerpo-par amb).
+        ; Llenamos la casilla de cada procedimiento con su closure, que guarda
+        ; el ambiente amb. Las casillas de las variables no se tocan aqui.
+        ; Ejemplo: la casilla 0 recibe (closure (list (tipo-entero)) '(x) cuerpo amb).
         (for-each
 
-         (lambda (posicion tipos parametros cuerpo)
-           (vector-set! vec posicion (closure tipos parametros cuerpo amb)))
+         (lambda (posicion dec)
 
-         ; Las posiciones 0, 1, 2, ... y las listas de tipos, parametros y cuerpos.
+           ; cases mira si la declaracion es un procedimiento.
+           (cases declaracion dec
+
+             ; Un proc: su casilla recibe la closure.
+             ; Ejemplo: proc cuadrado = lambda (int x) {...}  pone la closure en su casilla.
+             (dec-procedimiento (nombre tipos parametros cuerpo)
+                                (vector-set! vec posicion (closure tipos parametros cuerpo amb)))
+
+             ; Una variable o una constante se llena despues, en ambiente-de-declaraciones.
+             ; Ejemplo: int r = cuadrado(4);  deja su casilla con 'sin-valor por ahora.
+             (else #t)
+
+             ))
+
+         ; Las posiciones 0, 1, 2, ... y la lista de declaraciones.
          ; Ejemplo: (iota 2) da (0 1).
-         (iota (tamano-lista nombres-procs)) tipos-procs parametros-procs cuerpos-procs)
+         (iota (tamano-lista declaraciones)) declaraciones)
 
         ; Devolvemos el ambiente, ya con las closures adentro.
         amb
 
         )
 
+      )
+
+    )
+
+  )
+
+
+; Devuelve el nombre que declara una declaracion, sea variable, constante o proc.
+; Ejemplo: int a = 10;  da a  y  proc doble = lambda (int x) {...}  da doble.
+(define nombre-declaracion
+
+  ; Recibe la declaracion.
+  ; Ejemplo: dec = const float pi = 3.14;
+  (lambda (dec)
+
+    ; cases saca el nombre de cada variante.
+    (cases declaracion dec
+      (dec-variable (tipo-declarado nombre exp) nombre)
+      (dec-constante (tipo-declarado nombre exp) nombre)
+      (dec-procedimiento (nombre tipos parametros cuerpo) nombre)
+      )
+
+    )
+
+  )
+
+
+; Devuelve el tipo con que queda una declaracion en el ambiente: el tipo
+; declarado de una variable o constante, y void para un proc (no hay tipo proc).
+; Ejemplo: int a = 10;  da (tipo-entero)  y  proc doble = ...  da (tipo-void).
+(define tipo-declaracion
+
+  ; Recibe la declaracion.
+  ; Ejemplo: dec = int a = 10;
+  (lambda (dec)
+
+    ; cases saca el tipo de cada variante.
+    (cases declaracion dec
+      (dec-variable (tipo-declarado nombre exp) tipo-declarado)
+      (dec-constante (tipo-declarado nombre exp) tipo-declarado)
+      (dec-procedimiento (nombre tipos parametros cuerpo) (tipo-void))
+      )
+
+    )
+
+  )
+
+
+; Dice si una declaracion es const (#t) o se puede modificar (#f).
+; Ejemplo: const int MAX = 100;  da #t  e  int a = 10;  da #f.
+(define constante-declaracion?
+
+  ; Recibe la declaracion.
+  ; Ejemplo: dec = const int MAX = 100;
+  (lambda (dec)
+
+    ; cases: solo dec-constante es const.
+    (cases declaracion dec
+      (dec-constante (tipo-declarado nombre exp) #t)
+      (else #f)
       )
 
     )
@@ -1706,6 +1805,47 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Dice en que posicion de un nivel del ambiente esta una variable que YA TIENE
+; su valor. Si la variable esta en el nivel pero su casilla sigue con
+; 'sin-valor (su declaracion todavia no se ha evaluado, ver
+; extender-ambiente-recursivo), da #f, como si no estuviera: la variable
+; existe desde que se evalua su declaracion, igual que antes de juntar
+; variables y proc en un solo ambiente. Asi  LOCALS { int a = a + 10; } { a; }
+; usa la a de afuera para calcular la a de adentro.
+; La usan apply-env-ref, apply-env-tipo y apply-env-constante?.
+; Ejemplo: con variables = (f r) y valores = (vector <closure> 'sin-valor),
+;   (posicion-en-nivel 'f variables valores) da 0 y (posicion-en-nivel 'r variables valores) da #f.
+(define posicion-en-nivel
+
+  ; Recibe el nombre buscado y los nombres y valores de ese nivel.
+  ; Ejemplo: simbolo = r, variables = (f r), valores = (vector <closure> 'sin-valor).
+  (lambda (simbolo variables valores)
+
+    ; let guarda la posicion que da buscar-posicion (un numero o #f).
+    ; Ejemplo: r en (f r) esta en la posicion 1.
+    (let ((posicion (buscar-posicion simbolo variables 0)))
+
+      ; Si esta en el nivel y su casilla ya tiene valor, se devuelve la posicion.
+      ; vector-ref lee la casilla de esa posicion.
+      ; Ejemplo: f esta en la posicion 0 y su casilla tiene la closure: da 0.
+      (if (and (number? posicion)
+               (not (eqv? (vector-ref valores posicion) 'sin-valor)))
+
+          posicion
+
+          ; Si no esta, o todavia no tiene valor, da #f.
+          ; Ejemplo: r todavia tiene 'sin-valor: da #f.
+          #f
+
+          )
+
+      )
+
+    )
+
+  )
+
+
 ; Busca una variable recorriendo el ambiente de arriba hacia abajo y devuelve
 ; su REFERENCIA, es decir, donde esta guardado su valor (apply-env-ref de la clase 16).
 ; Ejemplo: con amb = (extender-ambiente '(a b) (list (tipo-entero) (tipo-entero)) '(#f #f) '(10 4) (vacio)),
@@ -1729,13 +1869,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: variables = (a b), valores = (vector 10 4), ambiente-anterior = (vacio).
       (extendido (variables tipos constantes valores ambiente-anterior)
 
-                 ; Si buscar-posicion da un numero, la variable esta en este nivel.
+                 ; Si posicion-en-nivel da un numero, la variable esta en este nivel.
                  ; Ejemplo: b en (a b) da 1, que es un numero; w da #f, que no lo es.
-                 (if (number? (buscar-posicion simbolo variables 0))
+                 (if (number? (posicion-en-nivel simbolo variables valores))
 
                      ; Devolvemos la referencia: esa posicion de este vector.
                      ; Ejemplo: b esta en la posicion 1, asi que da (a-ref 1 (vector 10 4)).
-                     (a-ref (buscar-posicion simbolo variables 0) valores)
+                     (a-ref (posicion-en-nivel simbolo variables valores) valores)
 
                      ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
                      ; Ejemplo: buscar x en (a b) pasa a buscar en ambiente-anterior.
@@ -1794,12 +1934,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                  ; Si la variable esta en este nivel, su tipo esta en la misma posicion.
                  ; Ejemplo: a esta en la posicion 0 de (a).
-                 (if (number? (buscar-posicion simbolo variables 0))
+                 (if (number? (posicion-en-nivel simbolo variables valores))
 
                      ; list-ref saca el elemento de esa posicion, como en el
                      ; apply-env del interpretador de chequeo de tipos de clase.
                      ; Ejemplo: (list-ref (list (tipo-entero)) 0) da (tipo-entero).
-                     (list-ref tipos (buscar-posicion simbolo variables 0))
+                     (list-ref tipos (posicion-en-nivel simbolo variables valores))
 
                      ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
                      ; Ejemplo: buscar a en un LOCALS pasa a buscarla en GLOBALS.
@@ -1840,11 +1980,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                  ; Si la variable esta en este nivel, su marca esta en la misma posicion.
                  ; Ejemplo: pi esta en la posicion 0 de (pi).
-                 (if (number? (buscar-posicion simbolo variables 0))
+                 (if (number? (posicion-en-nivel simbolo variables valores))
 
                      ; list-ref saca la marca de esa posicion.
                      ; Ejemplo: (list-ref '(#t) 0) da #t.
-                     (list-ref constantes (buscar-posicion simbolo variables 0))
+                     (list-ref constantes (posicion-en-nivel simbolo variables valores))
 
                      ; Si no esta aqui, seguimos buscando en el ambiente de abajo.
                      ; Ejemplo: preguntar por pi en un LOCALS pasa a GLOBALS.
@@ -4708,18 +4848,18 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ;; -------------------------------- LOCALS ---------------------------------
 
-      ; LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }
-      ; Llegan las variables, las cuatro listas de los procedimientos (como en
-      ; GLOBALS) y el cuerpo partido en la primera expresion y las demas.
+      ; LOCALS { <declaraciones> } { <exp>; <exp>; ... }
+      ; Llegan las declaraciones (variables, constantes y proc en cualquier
+      ; orden, como en GLOBALS) y el cuerpo partido en la primera expresion y
+      ; las demas.
       ; Ejemplo: LOCALS { int x = 2; } { print(x); x * 3; }  llega con
       ;   declaraciones = (int x = 2;), primera-exp = print(x), resto-exps = (x * 3).
-      (exp-locals (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs
-                                 primera-exp resto-exps)
+      (exp-locals (declaraciones primera-exp resto-exps)
 
                   ; El enunciado dice que LOCALS "debe contener por lo menos una
                   ; declaracion local": si no hay variables ni procedimientos, es un error.
                   ; Ejemplo: LOCALS { } { 5; }  da este error.
-                  (if (and (null? declaraciones) (null? nombres-procs))
+                  (if (null? declaraciones)
 
                       (eopl:error 'evaluar-expresion
                                   "LOCALS debe tener por lo menos una declaracion local")
@@ -4734,14 +4874,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                        ;; >>>>>>>>>>>>>>>> INICIO: PROCEDIMIENTOS RECURSIVOS <<<<<<<<<<<<<<<<
 
-                       ; El ambiente local se arma igual que el de GLOBALS: las variables
-                       ; y encima un letrec con todos los procedimientos, sobre el ambiente
-                       ; actual. Asi los proc de LOCALS tambien son recursivos por defecto
-                       ; y ven las variables de afuera (alcance estatico).
-                       ; Ejemplo: LOCALS { proc fact = lambda (int n) {...} } { ... }
-                       ;   puede llamar a fact dentro de fact.
-                       (ambiente-de-declaraciones declaraciones nombres-procs tipos-procs
-                                                  parametros-procs cuerpos-procs amb)
+                       ; El ambiente local se arma igual que el de GLOBALS: un solo
+                       ; ambiente con todas las declaraciones, como un letrec, sobre el
+                       ; ambiente actual. Asi los proc de LOCALS tambien son recursivos
+                       ; por defecto, una variable local puede llamar un proc local y
+                       ; todos ven las variables de afuera (alcance estatico).
+                       ; Ejemplo: LOCALS { proc fact = lambda (int n) {...} int r = fact(5); } { r; }
+                       ;   puede llamar a fact dentro de fact, y r queda con 120.
+                       (ambiente-de-declaraciones declaraciones amb)
 
                        ;; >>>>>>>>>>>>>>>> FIN: PROCEDIMIENTOS RECURSIVOS <<<<<<<<<<<<<<<<<<<
 
@@ -5736,67 +5876,102 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (define ambiente-inicial (vacio))
 
 
-; Evalua UNA declaracion de GLOBALS y devuelve el ambiente con esa variable agregada.
-; Ejemplo: int a = 10;  pone a = 10 encima del ambiente que recibe.
+; Evalua UNA declaracion de un bloque (GLOBALS o LOCALS) y guarda su valor en
+; la casilla que ya le reservo extender-ambiente-recursivo, que esta en la
+; posicion de la declaracion dentro del bloque. La casilla se llena con
+; setref!, como la asignacion de la clase 16.
+; Ejemplo: int a = 10;  deja a = 10 en la casilla de a.
 (define evaluar-declaracion
 
-  ; Recibe la declaracion y el ambiente que ya tiene las declaraciones anteriores.
-  ; Ejemplo: dec = int b = (a * 2);  y amb ya tiene a = 10.
-  (lambda (dec amb)
+  ; Recibe la declaracion, su posicion en el bloque y el ambiente del bloque,
+  ; que ya tiene una casilla para cada declaracion y las closures de todos
+  ; los proc.
+  ; Ejemplo: dec = int b = (a * 2);, posicion = 1 y amb ya tiene a = 10.
+  (lambda (dec posicion amb)
 
-    ; cases mira cual de los dos tipos de declaracion llego (los proc van aparte).
+    ; cases mira cual de los tres tipos de declaracion llego.
     ; Ejemplo: int a = 10;  llega como (dec-variable ...).
     (cases declaracion dec
 
       ;; ------------------------------- VARIABLES -------------------------------
 
-      ; Variable: se evalua su valor, se valida el tipo y se agrega al ambiente
-      ; junto con su tipo declarado y la marca de que no es const.
-      ; Ejemplo: int a = 10;  da un ambiente nuevo con a = 10 (int, variable).
+      ; Variable: se evalua su valor en el ambiente del bloque, se valida el
+      ; tipo y se guarda en su casilla. Como el ambiente ya tiene las closures,
+      ; el valor puede llamar un proc del mismo bloque.
+      ; Ejemplo: int resultado = cuadrado(4);  deja resultado = 16.
       (dec-variable (tipo-declarado nombre exp)
 
-                    ; extender-ambiente pone la nueva variable encima del ambiente anterior.
-                    ; Ejemplo: (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) amb).
-                    (extender-ambiente
+                    ; setref! cambia lo que hay en la casilla de la variable.
+                    ; Ejemplo: la casilla de a pasa de 'sin-valor a 10.
+                    (setref!
 
-                     ; El nombre de la variable, en una lista de un solo elemento.
-                     ; Ejemplo: (a).
-                     (list nombre)
+                     ; casilla-del-bloque da la referencia de la casilla de esta
+                     ; declaracion. No se usa apply-env-ref porque esa casilla
+                     ; todavia no tiene valor y apply-env-ref la saltaria.
+                     ; Ejemplo: (a-ref 0 vec).
+                     (casilla-del-bloque amb posicion)
 
-                     ; Su tipo declarado, en una lista, para revisarlo cuando se modifique.
-                     ; Ejemplo: ((tipo-entero)).
-                     (list tipo-declarado)
-
-                     ; #f porque una variable si se puede modificar.
-                     ; Ejemplo: (#f).
-                     (list #f)
-
-                     ; Su valor ya evaluado y revisado por validar-tipo, tambien en una lista.
-                     ; Ejemplo: (10); si fuera int a = "hola"; aqui saldria el error.
-                     (list (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
-
-                     ; Debajo queda el ambiente con las declaraciones anteriores.
-                     ; Ejemplo: el ambiente vacio, si es la primera declaracion.
-                     amb)
+                     ; Su valor ya evaluado y revisado por validar-tipo.
+                     ; Ejemplo: 10; si fuera int a = "hola"; aqui saldria el error.
+                     (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
 
                     )
 
       ;; ------------------------------- CONSTANTES ------------------------------
 
-      ; Constante: se guarda igual que una variable, con su tipo validado, pero
-      ; con la marca #t, que dice que es const y no se puede modificar.
-      ; Ejemplo: const float pi = 3.1415;  da un ambiente nuevo con pi = 3.1415 (float, const).
+      ; Constante: se guarda igual que una variable, con su tipo validado. La
+      ; marca de const ya quedo en el ambiente (constante-declaracion?).
+      ; Ejemplo: const float pi = 3.1415;  deja pi = 3.1415 en su casilla.
       (dec-constante (tipo-declarado nombre exp)
 
-                     ; Igual que la variable: nombre, tipo, marca, valor validado y ambiente anterior.
-                     ; Ejemplo: (extender-ambiente '(pi) (list (tipo-flotante)) '(#t) '(3.1415) amb).
-                     (extender-ambiente (list nombre)
-                                        (list tipo-declarado)
-                                        (list #t)
-                                        (list (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
-                                        amb)
+                     ; Igual que la variable: la casilla y el valor validado.
+                     ; Ejemplo: (setref! (a-ref 0 vec) 3.1415).
+                     (setref! (casilla-del-bloque amb posicion)
+                              (validar-tipo tipo-declarado (evaluar-expresion exp amb) nombre))
 
                      )
+
+      ;; ---------------- PROCEDIMIENTOS Y PROCEDIMIENTOS RECURSIVOS -------------
+
+      ; Procedimiento: no hay nada que hacer, porque extender-ambiente-recursivo
+      ; ya puso su closure en la casilla.
+      ; Ejemplo: proc doble = lambda (int x) {...}  ya tiene su closure.
+      (dec-procedimiento (nombre tipos parametros cuerpo)
+
+                         #t
+
+                         )
+
+      )
+
+    )
+
+  )
+
+
+; Da la referencia a la casilla de una posicion del nivel de arriba de un
+; ambiente: la casilla que extender-ambiente-recursivo le reservo a una
+; declaracion del bloque.
+; Ejemplo: con amb = (extendido '(f r) ... (vector <closure> 'sin-valor) ...),
+;   (casilla-del-bloque amb 1) da (a-ref 1 (vector <closure> 'sin-valor)).
+(define casilla-del-bloque
+
+  ; Recibe el ambiente del bloque y la posicion de la declaracion.
+  ; Ejemplo: amb = el ambiente de GLOBALS, posicion = 1.
+  (lambda (amb posicion)
+
+    ; cases abre el ambiente para sacar su vector de valores.
+    (cases ambiente amb
+
+      ; El ambiente de un bloque nunca es vacio, porque lo armo
+      ; extender-ambiente-recursivo; si llegara uno vacio, es un error.
+      (vacio ()
+             (eopl:error 'casilla-del-bloque "El bloque no tiene declaraciones"))
+
+      ; La referencia a esa posicion del vector, como en apply-env-ref.
+      ; Ejemplo: (a-ref 1 valores).
+      (extendido (variables tipos constantes valores ambiente-anterior)
+                 (a-ref posicion valores))
 
       )
 
@@ -5807,27 +5982,34 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ;; ------------------------------- PROGRAMA --------------------------------
 
-; Evalua todas las declaraciones de GLOBALS en orden y devuelve el ambiente final.
-; Ejemplo: GLOBALS { int a = 10; int b = (a * 2); }  da un ambiente con a = 10 y b = 20.
+; Evalua todas las declaraciones de un bloque en orden y devuelve el ambiente.
+; Cada una puede usar las que ya se evaluaron y todos los proc del bloque.
+; Ejemplo: GLOBALS { int a = 10; int b = (a * 2); }  deja a = 10 y b = 20.
 (define evaluar-declaraciones
 
-  ; Recibe la lista de declaraciones y el ambiente que se va armando.
-  ; Ejemplo: declaraciones = (int a = 10; int b = (a * 2);) y amb = (vacio).
-  (lambda (declaraciones amb)
+  ; Recibe la lista de declaraciones, la posicion de la primera en el bloque
+  ; y el ambiente del bloque.
+  ; Ejemplo: declaraciones = (int a = 10; int b = (a * 2);), posicion = 0 y
+  ;   amb con sus dos casillas.
+  (lambda (declaraciones posicion amb)
 
     ; Revisamos los casos uno por uno.
     (cond
 
       ; Si ya no quedan declaraciones, el ambiente esta completo.
-      ; Ejemplo: GLOBALS { } devuelve el mismo ambiente vacio.
+      ; Ejemplo: GLOBALS { } devuelve el mismo ambiente.
       [(null? declaraciones) amb]
 
-      ; Si no, evaluamos la primera y seguimos con el resto en el ambiente nuevo.
+      ; Si no, evaluamos la primera y seguimos con el resto en el mismo
+      ; ambiente, en la posicion siguiente.
+      ; begin hace las dos cosas en orden: primero guarda el valor de la
+      ; primera y despues sigue con las demas.
       ; Ejemplo: despues de int a = 10;  sigue int b = (a * 2);  que ya puede ver a.
       [else
 
-       (evaluar-declaraciones (cdr declaraciones)
-                              (evaluar-declaracion (car declaraciones) amb))
+       (begin
+         (evaluar-declaracion (car declaraciones) posicion amb)
+         (evaluar-declaraciones (cdr declaraciones) (+ posicion 1) amb))
 
        ]
 
@@ -5838,30 +6020,71 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+; Revisa que en un bloque no se declare dos veces el mismo nombre: todas las
+; declaraciones quedan en el mismo ambiente, asi que la segunda no tendria
+; casilla propia.
+; Ejemplo: (revisar-nombres-repetidos '(a b a)) da error con a.
+(define revisar-nombres-repetidos
+
+  ; Recibe la lista de nombres del bloque.
+  ; Ejemplo: nombres = (a b a).
+  (lambda (nombres)
+
+    ; Revisamos los casos uno por uno.
+    (cond
+
+      ; Si la lista se acabo, no hay repetidos.
+      ; Ejemplo: (revisar-nombres-repetidos '()) da #t.
+      [(null? nombres) #t]
+
+      ; Si el primero aparece otra vez en el resto, esta repetido: error.
+      ; buscar-posicion da un numero si lo encuentra.
+      ; Ejemplo: a aparece en (b a), asi que da el error.
+      [(number? (buscar-posicion (car nombres) (cdr nombres) 0))
+       (eopl:error 'ambiente-de-declaraciones
+                   "~s se declara dos veces en el mismo bloque" (car nombres))]
+
+      ; Si no, seguimos con el resto.
+      ; Ejemplo: en (a b c) se revisa a y despues (b c).
+      [else (revisar-nombres-repetidos (cdr nombres))]
+
+      )
+
+    )
+
+  )
+
+
 ;; >>>>>>>>>>>>>>>> INICIO: PROCEDIMIENTOS RECURSIVOS <<<<<<<<<<<<<<<<
 
-; Arma el ambiente de un bloque de declaraciones (GLOBALS o LOCALS): primero
-; las variables y constantes, en orden, y encima un solo
-; extender-ambiente-recursivo con todos los procedimientos, como el
-; extend-env-recursively de la clase 16. Cada closure guarda este mismo
-; ambiente, asi que cada procedimiento se ve a si mismo y a todos los demas:
-; recursion y recursion mutua sin programar nada mas.
-; Ejemplo: con int n = 10;  y  proc par = ...  proc impar = ...  da
-;   (extender-ambiente-recursivo '(par impar) (list (list (tipo-entero)) (list (tipo-entero)))
-;                                '((n) (n)) (list cuerpo-par cuerpo-impar)
-;                                (extender-ambiente '(n) (list (tipo-entero)) '(#f) '(10) amb)).
+; Arma el ambiente de un bloque de declaraciones (GLOBALS o LOCALS), como el
+; letrec de la clase 16, pero con variables y proc en cualquier orden:
+;   1. extender-ambiente-recursivo crea un solo ambiente con una casilla por
+;      declaracion y pone las closures de todos los proc, que guardan ese
+;      mismo ambiente: recursion y recursion mutua sin programar nada mas.
+;   2. evaluar-declaraciones evalua las variables y constantes en orden y
+;      guarda cada valor en su casilla. Como los proc ya estan, una variable
+;      puede llamar un proc del bloque aunque este escrito antes o despues.
+; Asi los proc funcionan como el letrec de clase (existen desde el comienzo
+; del bloque) y las variables como antes, en orden: cada una existe desde que
+; se evalua su declaracion (ver posicion-en-nivel).
+; Ejemplo: con  proc cuadrado = lambda (int x) { return x * x; }  int r = cuadrado(4);
+;   da un ambiente con cuadrado = (closure ...) y r = 16.
 (define ambiente-de-declaraciones
 
-  ; Recibe las variables, los nombres, los tipos de los parametros, los
-  ; parametros y los cuerpos de los procedimientos, y el ambiente sobre el que
-  ; se pone el bloque.
+  ; Recibe la lista de declaraciones del bloque y el ambiente sobre el que
+  ; se pone.
   ; Ejemplo: para GLOBALS, amb es el ambiente-inicial; para LOCALS, el ambiente actual.
-  (lambda (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs amb)
+  (lambda (declaraciones amb)
 
-    ; Los procedimientos van encima de las variables, para que puedan usarlas.
-    ; Ejemplo: con int n = 10;  el procedimiento sumarN ve a n.
-    (extender-ambiente-recursivo nombres-procs tipos-procs parametros-procs cuerpos-procs
-                                 (evaluar-declaraciones declaraciones amb))
+    ; Primero se revisa que no haya nombres repetidos en el bloque.
+    ; Ejemplo: int a = 1; int a = 2;  da error.
+    (revisar-nombres-repetidos (map nombre-declaracion declaraciones))
+
+    ; Pasos 1 y 2: el ambiente con las closures y despues las variables en orden.
+    ; Ejemplo: int r = cuadrado(4);  queda con 16.
+    (evaluar-declaraciones declaraciones 0
+                           (extender-ambiente-recursivo declaraciones amb))
 
     )
 
@@ -5909,40 +6132,35 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ------------------------------- PROGRAMA --------------------------------
 
 ; Punto de entrada: arma el ambiente de GLOBALS y evalua lo que devuelve main.
-; Funciona como el letrec de clase: primero las variables, y encima de ellas
-; un solo extender-ambiente-recursivo con todos los procedimientos.
+; Funciona como el letrec de clase: un solo ambiente con todas las
+; declaraciones de GLOBALS, que arma ambiente-de-declaraciones.
 ; Ejemplo: GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }  da 5.
 (define evaluar-programa
 
   ; Recibe el arbol completo que armo scan&parse.
-  ; Ejemplo: (un-programa declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo).
+  ; Ejemplo: (un-programa declaraciones cuerpo).
   (lambda (pgm)
 
     ; cases abre el programa; solo existe la variante un-programa.
     (cases programa pgm
 
-      ; Sacamos las variables de GLOBALS, las cuatro listas de los procedimientos
-      ; y el cuerpo de main.
-      ; Ejemplo: con  proc par = ...  y  proc impar = ...  llegan
-      ;   nombres-procs = (par impar), tipos-procs = (((tipo-entero)) ((tipo-entero))),
-      ;   parametros-procs = ((n) (n)), cuerpos-procs = (cuerpo-par cuerpo-impar).
-      ; tipos-procs se guarda en cada closure, para que los parametros queden en el
-      ; ambiente con su tipo declarado.
+      ; Sacamos las declaraciones de GLOBALS (variables, constantes y proc en
+      ; el orden en que se escribieron) y el cuerpo de main.
+      ; Ejemplo: con  proc cuadrado = ...  int resultado = cuadrado(4);  llegan
+      ;   declaraciones = (proc cuadrado = ...  int resultado = cuadrado(4);).
       ; cuerpo es el cuerpo-proc de main: un return o un if con un return en
       ; cada rama, igual que el de cualquier proc.
-      (un-programa (declaraciones nombres-procs tipos-procs parametros-procs cuerpos-procs cuerpo)
+      (un-programa (declaraciones cuerpo)
 
                    ; Evaluamos el cuerpo de main en el ambiente final de GLOBALS,
                    ; con evaluar-cuerpo, como el cuerpo de cualquier proc.
                    ; Ejemplo: (a + 3) con a = 2 da 5.
                    (evaluar-cuerpo cuerpo
 
-                                   ; El ambiente de GLOBALS: las variables y encima el letrec
-                                   ; con todos los procedimientos, sobre el ambiente vacio.
+                                   ; El ambiente de GLOBALS: todas las declaraciones en un
+                                   ; solo ambiente, sobre el ambiente vacio.
                                    ; Ejemplo: GLOBALS { int a = 2; }  da un ambiente con a = 2.
-                                   (ambiente-de-declaraciones declaraciones nombres-procs tipos-procs
-                                                              parametros-procs cuerpos-procs
-                                                              ambiente-inicial)
+                                   (ambiente-de-declaraciones declaraciones ambiente-inicial)
 
                                    )
 
@@ -5959,11 +6177,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;  EJEMPLOS DE CADA PRODUCCION USANDO scan&parse
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
-;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 9 de <tipo> (tipo-sat en E54, tipo-lista en E56, tipo-vector
-;; en E57 y tipo-diccionario en E58), 1 de <expresion> (exp-operacion en
-;; E88), 2 de <resto-asignacion> (sin-asignacion en E88 y con-asignacion en
-;; E47 y E93), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
+;; 3 de <declaracion> (dec-variable en E03, dec-constante en E04 y
+;; dec-procedimiento en E05), 9 de <tipo> (tipo-sat en E54, tipo-lista en
+;; E56, tipo-vector en E57 y tipo-diccionario en E58), 1 de <expresion>
+;; (exp-operacion en E88), 2 de <resto-asignacion> (sin-asignacion en E88 y
+;; con-asignacion en E47 y E93), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
 ;; E90), 21 de <factor> (exp-negativo en E12, exp-print en E41, exp-locals en
 ;; E45 y E46, exp-block en E48, exp-switch
 ;; en E51, exp-fnc en E52 y E53, exp-vacia en E60,
@@ -5982,7 +6200,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; en E94) y 2 de <fin-ciclo> (sin-punto-y-coma en E95 y con-punto-y-coma en
 ;; E96), 2 de <fin-return> (return-sin-punto-y-coma en E97 y
 ;; return-con-punto-y-coma en E98) y 2 de <cuerpo-proc> (cuerpo-return en E97
-;; y E98 y cuerpo-if en E99 y E100). E91 y E92 muestran la precedencia y el
+;; y E98 y cuerpo-if en E99 y E100). E101 mezcla un proc y una variable que
+;; lo llama. E91 y E92 muestran la precedencia y el
 ;; menos unario.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -6016,11 +6235,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { const int MAX = 100; } PROGRAM { proc main () { return MAX; } }"))
 (display "\n")
 
-; E05 - <programa> -> un-programa, con procedimientos              [PROCEDIMIENTOS]
-; Los proc van despues de las variables. No terminan en ";" porque el cuerpo
-; del lambda ya cierra con "}". En el arbol salen cuatro listas paralelas:
-; nombres (doble), tipos ((tipo-entero)), parametros ((x)) y cuerpos; cada
-; cuerpo es un cuerpo-return, igual que el de main.
+; E05 - <declaracion> -> dec-procedimiento                         [PROCEDIMIENTOS]
+; Un proc es una declaracion mas de GLOBALS. No termina en ";" porque el cuerpo
+; del lambda ya cierra con "}". En el arbol sale (dec-procedimiento doble
+; ((tipo-entero)) (x) <cuerpo>), en la lista de declaraciones junto a la de a;
+; el cuerpo es un cuerpo-return, igual que el de main.
 (display (scan&parse "GLOBALS { int a = 5; proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(a); } }"))
 (display "\n")
 
@@ -6248,13 +6467,14 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 
 ; E45 - <factor> -> exp-locals, con variables                      [LOCALS]
-; En el arbol salen las declaraciones, cuatro listas vacias (no hay proc),
+; En el arbol salen la lista de declaraciones,
 ; la primera expresion del cuerpo y la lista con las demas.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int x = 2; int y = 3; } { print(x); x * y; }; } }"))
 (display "\n")
 
 ; E46 - <factor> -> exp-locals, con un procedimiento recursivo      [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
-; Los proc de LOCALS salen en las mismas cuatro listas paralelas que en GLOBALS.
+; Los proc de LOCALS salen como dec-procedimiento en la lista de declaraciones,
+; igual que en GLOBALS.
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if (n == 0) { 1 } else { n * fact(n - 1) }; } } { fact(5); }; } }"))
 (display "\n")
 
@@ -6573,6 +6793,11 @@ PROGRAM {
 ; E100 - <cuerpo-proc> -> cuerpo-if anidado: la rama del else es otro
 ; cuerpo-if. Tambien sirve en main.                                 [RETURN] [CONDICIONALES]
 (display (scan&parse "GLOBALS { int n = 0; } PROGRAM { proc main () { if (n > 0) { return 1; } else { if (n == 0) { return 0; } else { return -1; } } } }"))
+(display "\n")
+
+; E101 - <declaracion> -> dec-procedimiento y dec-variable mezcladas, como
+; en el adendo (pag. 11): la variable va despues del proc y lo llama.  [PROCEDIMIENTOS] [VARIABLES]
+(display (scan&parse "GLOBALS { proc cuadrado = lambda (int x) { return x * x; } int resultado = cuadrado(4); } PROGRAM { proc main () { return resultado; } }"))
 (display "\n")
 
 
@@ -7693,6 +7918,45 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { return BLOCK { print(\"rama si\"); n * 10; } } else { return 0; } } proc cuenta = lambda (int n) { if (n == 0) { return 0; } else { return 1 + cuenta(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f(2)); cuenta(1000); }; } }")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  DECLARACIONES EN CUALQUIER ORDEN
+;; ---------------------------------------------------------------------------
+;; En GLOBALS y en LOCALS las variables, constantes y proc se escriben en
+;; cualquier orden, y una variable puede llamar un proc del mismo bloque.
+
+; P162 - Los dos ejemplos del adendo (pag. 11), tal cual, con sus saltos de
+; linea: int resultado va despues del proc y lo llama.               [PROCEDIMIENTOS] [VARIABLES]
+; Resultado: 16  y despues 120
+(display (evaluar-programa (scan&parse "GLOBALS {\n proc cuadrado = lambda (int x) {\n return x * x;\n }\n int resultado = cuadrado(4);\n} PROGRAM { proc main () { return resultado; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS {\n proc factorial = lambda (int n) {\n if (n <= 1) {\n return 1;\n } else {\n return (n * factorial(n - 1));\n }\n }\n int resultado = factorial(5);\n} PROGRAM { proc main () { return resultado; } }")))
+(display "\n")
+
+; P163 - En LOCALS una variable llama un proc del mismo LOCALS, escrito
+; antes o despues de ella: "variables locales (tambien funciones)". [LOCALS] [PROCEDIMIENTOS]
+; Resultado: 8  y despues 8
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc doble = lambda (int x) { return x * 2; } int r = doble(4); int s = triple(0) + 8; proc triple = lambda (int x) { return x * 3; } } { print(r); s; }; } }")))
+(display "\n")
+
+; P164 - Un proc usa una variable escrita despues de el, y dos proc con
+; recursion mutua tienen una variable en medio.                      [PROCEDIMIENTOS RECURSIVOS] [VARIABLES]
+; Resultado: escribe 42 y False, y da 1
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda () { return base * 2; } int base = 21; proc par = lambda (int n) { if (n == 0) { return True; } else { return impar(n - 1); } } int k = 7; proc impar = lambda (int n) { if (n == 0) { return False; } else { return par(n - 1); } } } PROGRAM { proc main () { return BLOCK { print(f()); print(par(k)); 1; }; } }")))
+(display "\n")
+
+; P165 - Las variables siguen en orden: cada una ve las anteriores, una
+; variable de LOCALS puede usar la de afuera con el mismo nombre, y un proc
+; que cambia una variable se puede llamar al declarar otra.          [VARIABLES] [LOCALS] [ASIGNACION]
+; Resultado: 11  y despues 2
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 1; int c = 0; proc inc = lambda () { return c -> c + 1; } int x = inc(); int y = inc(); } PROGRAM { proc main () { return BLOCK { print(LOCALS { int a = a + 10; } { a; }); c; }; } }")))
+(display "\n")
+
+; P166 - Una const escrita despues del proc que la usa, y un vector que un
+; proc llena al declarar otra variable.                              [CONSTANTES] [VECTORES]
+; Resultado: [9, 0]  y despues 101
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumar = lambda (int x) { return x + MAX; } const int MAX = 100; proc llenar = lambda (vector<int> v) { return set-vector(v, 0, 9); } vector<int> w = make-vector(2); int z = BLOCK { llenar(w); sumar(1); }; } PROGRAM { proc main () { return BLOCK { print(w); z; }; } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -7739,11 +8003,11 @@ PROGRAM {
 ; Resultado: /: division by zero
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (5 / 0); } }"))
 
-; X10 - En GLOBALS las variables van antes que los procedimientos.  [PROCEDIMIENTOS RECURSIVOS]
-; Despues del primer proc solo pueden venir mas proc, porque todos forman un
-; solo grupo, como en un letrec. Aqui int x queda en medio de dos proc.
-; Resultado: parsing: at line 1: nonterminal <arbno...> can't begin with ... "int"
-(evaluar-programa (scan&parse "GLOBALS { proc usar_b = lambda (int n) { return b(n); } int x = 1; proc b = lambda (int n) { return (n * 2); } } PROGRAM { proc main () { return usar_b(3); } }"))
+; X10 - Una variable existe desde que se evalua su declaracion: no se puede
+; usar en una declaracion anterior. Los proc si se pueden usar antes o
+; despues, porque todos existen desde el comienzo del bloque.        [VARIABLES] [PROCEDIMIENTOS RECURSIVOS]
+; Resultado: apply-env: Error, la variable no existe: b
+(evaluar-programa (scan&parse "GLOBALS { int a = b + 1; int b = 2; } PROGRAM { proc main () { return a; } }"))
 
 ; X11 - PROGRAM sin la funcion principal main.                     [PROGRAMA]
 ; El parser esperaba la palabra proc despues de PROGRAM {.
@@ -8036,5 +8300,16 @@ PROGRAM {
 ; X79 - Cada rama de ese if es un cuerpo: necesita su return (o otro if). [RETURN] [CONDICIONALES]
 ; Resultado: parsing: at line 1: nonterminal <cuerpo-proc> can't begin with numero 1
 (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int n) { if (n > 0) { 1 } else { return 0; } } } PROGRAM { proc main () { return f(1); } }"))
+
+; X80 - En un mismo bloque no se puede declarar dos veces el mismo nombre,
+; porque todas las declaraciones quedan en el mismo ambiente.        [VARIABLES] [PROCEDIMIENTOS]
+; Resultado: ambiente-de-declaraciones: f se declara dos veces en el mismo bloque
+(evaluar-programa (scan&parse "GLOBALS { int f = 1; proc f = lambda () { return 2; } } PROGRAM { proc main () { return f(); } }"))
+
+; X81 - Un proc puede usar una variable escrita despues de el, pero si se
+; llama antes de que esa variable tenga su valor, la variable todavia no
+; existe.                                                            [VARIABLES] [PROCEDIMIENTOS]
+; Resultado: apply-env: Error, la variable no existe: base
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda () { return base; } int r = f(); int base = 21; } PROGRAM { proc main () { return r; } }"))
 
 |#
