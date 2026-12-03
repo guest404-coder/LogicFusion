@@ -57,6 +57,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-declaracion
 ;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
 ;;                                  validar-tipo, procval (tipos de parametros)
+;;   TIPOS COMPUESTOS ............. gramatica (list, vector, dict), vector-lf,
+;;                                  diccionario, crear-vector, crear-diccionario,
+;;                                  validar-tipo-compuesto, tipo-coincide?,
+;;                                  nombre-tipo
 ;;   PRIMITIVAS BINARIAS .......... gramatica, aplicar-primitiva-binaria, bool-a-numero,
 ;;                                  evaluar-expresion
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
@@ -107,9 +111,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; Tipos
 ;;   * sat   YA HECHO (tipo-sat)
-;;   * list<T>, vector<T>, dict<T,U>
+;;   * list<T>, vector<T>, dict<T,U>   YA HECHOS (tipo-lista, tipo-vector,
+;;     tipo-diccionario y su validacion en validar-tipo)
 ;;
-;; Literales de datos compuestos
+;; Literales de datos compuestos (faltan; los valores ya tienen su forma:
+;; listas de Racket, vector-lf y diccionario)
 ;;   * lista        (1, 2, 3)
 ;;   * vector       [1, 2, 3]
 ;;   * diccionario  {"Juan": 25, "Ana": 30}
@@ -223,6 +229,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;        ::= <tipo-booleano>
 ;;        ::= <tipo-void>
 ;;        ::= <tipo-sat>
+;;        ::= <tipo-lista>
+;;        ::= <tipo-vector>
+;;        ::= <tipo-diccionario>
 ;;
 ;; <tipo-entero> ::= int
 ;;
@@ -235,6 +244,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <tipo-void> ::= void
 ;;
 ;; <tipo-sat> ::= sat
+;;
+;; <tipo-lista> ::= list "<" <tipo> ">"
+;;
+;; <tipo-vector> ::= vector "<" <tipo> ">"
+;;
+;; <tipo-diccionario> ::= dict "<" <tipo> , <tipo> ">"
 ;;
 ;;
 ;; <expresion> ::= <exp-numero>
@@ -512,6 +527,25 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; La palabra sat marca una instancia del problema SAT, como pide el
     ; enunciado. Ejemplo: sat problema = FNC 3 ((1 or -2) and (2));
     (tipo ("sat") tipo-sat)
+
+    ;; --------------------------- TIPOS COMPUESTOS ----------------------------
+
+    ; Los tres tipos compuestos del enunciado. Adentro de los < > va otro tipo,
+    ; asi que la regla se llama a si misma: list<int>, vector<float> o
+    ; incluso list<list<int>>. Las palabras list, vector y dict y los simbolos
+    ; < > no se escriben en la lexica: sllgen los vuelve tokens al verlos aqui.
+
+    ; list<T>: lista inmutable cuyos elementos son de tipo T.
+    ; Ejemplo:  list<int> nums = ...;
+    (tipo ("list" "<" tipo ">") tipo-lista)
+
+    ; vector<T>: vector mutable cuyos elementos son de tipo T.
+    ; Ejemplo:  vector<float> values = ...;
+    (tipo ("vector" "<" tipo ">") tipo-vector)
+
+    ; dict<T,U>: diccionario con claves de tipo T y valores de tipo U.
+    ; Ejemplo:  dict<string, int> edades = ...;
+    (tipo ("dict" "<" tipo "," tipo ">") tipo-diccionario)
 
     ;; -------------------------------- VALORES --------------------------------
 
@@ -1643,6 +1677,126 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
+;;  TIPOS COMPUESTOS: COMO SE GUARDAN LAS LISTAS, VECTORES Y DICCIONARIOS
+;; ============================================================================
+;; Los tres tipos compuestos se representan con listas de Racket:
+;;   * list<T>: la lista misma de Racket, porque las listas del enunciado son
+;;     inmutables y las de Racket tambien.
+;;     Ejemplo: (1, 2, 3) se guarda como la lista (1 2 3).
+;;   * vector<T>: una lista con los elementos, guardada en una casilla que se
+;;     puede cambiar, porque los vectores son mutables y pueden cambiar de
+;;     tamano (append-vector, delete-val-vector, insert-val-vector). La casilla
+;;     es un vector de Racket de una sola posicion, como las referencias de la
+;;     clase 16: cambiar el vector es cambiar la lista que esta en la casilla.
+;;     Ejemplo: [10, 20, 30] se guarda como (un-vector #((10 20 30))).
+;;   * dict<T,U>: una lista de pares (clave valor), cada par como una lista de
+;;     dos elementos, tambien en una casilla que se puede cambiar, porque los
+;;     valores del diccionario son mutables.
+;;     Ejemplo: {"Juan": 25, "Ana": 30} se guarda como
+;;     (un-diccionario #((("Juan" 25) ("Ana" 30)))).
+;; Los vectores y los diccionarios tienen su propio define-datatype para que se
+;; puedan distinguir de las listas: (vector? x), (dict? x) y (list? x) deben
+;; responder distinto.
+
+; Tipo de dato vector-lf: un vector de LogicFusion (se llama vector-lf para no
+; confundirlo con los vectores de Racket, que se usan para la casilla).
+; Ejemplo: (un-vector (list->vector (list '(10 20 30)))).
+(define-datatype vector-lf vector-lf?
+
+  ; Unica variante: una casilla con la lista de elementos.
+  (un-vector
+
+   ; La casilla: un vector de Racket de una posicion; en la posicion 0 esta la
+   ; lista de elementos. vector? es la funcion de Racket que dice si algo es
+   ; un vector de Racket.
+   ; Ejemplo: #((10 20 30)).
+   (casilla vector?)))
+
+
+; Tipo de dato diccionario: un diccionario de LogicFusion.
+; Ejemplo: (un-diccionario (list->vector (list '(("Juan" 25) ("Ana" 30))))).
+(define-datatype diccionario diccionario?
+
+  ; Unica variante: una casilla con la lista de pares (clave valor).
+  (un-diccionario
+
+   ; La casilla: un vector de Racket de una posicion; en la posicion 0 esta la
+   ; lista de pares.
+   ; Ejemplo: #((("Juan" 25) ("Ana" 30))).
+   (casilla vector?)))
+
+
+; Crea un vector de LogicFusion a partir de la lista de sus elementos.
+; list->vector es la funcion de Racket que pasa una lista a un vector de
+; Racket (la misma de extender-ambiente): aqui arma la casilla de una posicion.
+; Ejemplo: (crear-vector '(10 20 30)) da (un-vector #((10 20 30))).
+(define crear-vector
+
+  ; Recibe la lista de elementos.
+  (lambda (elementos)
+
+    (un-vector (list->vector (list elementos)))
+
+    )
+
+  )
+
+
+; Devuelve la lista de elementos de un vector de LogicFusion.
+; vector-ref es la funcion de Racket que saca lo que hay en una posicion de un
+; vector de Racket (la misma de deref): aqui saca la lista de la posicion 0.
+; Ejemplo: (elementos-vector (crear-vector '(10 20 30))) da (10 20 30).
+(define elementos-vector
+
+  ; Recibe el vector de LogicFusion.
+  (lambda (v)
+
+    (cases vector-lf v
+
+      (un-vector (casilla) (vector-ref casilla 0))
+
+      )
+
+    )
+
+  )
+
+
+; Crea un diccionario de LogicFusion a partir de la lista de sus pares.
+; Ejemplo: (crear-diccionario '(("Juan" 25))) da (un-diccionario #((("Juan" 25)))).
+(define crear-diccionario
+
+  ; Recibe la lista de pares (clave valor).
+  (lambda (pares)
+
+    (un-diccionario (list->vector (list pares)))
+
+    )
+
+  )
+
+
+; Devuelve la lista de pares (clave valor) de un diccionario de LogicFusion.
+; Ejemplo: (pares-diccionario (crear-diccionario '(("Juan" 25)))) da (("Juan" 25)).
+(define pares-diccionario
+
+  ; Recibe el diccionario.
+  (lambda (d)
+
+    (cases diccionario d
+
+      (un-diccionario (casilla) (vector-ref casilla 0))
+
+      )
+
+    )
+
+  )
+
+
+
+
+;; ============================================================================
 ;;  INSTANCIAS SAT: ESTRUCTURA DE DATOS
 ;; ============================================================================
 ;; El enunciado pide que "Las instancias SAT deberan representarse mediante
@@ -2593,7 +2747,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en int a = 10;  tipo-declarado = (tipo-entero), valor = 10, nombre = a.
   (lambda (tipo-declarado valor nombre)
 
-    ; cases mira cual de los seis tipos se declaro.
+    ; cases mira cual de los nueve tipos se declaro (seis primitivos y tres
+    ; compuestos).
     ; Ejemplo: en string nombre = "Ana";  llega (tipo-cadena).
     (cases tipo tipo-declarado
 
@@ -2712,6 +2867,196 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                     )
 
                 )
+
+      ;; ---------------------------- tipos compuestos --------------------------
+
+      ; list<T>, vector<T> y dict<T,U>: tipo-coincide? revisa la estructura y
+      ; el tipo de cada elemento. Si no coincide, el error dice el tipo completo
+      ; con nombre-tipo, por ejemplo list<int>.
+      ; Ejemplo: list<int> con (1 2 3) pasa; con (1 "dos") da error.
+      (tipo-lista (tipo-elementos)
+                  (validar-tipo-compuesto tipo-declarado valor nombre))
+
+      (tipo-vector (tipo-elementos)
+                   (validar-tipo-compuesto tipo-declarado valor nombre))
+
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (validar-tipo-compuesto tipo-declarado valor nombre))
+
+      )
+
+    )
+
+  )
+
+
+;; --------------------------- TIPOS COMPUESTOS ----------------------------
+
+; Valida un valor contra un tipo compuesto: si coincide lo devuelve y si no
+; lanza el error con el tipo escrito completo.
+; ~a escribe la cadena sin comillas, para que el mensaje diga list<int>.
+; Ejemplo: (validar-tipo-compuesto (tipo-lista (tipo-entero)) '(1 2) 'nums) da (1 2).
+(define validar-tipo-compuesto
+
+  ; Recibe el tipo declarado, el valor y el nombre de la variable.
+  (lambda (tipo-declarado valor nombre)
+
+    (if (tipo-coincide? tipo-declarado valor)
+
+        valor
+
+        (eopl:error 'validar-tipo "La variable ~s es ~a y no puede guardar ~s"
+                    nombre (nombre-tipo tipo-declarado) valor)
+
+        )
+
+    )
+
+  )
+
+
+; Dice si un valor es del tipo dado (#t o #f), sin lanzar error. Sirve para
+; los elementos de las listas, los vectores y los diccionarios, que pueden ser
+; de cualquier tipo, incluso otro tipo compuesto.
+; Ejemplo: (tipo-coincide? (tipo-entero) 5) da #t y (tipo-coincide? (tipo-entero) 2.5) da #f.
+(define tipo-coincide?
+
+  ; Recibe el tipo y el valor.
+  (lambda (t valor)
+
+    ; cases mira cual de los nueve tipos es; las reglas son las mismas de
+    ; validar-tipo.
+    (cases tipo t
+
+      ; int: entero exacto, sin parte decimal.
+      (tipo-entero () (and (integer? valor) (exact? valor)))
+
+      ; float: cualquier numero.
+      (tipo-flotante () (number? valor))
+
+      ; string: string? es la funcion de Racket que dice si es una cadena.
+      (tipo-cadena () (string? valor))
+
+      ; bool: True o False.
+      (tipo-booleano () (boolean? valor))
+
+      ; void: acepta cualquier valor.
+      (tipo-void () #t)
+
+      ; sat: una instancia SAT.
+      (tipo-sat () (instancia-sat? valor))
+
+      ; list<T>: list? es la funcion de Racket que dice si algo es una lista
+      ; (terminada en vacio); ademas cada elemento debe ser de tipo T.
+      ; Ejemplo: (1 2 3) es list<int>.
+      (tipo-lista (tipo-elementos)
+                  (and (list? valor)
+                       (todos-coinciden? tipo-elementos valor)))
+
+      ; vector<T>: debe ser un vector de LogicFusion y cada elemento de tipo T.
+      ; Ejemplo: (crear-vector '(1.5 2)) es vector<float>.
+      (tipo-vector (tipo-elementos)
+                   (and (vector-lf? valor)
+                        (todos-coinciden? tipo-elementos (elementos-vector valor))))
+
+      ; dict<T,U>: debe ser un diccionario de LogicFusion, cada clave de tipo T
+      ; y cada valor de tipo U.
+      ; Ejemplo: (crear-diccionario '(("Juan" 25))) es dict<string,int>.
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (and (diccionario? valor)
+                             (pares-coinciden? tipo-claves tipo-valores (pares-diccionario valor))))
+
+      )
+
+    )
+
+  )
+
+
+; Dice si TODOS los elementos de una lista son del tipo dado.
+; Recorre la lista con null?, car y cdr.
+; Ejemplo: (todos-coinciden? (tipo-entero) '(1 2 3)) da #t y con '(1 "x") da #f.
+(define todos-coinciden?
+
+  (lambda (t elementos)
+
+    (cond
+
+      ; Si ya no quedan elementos, todos coincidieron.
+      [(null? elementos) #t]
+
+      ; Si el primero coincide, se revisan los demas.
+      [(tipo-coincide? t (car elementos)) (todos-coinciden? t (cdr elementos))]
+
+      ; Si uno no coincide, la respuesta es #f.
+      [else #f]
+
+      )
+
+    )
+
+  )
+
+
+; Dice si TODOS los pares (clave valor) tienen la clave del tipo T y el valor
+; del tipo U. cadr es la funcion de Racket que saca el segundo elemento de una
+; lista: (cadr '("Juan" 25)) da 25.
+; Ejemplo: (pares-coinciden? (tipo-cadena) (tipo-entero) '(("Juan" 25))) da #t.
+(define pares-coinciden?
+
+  (lambda (tipo-claves tipo-valores pares)
+
+    (cond
+
+      ; Si ya no quedan pares, todos coincidieron.
+      [(null? pares) #t]
+
+      ; El primer par: (car par) es la clave y (cadr par) es el valor.
+      [(and (tipo-coincide? tipo-claves (car (car pares)))
+            (tipo-coincide? tipo-valores (cadr (car pares))))
+       (pares-coinciden? tipo-claves tipo-valores (cdr pares))]
+
+      ; Si un par no coincide, la respuesta es #f.
+      [else #f]
+
+      )
+
+    )
+
+  )
+
+
+; Escribe un tipo como texto, para los mensajes de error.
+; string-append es la funcion de Racket que pega varias cadenas en una sola
+; (tambien la usa concat).
+; Ejemplo: (nombre-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))) da "dict<string,int>".
+(define nombre-tipo
+
+  (lambda (t)
+
+    (cases tipo t
+
+      (tipo-entero () "int")
+
+      (tipo-flotante () "float")
+
+      (tipo-cadena () "string")
+
+      (tipo-booleano () "bool")
+
+      (tipo-void () "void")
+
+      (tipo-sat () "sat")
+
+      (tipo-lista (tipo-elementos)
+                  (string-append "list<" (nombre-tipo tipo-elementos) ">"))
+
+      (tipo-vector (tipo-elementos)
+                   (string-append "vector<" (nombre-tipo tipo-elementos) ">"))
+
+      (tipo-diccionario (tipo-claves tipo-valores)
+                        (string-append "dict<" (nombre-tipo tipo-claves) ","
+                                       (nombre-tipo tipo-valores) ">"))
 
       )
 
@@ -2950,7 +3295,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 6 de <tipo> (tipo-sat en E54), 18 de <expresion> (exp-print en E41,
+;; <programa>), 9 de <tipo> (tipo-sat en E54, tipo-lista en E56, tipo-vector
+;; en E57 y tipo-diccionario en E58), 18 de <expresion> (exp-print en E41,
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
 ;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
 ;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
@@ -3304,6 +3650,25 @@ PROGRAM {
 ; E55 - <primitiva-unaria> -> primitiva-solve                      [PRIMITIVAS UNARIAS] [INSTANCIAS SAT]
 ; solve(x) del enunciado: sale como una primitiva unaria aplicada a x.
 (display (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return solve(x); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  TIPOS COMPUESTOS: producciones de <tipo> -> tipo-lista, tipo-vector y tipo-diccionario
+;; ---------------------------------------------------------------------------
+;; Los literales (1, 2, 3), [1, 2, 3] y {"Juan": 25} todavia no estan, asi que
+;; los tipos se muestran en los parametros de un lambda.
+
+; E56 - <tipo> -> tipo-lista                                       [TIPOS COMPUESTOS]
+(display (scan&parse "GLOBALS { proc primero = lambda (list<int> nums) { return nums; } } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E57 - <tipo> -> tipo-vector                                      [TIPOS COMPUESTOS]
+(display (scan&parse "GLOBALS { proc tomar = lambda (vector<float> valores) { return valores; } } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E58 - <tipo> -> tipo-diccionario, con un tipo compuesto adentro  [TIPOS COMPUESTOS]
+(display (scan&parse "GLOBALS { proc tomar = lambda (dict<string, list<int>> notas) { return notas; } } PROGRAM { proc main () { return 0; } }"))
 (display "\n")
 
 
@@ -3980,6 +4345,49 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  TIPOS COMPUESTOS
+;; ---------------------------------------------------------------------------
+;; Como los literales todavia no estan, P94-P98 llaman directamente a
+;; validar-tipo con valores armados como los va a guardar el interpretador:
+;; listas de Racket, crear-vector y crear-diccionario.
+
+; P94 - list<int> acepta una lista de enteros.
+; Resultado: (1 2 3)
+(display (validar-tipo (tipo-lista (tipo-entero)) (list 1 2 3) 'nums))
+(display "\n")
+
+; P95 - vector<float> acepta un vector cuyos elementos son numeros, como
+; vector<float> nums4 = [1.5, 2.3, 3.8]; del enunciado.
+; Resultado: #(struct:un-vector #((1.5 2.3 3.8)))
+(display (validar-tipo (tipo-vector (tipo-flotante)) (crear-vector (list 1.5 2.3 3.8)) 'nums4))
+(display "\n")
+
+; P96 - dict<string, int> acepta los pares del enunciado {"Juan": 25, "Ana": 30}.
+; Resultado: #(struct:un-diccionario #(((Juan 25) (Ana 30))))
+(display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero))
+                       (crear-diccionario (list (list "Juan" 25) (list "Ana" 30))) 'edades))
+(display "\n")
+
+; P97 - dict<string, void> acepta valores de cualquier tipo, como
+; dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True}; del enunciado.
+; Resultado: #(struct:un-diccionario #(((Nombre Juan) (Edad 40) (Casado #t))))
+(display (validar-tipo (tipo-diccionario (tipo-cadena) (tipo-void))
+                       (crear-diccionario (list (list "Nombre" "Juan") (list "Edad" 40) (list "Casado" #t))) 'datos))
+(display "\n")
+
+; P98 - Tipos compuestos dentro de otros: list<list<int>>.
+; Resultado: ((1 2) () (3))
+(display (validar-tipo (tipo-lista (tipo-lista (tipo-entero))) (list (list 1 2) (list) (list 3)) 'matriz))
+(display "\n")
+
+; P99 - En un programa: el resultado de solve es una lista, asi que se puede
+; guardar en una variable list<void>.
+; Resultado: (satisfactible (#t))
+(display (evaluar-programa (scan&parse "GLOBALS { list<void> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -4126,5 +4534,22 @@ PROGRAM {
 ; X33 - solve con un valor que no es una instancia SAT.             [INSTANCIAS SAT]
 ; Resultado: solve: solve debe recibir una instancia SAT y recibio 5
 (evaluar-programa (scan&parse "GLOBALS { int x = 5; } PROGRAM { proc main () { return solve(x); } }"))
+
+; X34 - list<int> con un elemento que no es int: el resultado de solve tiene
+; la palabra satisfactible y una lista.                          [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable r es list<int> y no puede guardar (satisfactible (#t))
+(evaluar-programa (scan&parse "GLOBALS { list<int> r = solve(FNC 1 ((1))); } PROGRAM { proc main () { return r; } }"))
+
+; X35 - Un numero no es una lista.                                  [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable nums es list<int> y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { list<int> nums = 5; } PROGRAM { proc main () { return nums; } }"))
+
+; X36 - Una lista no es un vector: vector<int> exige un vector.     [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable v es vector<int> y no puede guardar (1 2)
+(validar-tipo (tipo-vector (tipo-entero)) (list 1 2) 'v)
+
+; X37 - dict<string,int> con un valor que no es int.               [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable edades es dict<string,int> y no puede guardar ...
+(validar-tipo (tipo-diccionario (tipo-cadena) (tipo-entero)) (crear-diccionario (list (list "Juan" "veinte"))) 'edades)
 
 |#
