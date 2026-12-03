@@ -78,6 +78,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   WHILE ........................ gramatica, evaluar-expresion, evaluar-while
 ;;   FOR .......................... gramatica, evaluar-expresion, evaluar-for
 ;;   SWITCH ....................... gramatica, evaluar-expresion, evaluar-switch
+;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula y tipo sat),
+;;                                  instancia-sat, clausula->literales,
+;;                                  evaluar-expresion, validar-tipo
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -100,7 +103,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ----------------------------------------------------------------------------
 ;;
 ;; Tipos
-;;   * sat
+;;   * sat   YA HECHO (tipo-sat)
 ;;   * list<T>, vector<T>, dict<T,U>
 ;;
 ;; Literales de datos compuestos
@@ -122,8 +125,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;     (exp-switch, evaluar-switch)
 ;;
 ;; Instancias SAT
-;;   * FNC <entero> ( <clausula> (and <clausula>)* )
-;;   * <clausula> ::= ( <literal> (or <literal>)* )
+;;   * FNC <entero> ( <clausula> (and <clausula>)* )   YA EN LA GRAMATICA (exp-fnc)
+;;   * <clausula> ::= ( <literal> (or <literal>)* )   YA EN LA GRAMATICA (una-clausula)
+;;   * estructura propia (instancia-sat) y tipo sat   YA HECHOS
+;;   * faltan las validaciones (n positivo, literales entre 1 y n)
 ;;   * solve(<exp>)
 ;;
 ;; Primitivas nuevas
@@ -213,6 +218,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;        ::= <tipo-cadena>
 ;;        ::= <tipo-booleano>
 ;;        ::= <tipo-void>
+;;        ::= <tipo-sat>
 ;;
 ;; <tipo-entero> ::= int
 ;;
@@ -223,6 +229,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <tipo-booleano> ::= bool
 ;;
 ;; <tipo-void> ::= void
+;;
+;; <tipo-sat> ::= sat
 ;;
 ;;
 ;; <expresion> ::= <exp-numero>
@@ -242,6 +250,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-while>
 ;;             ::= <exp-for>
 ;;             ::= <exp-switch>
+;;             ::= <exp-fnc>
 ;;
 ;; <exp-numero> ::= <numero>
 ;;
@@ -276,6 +285,13 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-for> ::= for ( <expresion> ; <expresion> ; <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;; <exp-switch> ::= switch <expresion> "{" {case <expresion> : "{" <expresion> "}"}* default : "{" <expresion> "}" "}"
+;;
+;; <exp-fnc> ::= FNC <numero> ( <clausula> {and <clausula>}* )
+;;
+;;
+;; <clausula> ::= <una-clausula>
+;;
+;; <una-clausula> ::= ( <numero> {or <numero>}* )
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -486,6 +502,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; y puede guardar cualquier cosa. Ejemplo: void sinTipo = 5;
     (tipo ("void") tipo-void)
 
+    ; La palabra sat marca una instancia del problema SAT, como pide el
+    ; enunciado. Ejemplo: sat problema = FNC 3 ((1 or -2) and (2));
+    (tipo ("sat") tipo-sat)
+
     ;; -------------------------------- VALORES --------------------------------
 
     ; Una expresion puede ser un numero suelto, entero o flotante.
@@ -651,6 +671,31 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                 "default" ":" "{" expresion "}"
                 "}")
                exp-switch)
+
+    ;; ---------------------------- INSTANCIAS SAT -----------------------------
+
+    ; Una instancia SAT en forma normal conjuntiva (FNC), con la gramatica que
+    ; propone el enunciado:
+    ;   <instancia-sat> ::= FNC <entero> ( <clausula-sat> (and <clausula-sat>)* )
+    ; Despues de FNC va el numero de variables y, entre parentesis, las
+    ; clausulas unidas con and. El "(arbno "and" clausula)" junta en una lista
+    ; las clausulas que vienen despues de la primera, que es obligatoria.
+    ; Como es una expresion, se puede usar donde vaya cualquier expresion: como
+    ; valor inicial de una variable, argumento o valor de retorno, como pide el
+    ; enunciado.
+    ; Ejemplo:  FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2))
+    (expresion ("FNC" numero "(" clausula (arbno "and" clausula) ")")
+               exp-fnc)
+
+    ; Una clausula: entre parentesis, uno o mas literales unidos con or, como
+    ;   <clausula-sat> ::= ( <literal-sat> (or <literal-sat>)* )
+    ; Cada literal es un numero: positivo para la variable y negativo para su
+    ; negacion. No hace falta una regla nueva en la lexica: los enteros
+    ; negativos como -2 ya los reconoce la regla de numero negativo (por eso
+    ; la resta se escribe con ~).
+    ; Ejemplo:  (1 or -2 or 3)      (2)
+    (clausula ("(" numero (arbno "or" numero) ")")
+              una-clausula)
 
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -1519,6 +1564,61 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ============================================================================
+;;  INSTANCIAS SAT: ESTRUCTURA DE DATOS
+;; ============================================================================
+;; El enunciado pide que "Las instancias SAT deberan representarse mediante
+;; una estructura de datos propia dentro del interpretador. No deberan
+;; tratarse simplemente como cadenas de caracteres". Por eso, igual que
+;; procval para los procedimientos, las instancias SAT tienen su propio
+;; define-datatype: es el valor expresado que queda cuando se evalua un FNC.
+
+; Tipo de dato instancia-sat: el numero de variables y las clausulas, cada
+; clausula como una lista de literales (enteros: positivo es la variable y
+; negativo su negacion).
+; Ejemplo: FNC 2 ((1 or 2) and (-1) and (-2))  queda como
+;   (una-instancia-sat 2 '((1 2) (-1) (-2))).
+(define-datatype instancia-sat instancia-sat?
+
+  ; Unica variante: una caja con dos casillas.
+  ; Ejemplo: (una-instancia-sat 2 '((1 2) (-1) (-2))).
+  (una-instancia-sat
+
+   ; Casilla 1: cuantas variables booleanas tiene la instancia.
+   ; Ejemplo: 2, que son x = 1 y y = 2.
+   (num-variables number?)
+
+   ; Casilla 2: las clausulas, una lista por clausula con sus literales.
+   ; Ejemplo: '((1 2) (-1) (-2)) es (x or y) and (no x) and (no y).
+   (clausulas (list-of (list-of number?)))))
+
+
+; Convierte una clausula del arbol de sintaxis abstracta (lo que arma
+; scan&parse) en la lista de sus literales.
+; Ejemplo: (clausula->literales (una-clausula 1 '(-2 3))) da (1 -2 3).
+(define clausula->literales
+
+  ; Recibe la clausula del arbol.
+  ; Ejemplo: c = (una-clausula 1 (-2 3)), que viene de (1 or -2 or 3).
+  (lambda (c)
+
+    ; cases abre la clausula para sacar su primer literal y los demas.
+    (cases clausula c
+
+      ; cons pone el primer literal adelante de los demas.
+      ; Ejemplo: 1 y (-2 3) dan (1 -2 3).
+      (una-clausula (primer-literal resto-literales)
+                    (cons primer-literal resto-literales))
+
+      )
+
+    )
+
+  )
+
+
+
+
+;; ============================================================================
 ;;  EVALUAR EXPRESIONES
 ;; ============================================================================
 
@@ -1857,6 +1957,26 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                   )
 
+      ;; ---------------------------- INSTANCIAS SAT -----------------------------
+
+      ; FNC <numero> ( <clausula> and ... ): una instancia SAT es un valor
+      ; expresado, asi que evaluarla da la estructura de datos propia
+      ; instancia-sat, con el numero de variables y la lista de clausulas.
+      ; Ejemplo: FNC 2 ((1 or 2) and (-1))  llega como
+      ;   num-variables = 2, primera-clausula = (una-clausula 1 (2)),
+      ;   resto-clausulas = ((una-clausula -1 ()))
+      ; y da (una-instancia-sat 2 '((1 2) (-1))).
+      (exp-fnc (num-variables primera-clausula resto-clausulas)
+
+               ; cons junta la primera clausula con las demas y map convierte
+               ; cada una en su lista de literales.
+               ; Ejemplo: ((una-clausula 1 (2)) (una-clausula -1 ())) da ((1 2) (-1)).
+               (una-instancia-sat num-variables
+                                  (map clausula->literales
+                                       (cons primera-clausula resto-clausulas)))
+
+               )
+
       )
 
     )
@@ -2098,7 +2218,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en int a = 10;  tipo-declarado = (tipo-entero), valor = 10, nombre = a.
   (lambda (tipo-declarado valor nombre)
 
-    ; cases mira cual de los cinco tipos se declaro.
+    ; cases mira cual de los seis tipos se declaro.
     ; Ejemplo: en string nombre = "Ana";  llega (tipo-cadena).
     (cases tipo tipo-declarado
 
@@ -2195,6 +2315,28 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; void: no se valida nada, acepta cualquier valor, como dice el enunciado.
       ; Ejemplo: void sinTipo = 5;  y  void sinTipo = "hola";  pasan los dos.
       (tipo-void () valor)
+
+      ;; ---------------------------------- sat ---------------------------------
+
+      ; sat: el valor debe ser una instancia SAT, es decir, la estructura que
+      ; da un FNC al evaluarse.
+      ; Ejemplo: sat x = FNC 2 ((1 or 2));  pasa, pero  sat x = 5;  no pasa.
+      (tipo-sat ()
+
+                ; instancia-sat? es el predicado que crea define-datatype.
+                ; Ejemplo: (instancia-sat? (una-instancia-sat 2 '((1 2)))) da #t.
+                (if (instancia-sat? valor)
+
+                    ; Si es una instancia SAT, devolvemos el valor tal cual.
+                    valor
+
+                    ; Si no, lanzamos el error con el nombre de la variable.
+                    ; Ejemplo: sat x = 5;  da "La variable x es sat y no puede guardar 5".
+                    (eopl:error 'validar-tipo "La variable ~s es sat y no puede guardar ~s" nombre valor)
+
+                    )
+
+                )
 
       )
 
@@ -2433,9 +2575,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 17 de <expresion> (exp-print en E41,
+;; <programa>), 6 de <tipo> (tipo-sat en E54), 18 de <expresion> (exp-print en E41,
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
-;; exp-while en E49, exp-for en E50, exp-switch en E51), 11 de
+;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
+;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
 ;; <primitiva-binaria> y 4 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -2758,6 +2901,29 @@ PROGRAM {
 ; En el arbol salen la expresion, la lista de valores de los case, la lista
 ; de sus cuerpos y el cuerpo del default.
 (display (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  INSTANCIAS SAT: producciones <expresion> -> exp-fnc y <clausula> -> una-clausula
+;; ---------------------------------------------------------------------------
+
+; E52 - <expresion> -> exp-fnc y <clausula> -> una-clausula        [INSTANCIAS SAT]
+; La instancia satisfactible del enunciado, con 4 variables y 5 clausulas.
+; En el arbol salen el numero de variables, la primera clausula y la lista
+; con las demas; cada clausula sale con su primer literal y la lista de los
+; demas. Las palabras FNC, and, or y los parentesis no se guardan.
+(display (scan&parse "GLOBALS { void x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E53 - <expresion> -> exp-fnc, con clausulas de un solo literal   [INSTANCIAS SAT]
+; La instancia insatisfactible del enunciado: (x or y) and (no x) and (no y).
+(display (scan&parse "GLOBALS { void x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return 0; } }"))
+(display "\n")
+
+; E54 - <tipo> -> tipo-sat                                         [TIPOS] [INSTANCIAS SAT]
+; El ejemplo del tipo sat del enunciado: sat problema = FNC 3 ((1 or -2) and (2));
+(display (scan&parse "GLOBALS { sat problema = FNC 3 ((1 or -2) and (2)); } PROGRAM { proc main () { return problema; } }"))
 (display "\n")
 
 
@@ -3370,6 +3536,36 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  INSTANCIAS SAT: ESTRUCTURA DE DATOS Y TIPO sat
+;; ---------------------------------------------------------------------------
+
+; P85 - La instancia satisfactible del enunciado, guardada en una variable sat:
+; al evaluarla queda la estructura instancia-sat, con el numero de variables
+; y una lista de literales por clausula.
+; Resultado: #(struct:una-instancia-sat 4 ((1 -2 3 4) (-2 3) (-1 -2 -3) (3 4) (2)))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return x; } }")))
+(display "\n")
+
+; P86 - Es una estructura de datos, no una cadena: instancia-sat? la reconoce.
+; Resultado: #(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }")))
+(display "\n")
+(display (instancia-sat? (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return x; } }"))))
+(display "\n")
+
+; P87 - Como valor expresado, una instancia sirve de argumento y de valor de
+; retorno de un procedimiento con un parametro sat.
+; Resultado: #(struct:una-instancia-sat 1 ((1) (-1)))
+(display (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return evaluar identidad (FNC 1 ((1) and (-1))) finEval; } }")))
+(display "\n")
+
+; P88 - Una variable sat se puede modificar con otra instancia SAT.
+; Resultado: #(struct:una-instancia-sat 3 ((1 2 3)))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return BLOCK { set x -> FNC 3 ((1 or 2 or 3)); x; }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3484,5 +3680,21 @@ PROGRAM {
 ; El parser esperaba otro case o la palabra default antes de la "}".
 ; Resultado: parsing: at line 1: nonterminal <arbno...> can't begin with ... "}"
 (evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return switch x { case 1: { \"uno\" } }; } }"))
+
+; X26 - Una instancia SAT sin clausulas: debe tener por lo menos una.   [INSTANCIAS SAT]
+; Resultado: parsing: at line 1: nonterminal <clausula> can't begin with ... ")"
+(scan&parse "GLOBALS { void x = FNC 2 (); } PROGRAM { proc main () { return 0; } }")
+
+; X27 - Una clausula sin literales: "Una clausula contiene uno o mas literales".   [INSTANCIAS SAT]
+; Resultado: parsing: at line 1: looking for numero, found ... ")" in production ...
+(scan&parse "GLOBALS { void x = FNC 2 ((1 or 2) and ()); } PROGRAM { proc main () { return 0; } }")
+
+; X28 - Una variable sat solo acepta instancias SAT.                [TIPOS] [INSTANCIAS SAT]
+; Resultado: validar-tipo: La variable x es sat y no puede guardar 5
+(evaluar-programa (scan&parse "GLOBALS { sat x = 5; } PROGRAM { proc main () { return x; } }"))
+
+; X29 - Al modificar una variable sat tambien se valida el tipo.    [TIPOS] [INSTANCIAS SAT] [ASIGNACION]
+; Resultado: validar-tipo: La variable x es sat y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return set x -> \"hola\"; } }"))
 
 |#

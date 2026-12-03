@@ -20,7 +20,7 @@ expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **84 pruebas** y **25 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **88 pruebas** y **29 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -514,6 +514,61 @@ asignación `set`, como pide el enunciado:
   existían (`apply-env-constante?`, `apply-env-tipo`, `validar-tipo`,
   `apply-env-ref` y `setref!`)
 
+Gramática de las instancias SAT, la que propone el enunciado
+(*"La gramática deberá incorporar esta construcción como una expresión del
+lenguaje"*), adaptada a SLLGEN:
+
+- la producción `FNC <numero> ( <clausula> {and <clausula>}* )`, constructor
+  `exp-fnc`: después de `FNC` va el número de variables y, entre paréntesis,
+  las cláusulas unidas con `and`. La primera cláusula es obligatoria y el
+  `arbno` junta las demás. Como es una `<expresion>`, se puede usar donde vaya
+  cualquier expresión: valor inicial de una variable, argumento o valor de
+  retorno
+- el no terminal nuevo `<clausula>`, con la producción
+  `( <numero> {or <numero>}* )`, constructor `una-clausula`: entre
+  paréntesis, uno o más literales unidos con `or`
+- los literales son números: positivos para la variable y negativos para su
+  negación. No hubo que tocar la especificación léxica: los enteros
+  negativos como `-2` ya los reconoce la regla de número negativo, que es la
+  razón por la que la resta se escribe con `~`
+- se escribe igual que en el enunciado, por ejemplo
+  `FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2))`
+- los ejemplos `E52` (la instancia satisfactible del enunciado) y `E53` (la
+  insatisfactible, con cláusulas de un solo literal), y los casos de error
+  `X26` (una instancia sin cláusulas) y `X27` (una cláusula sin literales)
+- no se usó nada nuevo: solo `arbno` en la gramática
+
+La instancia SAT como estructura de datos propia y el tipo `sat`, como pide el
+enunciado (*"Las instancias SAT deberán representarse mediante una estructura
+de datos propia dentro del interpretador. No deberán tratarse simplemente como
+cadenas de caracteres"*):
+
+- el tipo de dato `instancia-sat`, hecho con `define-datatype` igual que
+  `procval` para los procedimientos, con su única variante
+  `una-instancia-sat`: una caja con el número de variables y la lista de
+  cláusulas, cada cláusula como la lista de sus literales. Por ejemplo,
+  `FNC 2 ((1 or 2) and (-1) and (-2))` queda como
+  `(una-instancia-sat 2 '((1 2) (-1) (-2)))`
+- `clausula->literales`, que con `cases` saca de una cláusula del árbol
+  (`una-clausula`) la lista de sus literales
+- el caso `exp-fnc` de `evaluar-expresion` ya no da error: arma la
+  `una-instancia-sat` con el número de variables y, con `map`, la lista de
+  literales de cada cláusula. Así una instancia SAT es un **valor
+  expresado**, como pide el enunciado, y se puede guardar en una variable,
+  pasar como argumento o devolver
+- el tipo `sat` en la gramática (`(tipo ("sat") tipo-sat)`) y su caso en
+  `validar-tipo`, que exige que el valor cumpla `instancia-sat?`, el
+  predicado que crea `define-datatype`. Como `validar-tipo` se usa al declarar
+  y al modificar, `sat x = 5;` y `set x -> "hola"` dan error
+- el ejemplo `E54` (el `sat problema = FNC 3 ((1 or -2) and (2));` del
+  enunciado), las pruebas `P85`–`P88` (la instancia del enunciado en una
+  variable `sat`, que `instancia-sat?` la reconoce, una instancia como
+  argumento y valor de retorno de un procedimiento con parámetro `sat`, y
+  una variable `sat` modificada con otra instancia) y los casos de error
+  `X28` (`sat x = 5;`) y `X29` (`set x -> "hola"` con `sat x`)
+- solo se usaron `define-datatype`, `cases`, `cons`, `map` e `if`, como en
+  clase
+
 ### Trabajo por repartir
 
 Los bloques que faltan del proyecto, para asignar entre los integrantes:
@@ -523,15 +578,15 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 | Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `set a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
 | Bloques y control | ✅ terminado: `BLOCK`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
-| SAT | el tipo `sat`, la forma normal conjuntiva `FNC` y `solve` |
+| SAT | las validaciones de las instancias y `solve` (ya están hechos la gramática `FNC`, la estructura propia `instancia-sat` y el tipo `sat`) |
 
 ## Cómo abrirlo
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 51 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 54 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 84 pruebas de la semántica. Para ver además los
+   resultados de las 88 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -704,13 +759,15 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | `while` | `P71`–`P75` | el ejemplo del enunciado que cuenta hasta `max_num`, un factorial con `while` dentro de un procedimiento, una condición falsa desde el inicio, una condición `bool` que cambia el cuerpo y el `1` que devuelve |
 | `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
+| Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 111 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
-`P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83` y `P84` usan `print` y ese texto también aparece en pantalla.
+Al presionar **Run** salen 116 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+`P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83` y `P84` usan `print` y ese texto también
+aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X25` están dentro de `#| |#`, porque un error detiene
-el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
+Los casos de error `X01`–`X29` están dentro de `#| |#`, porque un error detiene
+el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` o `(scan&parse ...)` a la
 ventana de abajo después de presionar **Run**:
 
 | Caso | Qué provoca el error |
@@ -738,6 +795,10 @@ ventana de abajo después de presionar **Run**:
 | `X23` | un `while` con el cuerpo vacío: error de sintaxis de SLLGEN |
 | `X24` | un `for` sin su condición: error de sintaxis de SLLGEN |
 | `X25` | un `switch` sin `default`: error de sintaxis de SLLGEN |
+| `X26` | una instancia SAT sin cláusulas: error de sintaxis de SLLGEN |
+| `X27` | una cláusula sin literales: error de sintaxis de SLLGEN |
+| `X28` | `sat x = 5;`: una variable `sat` solo acepta instancias SAT |
+| `X29` | `set x -> "hola"` con `sat x`: también se valida al modificar |
 
 ## Estado actual
 
@@ -750,7 +811,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Especificación léxica | identificadores, enteros, flotantes, cadenas y comentarios con `%` |
 | Especificación gramatical | los bloques `GLOBALS` y `PROGRAM`, con la función principal `proc main () { return <exp>; }` |
 | Declaraciones | variables, constantes con `const` y, después de ellas, procedimientos con `proc` (agrupados como un `letrec`) |
-| Tipos primitivos | `int`, `float`, `string`, `bool`, `void` |
+| Tipos primitivos | `int`, `float`, `string`, `bool`, `void`, `sat` |
 | Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` |
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
@@ -759,7 +820,8 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 40 producciones |
+| Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))` |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 43 producciones |
 
 ### Semántica implementada
 
@@ -787,13 +849,19 @@ Lo que ya **funciona** del intérprete:
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
 | `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
-| Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
+| Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string`, `bool` y `sat` se revisan, `void` acepta todo |
+| Instancias SAT | evaluar `FNC` da la estructura propia `una-instancia-sat` (tipo de dato `instancia-sat`), con el número de variables y una lista de literales por cláusula; es un valor expresado que se guarda, se pasa y se devuelve |
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 84 pruebas de programas completos y 25 casos de error que cubren toda la semántica anterior |
+| Pruebas | 88 pruebas de programas completos y 29 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
+
+- **Las instancias SAT todavía no se validan.** `FNC 0 (...)` o un literal
+  fuera de 1..n se aceptan por ahora; las validaciones son el ítem 15.
+- **El interpretador muestra una instancia SAT como estructura de Racket**,
+  por ejemplo `#(struct:una-instancia-sat 2 ((1 2) (-1) (-2)))`.
 
 - **En `GLOBALS` y en `LOCALS` las variables van antes que los `proc`.**
   Todos los `proc` de un bloque forman un solo grupo, como un `letrec`, y
@@ -839,9 +907,9 @@ Dejar el `~` abarata la implementación del SAT.
 
 | Bloque | Qué hay que agregar |
 |---|---|
-| Tipos | `sat`, `list<T>`, `vector<T>`, `dict<T,U>` |
+| Tipos | `list<T>`, `vector<T>`, `dict<T,U>` (`sat` ya está hecho) |
 | Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
-| Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
+| Instancias SAT | `solve(<exp>)` (`FNC <entero> ( <cláusula> (and <cláusula>)* )` ya está hecha) |
 | Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores y de diccionarios |
 
 El cuerpo de un `lambda` sigue siendo **una sola** expresión, igual que el
@@ -886,8 +954,9 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 - La FASE 1 (valores denotados, asignación, validación al modificar,
   constantes y paso por valor) y la FASE 2 (`BLOCK`, `print` con varios
   argumentos, relacionales con `bool`, `while`, `for` y `switch`) quedaron
-  completas. Siguen la FASE 3, las instancias SAT (`FNC`, el tipo `sat` y
-  `solve`), y la FASE 4, las estructuras de datos (listas, vectores y
+  completas. De la FASE 3 ya están la gramática `FNC`, la estructura propia
+  `instancia-sat` y el tipo `sat`; siguen las validaciones y `solve`.
+  Después viene la FASE 4, las estructuras de datos (listas, vectores y
   diccionarios).
 
 ## Ajustes de sintaxis frente al enunciado
