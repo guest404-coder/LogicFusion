@@ -1,10 +1,10 @@
 #lang eopl
 
 
-;; Sergio Andre Sánchez Ortiz - 2178692-3743
-;; Wilson Camilo Garces Zuñiga - 2310105-3743
-;; Nicolas Felipe Mosorongo Duarte - 2610121-3743 
-;; Igino Valencia Mateus - 2110308-3743
+;; Sergio Andre Sánchez Ortiz - 2178692-3743 - github: sergioso22
+;; Wilson Camilo Garces Zuñiga - 2310105-3743 - github: CamilinGarces
+;; Nicolas Felipe Mosorongo Duarte - 2610121-3743 - github: Ninfemo
+;; Igino Valencia Mateus - 2110308-3743 - github: guest404-coder
 
 
 ;; ============================================================================

@@ -1,7 +1,7 @@
 # LogicFusion
 
 Proyecto del curso **Fundamentos de Lenguajes de Programación (FLP)**
-Universidad del Valle — Docente: Robinson Andrey Duque Agudelo
+Universidad del Valle - Docente: Robinson Andrey Duque Agudelo
 
 LogicFusion es un lenguaje que combina los paradigmas funcional e imperativo y
 resuelve instancias SAT. El intérprete está en `proyecto.rkt`, escrito en
@@ -9,10 +9,10 @@ Racket con `#lang eopl` y SLLGEN.
 
 ## Integrantes
 
-- Sergio Andre Sánchez Ortiz — 2178692-3743
-- Wilson Camilo Garces Zuñiga — 2310105-3743
-- Nicolas Felipe Mosorongo Duarte — 2610121-3743
-- Igino Valencia Mateus — 2110308-3743
+- Sergio Andre Sánchez Ortiz - 2178692-3743 - github: [sergioso22](https://github.com/sergioso22)
+- Wilson Camilo Garces Zuñiga - 2310105-3743 - github: [CamilinGarces](https://github.com/CamilinGarces)
+- Nicolas Felipe Mosorongo Duarte - 2610121-3743 - github: [Ninfemo](https://github.com/Ninfemo)
+- Igino Valencia Mateus - 2110308-3743 - github: [guest404-coder](https://github.com/guest404-coder)
 
 ## Funcionalidades que programó cada integrante
 
@@ -43,8 +43,10 @@ Racket con `#lang eopl` y SLLGEN.
 - Asignación con `=` además de `->`.
 - Tipo de los elementos en `make-list` y `append`.
 - Resultado de `main` como en el proyecto (`True`, `[10, 30, 40]`,
-  `{Juan: 25}`) y el `interpretador` que lee programas de varias líneas.
-- Mensajes de error propios (`"a" + 1`, `7 / 0`).
+  `{"Juan": 25}`, `FNC 2 ((1 or -2) and (2))`) y el `interpretador` que lee
+  programas de varias líneas.
+- Mensajes de error propios (`"a" + 1`, `7 / 0`), que muestran los valores
+  como en LogicFusion y no como estructuras de Racket.
 
 ### Sergio Andre Sánchez Ortiz
 
@@ -152,7 +154,7 @@ Resultado: escribe
 
 ```
 LogicFusion True 5 3.1415
-(1 2 3) [1.0, 2.5, 3.8] {Juan: 25, Ana: 30}
+(1 2 3) [1.0, 2.5, 3.8] {"Juan": 25, "Ana": 30}
 ```
 
 y da `(satisfactible (True True True))`.
@@ -196,7 +198,7 @@ PROGRAM {
 }
 ```
 
-Resultado: error `validar-tipo: La variable a es int y no puede guardar #t`.
+Resultado: error `validar-tipo: La variable a es int y no puede guardar True`.
 
 ### 5. Modificar una constante (pág. 4)
 
@@ -487,7 +489,7 @@ PROGRAM {
             set-dict(d, "edad", 35);
             print(ref-dict(d, "edad"));         % 35
             set-dict(d, "peso", 70);
-            print(keys(d));                     % (edad peso)
+            print(keys(d));                     % ("edad" "peso")
             values(d);                          % (35 70)
         };
     }
@@ -500,7 +502,7 @@ Resultado: escribe
 True False
 34
 35
-(edad peso)
+("edad" "peso")
 ```
 
 y da `(35 70)`.
