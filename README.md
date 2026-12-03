@@ -15,12 +15,12 @@ gramática acepta hoy: ambientes con **valores denotados por referencia**
 unarias, closures, aplicación de procedimientos, **procedimientos recursivos y
 recursión mutua**, las secuencias **`LOCALS`** (también con procedimientos
 recursivos adentro) y **`BLOCK`**, la **asignación** `set a -> 9`, los ciclos
-**`while`** y **`for`**, evaluación de
+**`while`** y **`for`**, la estructura de control **`switch`**, evaluación de
 expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **79 pruebas** y **24 casos de error**. Lo que sigue son las características
+esa semántica está comprobada con **84 pruebas** y **25 casos de error**. Lo que sigue son las características
 más avanzadas del enunciado.
 
 ## Integrantes
@@ -425,6 +425,37 @@ asignación de la clase 16:
 - la validación del tipo del valor nuevo y la protección de las `const` se
   agregaron después (ver la sección de Nicolas)
 
+La estructura de control `switch`, con la sintaxis del adendo del enunciado
+(*"Permite seleccionar una alternativa entre varias opciones, comparando el
+resultado de una expresión con los valores especificados en las cláusulas
+case. Debe incluir una cláusula default"*):
+
+- la producción
+  `switch <expresion> { {case <expresion> : { <expresion> }}* default : { <expresion> } }`,
+  constructor `exp-switch`, escrita igual que en el enunciado:
+  `switch color { case "rojo": { "Detente" } ... default: { "Color desconocido" } }`.
+  El `arbno` junta los `case` en dos listas paralelas, la de los valores y la
+  de los cuerpos; el `default` es obligatorio, así que un `switch` sin él lo
+  rechaza el parser. Cada rama tiene un cuerpo entre llaves, como las ramas
+  del `if`; si se necesitan varias instrucciones se escribe un `BLOCK`
+- su caso en `evaluar-expresion` evalúa la expresión una sola vez y llama a
+  `evaluar-switch`
+- `evaluar-switch`, que recorre las dos listas con `null?`, `car` y `cdr`,
+  como las funciones recursivas sobre listas de clase: si el valor coincide
+  con el del primer `case` ejecuta **solo** ese cuerpo, si no sigue con los
+  demás, y si se acaban los `case` ejecuta el `default`. Así se cumple que
+  *"Se ejecuta únicamente el bloque correspondiente a la primera
+  coincidencia"*. Para comparar usa la misma primitiva `==` del lenguaje
+  (`aplicar-primitiva-binaria` con `primitiva-igual`), así que `2.0` coincide
+  con `case 2` y las cadenas se comparan por su contenido
+- el ejemplo `E51` de `scan&parse`, las pruebas `P80`–`P84` (el ejemplo del
+  semáforo del enunciado, el `default` cuando ningún `case` coincide, un
+  `switch` con números, que solo se ejecuta la primera coincidencia y un
+  `switch` dentro de un procedimiento con un `BLOCK` en un `case`) y el caso
+  de error `X25` (un `switch` sin `default`)
+- solo se usaron `cond`, `null?`, `car`, `cdr` y funciones que ya existían
+  (`evaluar-expresion` y `aplicar-primitiva-binaria`)
+
 ### Nicolas Felipe Mosorongo Duarte
 
 Semántica de las primitivas unarias:
@@ -490,7 +521,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 | Bloque | Qué incluye |
 |---|---|
 | Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `set a -> 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
-| Bloques y control | `switch` (`BLOCK`, `while` y `for` ya están hechos) |
+| Bloques y control | ✅ terminado: `BLOCK`, `while`, `for` y `switch` |
 | Estructuras de datos | `list<T>`, `vector<T>`, `dict<T,U>` y sus primitivas |
 | SAT | el tipo `sat`, la forma normal conjuntiva `FNC` y `solve` |
 
@@ -498,9 +529,9 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
 2. Abrir `proyecto.rkt`.
-3. Presionar **Run**. En la ventana de abajo aparecen primero los 50 ejemplos
+3. Presionar **Run**. En la ventana de abajo aparecen primero los 51 ejemplos
    de `scan&parse`, uno por cada producción de la gramática, y después los
-   resultados de las 79 pruebas de la semántica. Para ver además los
+   resultados de las 84 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -672,12 +703,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Relacionales con `bool` | `P67`–`P70` | `>` entre dos variables `bool`, `<` y `<=` entre booleanos, `>=` entre un booleano y un flotante, y una comparación de comparaciones |
 | `while` | `P71`–`P75` | el ejemplo del enunciado que cuenta hasta `max_num`, un factorial con `while` dentro de un procedimiento, una condición falsa desde el inicio, una condición `bool` que cambia el cuerpo y el `1` que devuelve |
 | `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
+| `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 104 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
-`P64`–`P66`, `P68`, `P71`, `P76` y `P78` usan `print` y ese texto también aparece en pantalla.
+Al presionar **Run** salen 111 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+`P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83` y `P84` usan `print` y ese texto también aparece en pantalla.
 
-Los casos de error `X01`–`X24` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X25` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -705,6 +737,7 @@ ventana de abajo después de presionar **Run**:
 | `X22` | comparar una cadena con `>`: los relacionales de orden solo funcionan con `int`, `bool` y `float` |
 | `X23` | un `while` con el cuerpo vacío: error de sintaxis de SLLGEN |
 | `X24` | un `for` sin su condición: error de sintaxis de SLLGEN |
+| `X25` | un `switch` sin `default`: error de sintaxis de SLLGEN |
 
 ## Estado actual
 
@@ -721,12 +754,12 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Primitivas binarias | `+` `~` `*` `/` `concat` `==` `!=` `>` `<` `>=` `<=` |
 | Primitivas unarias | `add1` `sub1` `longitud` `neg` |
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
-| Control | condicional `if ... else` |
+| Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }` |
 | Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
 | Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 39 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 40 producciones |
 
 ### Semántica implementada
 
@@ -742,7 +775,7 @@ Lo que ya **funciona** del intérprete:
 | Primitivas unarias | `aplicar-primitiva-unaria` con las cuatro primitivas: `add1`, `sub1`, `longitud` y `neg` |
 | `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las dieciséis variantes: números, cadenas, booleanos, variables, asignación, primitivas, `print`, condicional, `lambda`, invocación, `LOCALS`, `BLOCK`, `while` y `for` |
+| Evaluación de expresiones | `evaluar-expresion` con las diecisiete variantes: números, cadenas, booleanos, variables, asignación, primitivas, `print`, condicional, `lambda`, invocación, `LOCALS`, `BLOCK`, `while`, `for` y `switch` |
 | Asignación | `set a -> 9` evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que un `set` a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
@@ -753,11 +786,12 @@ Lo que ya **funciona** del intérprete:
 | `BLOCK` | evalúa sus expresiones en orden con `evaluar-secuencia`, en el mismo ambiente donde está escrito, y devuelve la última, como el `begin` de la clase 16 |
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
+| `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
 | Validación de tipos | `validar-tipo` al declarar variables y constantes y al modificarlas con `set`: `int`, `float`, `string` y `bool` se revisan, `void` acepta todo |
 | Constantes | modificar con `set` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 79 pruebas de programas completos y 24 casos de error que cubren toda la semántica anterior |
+| Pruebas | 84 pruebas de programas completos y 25 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
@@ -807,7 +841,6 @@ Dejar el `~` abarata la implementación del SAT.
 |---|---|
 | Tipos | `sat`, `list<T>`, `vector<T>`, `dict<T,U>` |
 | Literales compuestos | lista `(1, 2, 3)`, vector `[1, 2, 3]`, diccionario `{"Juan": 25}` |
-| Iteración y control | `switch` (`while` y `for` ya están hechos) |
 | Instancias SAT | `FNC <entero> ( <cláusula> (and <cláusula>)* )` y `solve(<exp>)` |
 | Primitivas nuevas | de listas (`empty?`, `empty`, `make-list`, `list?`, `head`, `tail`, `append`, `ref-list`, `length`), de vectores y de diccionarios |
 
@@ -851,9 +884,11 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 ### Además, pendiente
 
 - La FASE 1 (valores denotados, asignación, validación al modificar,
-  constantes y paso por valor) quedó completa. De la FASE 2 ya están `BLOCK`,
-  `print` con varios argumentos, relacionales con `bool`, `while` y `for`;
-  sigue `switch`.
+  constantes y paso por valor) y la FASE 2 (`BLOCK`, `print` con varios
+  argumentos, relacionales con `bool`, `while`, `for` y `switch`) quedaron
+  completas. Siguen la FASE 3, las instancias SAT (`FNC`, el tipo `sat` y
+  `solve`), y la FASE 4, las estructuras de datos (listas, vectores y
+  diccionarios).
 
 ## Ajustes de sintaxis frente al enunciado
 

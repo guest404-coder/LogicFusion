@@ -77,6 +77,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   BLOCK ........................ gramatica, evaluar-expresion, evaluar-secuencia
 ;;   WHILE ........................ gramatica, evaluar-expresion, evaluar-while
 ;;   FOR .......................... gramatica, evaluar-expresion, evaluar-for
+;;   SWITCH ....................... gramatica, evaluar-expresion, evaluar-switch
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -117,7 +118,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * while (<exp>) { <exps> }   YA HECHO (exp-while, evaluar-while)
 ;;   * for (set i -> 1; (i <= num); set i -> (i + 1)) { <exps> }   YA HECHO
 ;;     (exp-for, evaluar-for)
-;;   * switch, cuya sintaxis el enunciado no da y hay que proponer
+;;   * switch con case y default, con la sintaxis del adendo 8.0.2   YA HECHO
+;;     (exp-switch, evaluar-switch)
 ;;
 ;; Instancias SAT
 ;;   * FNC <entero> ( <clausula> (and <clausula>)* )
@@ -239,6 +241,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-print>
 ;;             ::= <exp-while>
 ;;             ::= <exp-for>
+;;             ::= <exp-switch>
 ;;
 ;; <exp-numero> ::= <numero>
 ;;
@@ -271,6 +274,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-while> ::= while ( <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;; <exp-for> ::= for ( <expresion> ; <expresion> ; <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
+;;
+;; <exp-switch> ::= switch <expresion> "{" {case <expresion> : "{" <expresion> "}"}* default : "{" <expresion> "}" "}"
 ;;
 ;;
 ;; <primitiva-binaria> ::= <primitiva-suma>
@@ -629,6 +634,23 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (expresion ("for" "(" expresion ";" expresion ";" expresion ")"
                 "{" expresion ";" (arbno expresion ";") "}")
                exp-for)
+
+    ;; -------------------------------- SWITCH ---------------------------------
+
+    ; Estructura de control switch, con la sintaxis del adendo del enunciado:
+    ; "Permite seleccionar una alternativa entre varias opciones, comparando el
+    ; resultado de una expresion con los valores especificados en las
+    ; clausulas case. Debe incluir una clausula default".
+    ; El "(arbno "case" ...)" junta todos los case en dos listas paralelas: la
+    ; de los valores y la de los cuerpos. Cada rama tiene un cuerpo entre
+    ; llaves, como las ramas del if; si se necesitan varias instrucciones se
+    ; puede escribir un BLOCK. El default es obligatorio y va al final.
+    ; Ejemplo:  switch color { case "rojo": { "Detente" } case "verde": { "Sigue" } default: { "Color desconocido" } }
+    (expresion ("switch" expresion "{"
+                (arbno "case" expresion ":" "{" expresion "}")
+                "default" ":" "{" expresion "}"
+                "}")
+               exp-switch)
 
     ;; -------------------------- PRIMITIVAS BINARIAS --------------------------
 
@@ -1818,6 +1840,23 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                )
 
+      ;; -------------------------------- SWITCH ---------------------------------
+
+      ; switch <exp> { case <valor>: { <cuerpo> } ... default: { <cuerpo> } }:
+      ; llegan la expresion a comparar, la lista de valores de los case, la
+      ; lista de sus cuerpos y el cuerpo del default. La expresion se evalua
+      ; una sola vez y evaluar-switch busca el primer case que coincida.
+      ; Ejemplo: switch color { case "rojo": { "Detente" } default: { "?" } }
+      ;   con color = "rojo" da "Detente".
+      (exp-switch (exp valores-case cuerpos-case cuerpo-default)
+
+                  ; Se evalua la expresion y se recorren los case con su valor.
+                  ; Ejemplo: color da "rojo".
+                  (evaluar-switch (evaluar-expresion exp amb)
+                                  valores-case cuerpos-case cuerpo-default amb)
+
+                  )
+
       )
 
     )
@@ -1918,6 +1957,47 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
         1
 
         )
+
+    )
+
+  )
+
+
+;; -------------------------------- SWITCH ---------------------------------
+
+; Busca el case que corresponde, como dice el enunciado: "La expresion
+; evaluada se compara con los valores de cada clausula case. Se ejecuta
+; unicamente el bloque correspondiente a la primera coincidencia; si no existe
+; ninguna, se ejecuta el bloque default". Recorre las dos listas paralelas
+; (valores y cuerpos) con null?, car y cdr, como las funciones recursivas
+; sobre listas de clase. Para comparar usa la misma primitiva == del lenguaje,
+; asi que 2 y 2.0 coinciden y las cadenas se comparan por su contenido.
+; Ejemplo: con valor = "verde", valores = ("rojo" "verde") y cuerpos =
+;   ("Detente" "Sigue"), el primer case no coincide, el segundo si y da "Sigue".
+(define evaluar-switch
+
+  ; Recibe el valor ya evaluado, la lista de valores de los case (sin
+  ; evaluar), la lista de sus cuerpos, el cuerpo del default y el ambiente.
+  ; Ejemplo: valor = "verde", valores = ("rojo" "verde").
+  (lambda (valor valores cuerpos cuerpo-default amb)
+
+    ; Revisamos los casos uno por uno.
+    (cond
+
+      ; Si ya no quedan case, ninguno coincidio: se ejecuta el default.
+      ; Ejemplo: con "azul" y ningun case "azul" da "Color desconocido".
+      [(null? valores) (evaluar-expresion cuerpo-default amb)]
+
+      ; Si el primer case coincide, se ejecuta SOLO su cuerpo.
+      ; Ejemplo: "verde" == "verde" da #t y se evalua "Sigue".
+      [(aplicar-primitiva-binaria (primitiva-igual) valor (evaluar-expresion (car valores) amb))
+       (evaluar-expresion (car cuerpos) amb)]
+
+      ; Si no, se sigue buscando en los demas case.
+      ; Ejemplo: "verde" con "rojo" no coincide y se pasa a ("verde").
+      [else (evaluar-switch valor (cdr valores) (cdr cuerpos) cuerpo-default amb)]
+
+      )
 
     )
 
@@ -2353,9 +2433,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;; Un ejemplo por cada produccion de la gramatica: 1 de <programa>,
 ;; 2 de <declaracion> (los procedimientos estan en E05, dentro de
-;; <programa>), 5 de <tipo>, 16 de <expresion> (exp-print en E41,
+;; <programa>), 5 de <tipo>, 17 de <expresion> (exp-print en E41,
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
-;; exp-while en E49, exp-for en E50), 11 de
+;; exp-while en E49, exp-for en E50, exp-switch en E51), 11 de
 ;; <primitiva-binaria> y 4 de <primitiva-unaria>.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
@@ -2667,6 +2747,17 @@ PROGRAM {
 ; En el arbol salen la inicializacion, la condicion, la actualizacion, la
 ; primera expresion del cuerpo y la lista con las demas.
 (display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return for (set i -> 1; (i <= 5); set i -> (i + 1)) { set resultado -> (resultado * i); }; } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  SWITCH: produccion <expresion> -> exp-switch
+;; ---------------------------------------------------------------------------
+
+; E51 - <expresion> -> exp-switch                                  [SWITCH]
+; En el arbol salen la expresion, la lista de valores de los case, la lista
+; de sus cuerpos y el cuerpo del default.
+(display (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }"))
 (display "\n")
 
 
@@ -3247,6 +3338,38 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  SWITCH
+;; ---------------------------------------------------------------------------
+
+; P80 - El ejemplo switch del enunciado con color = "rojo".
+; Resultado: Detente
+(display (evaluar-programa (scan&parse "GLOBALS { string color = \"rojo\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
+(display "\n")
+
+; P81 - Si ningun case coincide, se ejecuta el default.
+; Resultado: Color desconocido
+(display (evaluar-programa (scan&parse "GLOBALS { string color = \"azul\"; } PROGRAM { proc main () { return switch color { case \"rojo\": { \"Detente\" } case \"amarillo\": { \"Precaucion\" } case \"verde\": { \"Sigue\" } default: { \"Color desconocido\" } }; } }")))
+(display "\n")
+
+; P82 - switch con numeros: compara igual que ==, asi que 2.0 coincide con el case 2.
+; Resultado: dos
+(display (evaluar-programa (scan&parse "GLOBALS { float opcion = 2.0; } PROGRAM { proc main () { return switch opcion { case 1: { \"uno\" } case 2: { \"dos\" } default: { \"otro\" } }; } }")))
+(display "\n")
+
+; P83 - Solo se ejecuta el bloque de la primera coincidencia: hay dos case 2,
+; pero solo sale el print del primero.
+; Resultado: primero  y despues primero
+(display (evaluar-programa (scan&parse "GLOBALS { int x = 2; } PROGRAM { proc main () { return switch x { case 1: { print(\"uno\") } case 2: { print(\"primero\") } case 2: { print(\"segundo\") } default: { print(\"otro\") } }; } }")))
+(display "\n")
+
+; P84 - switch dentro de un procedimiento, con un BLOCK en un case para
+; ejecutar varias instrucciones.
+; Resultado: Avance  y despues 1
+(display (evaluar-programa (scan&parse "GLOBALS { proc semaforo = lambda (string c) { return switch c { case \"verde\": { BLOCK { print(\"Avance\"); 1; } } default: { 0 } }; } } PROGRAM { proc main () { return evaluar semaforo (\"verde\") finEval; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3356,5 +3479,10 @@ PROGRAM {
 ; X24 - for sin uno de sus tres componentes: los tres son obligatorios.   [FOR]
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ";"
 (evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return for (set i -> 1; ; set i -> (i + 1)) { i; }; } }"))
+
+; X25 - switch sin default: el enunciado dice que "Debe incluir una clausula default".   [SWITCH]
+; El parser esperaba otro case o la palabra default antes de la "}".
+; Resultado: parsing: at line 1: nonterminal <arbno...> can't begin with ... "}"
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return switch x { case 1: { \"uno\" } }; } }"))
 
 |#
