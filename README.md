@@ -333,6 +333,38 @@ de Racket por defecto. Además, `print` usa `let` en vez de `begin` y
 `(display "\n")` en vez de `newline`, y el número de argumentos se cuenta con
 `tamano-lista` (como el `tamano_lista` del Taller III) en vez de `length`.
 
+Invocación de procedimientos como la escribe el enunciado
+(*"Una llamada a un procedimiento se realiza utilizando su identificador y
+suministrando los argumentos correspondientes"*: `int resultado = cuadrado(4);`):
+
+- antes se escribía `evaluar cuadrado (4) finEval`; ahora se escribe
+  `cuadrado(4)`, y las palabras `evaluar` y `finEval` ya no existen
+- la variable `a` y la invocación `cuadrado(4)` empiezan las dos con un
+  identificador, y SLLGEN es LL(1). Se resolvió igual que la lista y la
+  primitiva binaria: se factoriza el comienzo común. La producción de las
+  variables pasó a ser
+  `<identificador> { ( {<expresion>}*(,) ) }*`, constructor `exp-variable`
+  con el identificador y una lista de listas de argumentos (como el `idss`
+  del `letrec` de clase). Con cero listas es una variable; con una es una
+  invocación; con dos o más, cada lista invoca lo que devolvió la anterior:
+  `sumador(10)(5)`
+- no queda choque: en ninguna regla de la gramática viene un `(` después de
+  una expresión, así que al ver `(` después del identificador SLLGEN sabe que
+  es una lista de argumentos
+- se quitó la producción `exp-aplicacion` y su caso en `evaluar-expresion`;
+  el caso `exp-variable` busca el identificador con `apply-env` y llama a
+  `evaluar-invocaciones`, que hace lo mismo que el `app-exp` de clase:
+  evalúa los argumentos con `map` (el `eval-rands` de clase), revisa con
+  `procval?` que sea un procedimiento y llama a `aplicar-procedimiento`.
+  Recorre las listas de argumentos con `null?`, `car` y `cdr`
+- como el operador ahora es siempre un nombre, un `lambda` ya no se invoca en
+  el mismo lugar donde se escribe: se guarda en una variable y se invoca por
+  su nombre (`P27`). La prueba `P30` y el ejemplo `E25` muestran
+  `sumador(10)(5)`, y el caso de error `X07` es `a(2)` con `a = 5`
+- todos los ejemplos de `scan&parse`, las pruebas, los casos de error y este
+  README se reescribieron con la sintaxis nueva; los resultados de las
+  pruebas no cambiaron
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -367,8 +399,8 @@ Semántica de los procedimientos, de las expresiones y del condicional:
   - el condicional `if ... else`: evalúa la condición con `valor-verdadero?`
     y evalúa solo la rama que corresponde
   - `lambda`: no ejecuta nada, solo arma la `closure` con el ambiente actual
-  - la invocación `evaluar ... finEval`: evalúa el procedimiento y los
-    argumentos, y da error si lo invocado no es un procedimiento
+  - la invocación `nombre(argumentos)`: evalúa los argumentos y da error si
+    lo invocado no es un procedimiento (hoy lo hace `evaluar-invocaciones`)
 - `aplicar-procedimiento`, que revisa que la cantidad de argumentos sea igual
   a la de parámetros y evalúa el cuerpo en el ambiente guardado en la
   `closure`, extendido con cada parámetro ligado a su argumento
@@ -885,7 +917,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (aplicar-primitiva-unaria (primitiva-longitud) "hola")               ; da 4
    (aplicar-primitiva-unaria (primitiva-negacion) #t)                   ; da #f
    (imprimir-valores (list "Activo: " #t))                              ; escribe Activo: True y devuelve #t
-   (procval? (closure (list (tipo-entero)) '(x) (exp-variable 'x) (vacio)))  ; da #t
+   (procval? (closure (list (tipo-entero)) '(x) (exp-variable 'x '()) (vacio)))  ; da #t
    (procval? 5)                                                         ; da #f
    (validar-tipo (tipo-flotante) 20 'valor2)                            ; da 20
    (validar-tipo (tipo-entero) "hola" 'a)                               ; error: a es int
@@ -901,7 +933,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (evaluar-expresion (exp-parentesis (exp-numero 1) (resto-lista (list (exp-numero 2) (exp-numero 3)))) (vacio))
 
    ; la variable a, con a = 10, da 10
-   (evaluar-expresion (exp-variable 'a) (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) (vacio)))
+   (evaluar-expresion (exp-variable 'a '()) (extender-ambiente '(a) (list (tipo-entero)) '(#f) '(10) (vacio)))
 
    ; la cadena "hola" llega sin comillas
    (evaluar-expresion (exp-cadena "\"hola\"") (vacio))
@@ -909,13 +941,14 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    ; if (False) { 1 } else { 2 } da 2
    (evaluar-expresion (exp-condicional (exp-falso) (exp-numero 1) (exp-numero 2)) (vacio))
 
-   ; evaluar lambda (int x) { return (x * 2); } (21) finEval da 42
+   ; doble(21) da 42, con doble = lambda (int x) { return (x * 2); } en el ambiente
    (evaluar-expresion
-    (exp-aplicacion
-     (exp-procedimiento (list (tipo-entero)) '(x)
-                        (exp-parentesis (exp-variable 'x) (resto-binaria (primitiva-multiplicacion) (exp-numero 2))))
-     (list (exp-numero 21)))
-    (vacio))
+    (exp-variable 'doble (list (list (exp-numero 21))))
+    (extender-ambiente '(doble) (list (tipo-void)) '(#f)
+                       (list (closure (list (tipo-entero)) '(x)
+                                      (exp-parentesis (exp-variable 'x '()) (resto-binaria (primitiva-multiplicacion) (exp-numero 2)))
+                                      (vacio)))
+                       (vacio)))
    ```
 
 6. Para ejecutar programas completos con `evaluar-programa`, en esa misma
@@ -925,8 +958,8 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    (evaluar-programa (scan&parse "GLOBALS { int a = 2; } PROGRAM { proc main () { return (a + 3); } }"))                          ; da 5
    (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = (a * 2); } PROGRAM { proc main () { return b; } }"))              ; da 20
    (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return (\"Hola \" concat nombre); } }"))  ; da "Hola Robinson"
-   (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return evaluar doble (21) finEval; } }"))  ; da 42
-   (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } PROGRAM { proc main () { return evaluar fact (5) finEval; } }"))  ; da 120
+   (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(21); } }"))  ; da 42
+   (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } PROGRAM { proc main () { return fact(5); } }"))  ; da 120
    (evaluar-programa (scan&parse "GLOBALS { int a = \"hola\"; } PROGRAM { proc main () { return a; } }"))                         ; error: a es int
    ```
 
@@ -941,7 +974,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
    5
    LogicFusion --> GLOBALS { string nombre = "Ana"; } PROGRAM { proc main () { return ("Hola " concat nombre); } }
    "Hola Ana"
-   LogicFusion --> GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } PROGRAM { proc main () { return evaluar fact (5) finEval; } }
+   LogicFusion --> GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } PROGRAM { proc main () { return fact(5); } }
    120
    ```
 
@@ -964,7 +997,7 @@ GLOBALS {
 }
 PROGRAM {
   proc main () {
-    return (evaluar mayor (a, b) finEval * c);
+    return (mayor(a, b) * c);
   }
 }
 ```
@@ -977,12 +1010,12 @@ Un procedimiento también puede llamarse a sí mismo:
 ```
 GLOBALS {
   proc fact = lambda (int n) {
-    return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) };
+    return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) };
   }
 }
 PROGRAM {
   proc main () {
-    return evaluar fact (5) finEval;
+    return fact(5);
   }
 }
 ```
@@ -993,12 +1026,12 @@ Y dos procedimientos pueden llamarse entre sí (recursión mutua):
 
 ```
 GLOBALS {
-  proc par   = lambda (int n) { return if ((n == 0)) { True }  else { evaluar impar ((n ~ 1)) finEval }; }
-  proc impar = lambda (int n) { return if ((n == 0)) { False } else { evaluar par ((n ~ 1)) finEval }; }
+  proc par   = lambda (int n) { return if ((n == 0)) { True }  else { impar((n ~ 1)) }; }
+  proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; }
 }
 PROGRAM {
   proc main () {
-    return evaluar par (4) finEval;
+    return par(4);
   }
 }
 ```
@@ -1133,7 +1166,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Diccionarios | el literal `{"Juan": 25, "Ana": 30}` (también `{}`) y `create-dict()` |
 | `print` | `print(<exp>, <exp>, ...)` con uno o varios argumentos |
 | Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }` |
-| Procedimientos | creación con `lambda` e invocación con `evaluar ... finEval`, incluidos los recursivos y la recursión mutua |
+| Procedimientos | creación con `lambda` e invocación con `nombre(argumentos)`, como `cuadrado(4)`, incluidos los recursivos y la recursión mutua |
 | Asignación | `set <variable> -> <expresion>`, por ejemplo `set area -> ((b * h) / 2)` |
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }` |
@@ -1200,9 +1233,12 @@ Lo que ya **funciona** del intérprete:
   usar un `proc` del mismo bloque en su valor inicial. La prueba `X10`
   muestra el error.
 - **Después de `proc` siempre va un `lambda`**, como en el enunciado. Ya no
-  se puede escribir `proc sumar10 = evaluar sumador (10) finEval`; el
+  se puede escribir `proc sumar10 = sumador(10)`; el
   procedimiento que devuelve `sumador` se invoca directamente:
-  `evaluar evaluar sumador (10) finEval (5) finEval`.
+  `sumador(10)(5)`.
+- **Solo se invoca un nombre.** Un `lambda` no se invoca en el mismo lugar
+  donde se escribe: se guarda en una variable (por ejemplo `void f = lambda
+  (int x) { return add1(x); };`) y se invoca como `f(9)`.
 - **`concat` solo acepta cadenas.** `("Total: " concat 10)` da error porque
   `10` es un número.
 - **Los nombres de los procedimientos se pueden reasignar.** Un `proc` queda
@@ -1268,7 +1304,7 @@ La recursión mutua no se programó aparte: como dijo el docente, es la
 naturaleza del `letrec`. En el código, todas las partes se encuentran
 buscando `PROCEDIMIENTOS RECURSIVOS`.
 
-### Dos choques de LL(1) previstos
+### Choques de LL(1) previstos
 
 - La lista `(1, 2, 3)` arranca con el mismo token que la primitiva binaria
   `(a + b)`. **Resuelto sin cambiar la sintaxis del enunciado**: las dos
@@ -1281,6 +1317,10 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
 - El diccionario `{"Juan": 25}` usa `{`, igual que los bloques. **No hubo
   choque**: en los bloques la `{` va después de una palabra reservada, y
   ninguna otra expresión empieza con `{`.
+- La invocación `cuadrado(4)` arranca con un identificador, igual que la
+  variable `a`. **Resuelto sin cambiar la sintaxis del enunciado**, igual que
+  la lista: las dos quedan en `exp-variable`, que lleva el identificador y
+  después cero o más listas de argumentos entre paréntesis.
 
 ### Además, pendiente
 
@@ -1307,8 +1347,7 @@ los requerimientos». Estos son los ajustes hechos y la razón de cada uno:
 | Enunciado | LogicFusion | Razón |
 |---|---|---|
 | `a - b` | `(a ~ b)` | el `-` ya lo usa la léxica para los números negativos, como `-5` |
-| `square(a)` | `evaluar square (a) finEval` | con `nombre(...)` el parser no puede distinguir, mirando un solo token, entre una variable y una invocación |
-| `a -> 9;` | `set a -> 9` | igual que en la invocación: `a` sola ya es una variable, así que la asignación necesita una palabra al inicio; se usó `set`, como en el intérprete de asignación de la clase 16 |
+| `a -> 9;` | `set a -> 9` | `a` sola ya es una variable, así que la asignación necesita una palabra al inicio; se usó `set`, como en el intérprete de asignación de la clase 16 |
 
-Los tres salen de la misma causa: SLLGEN es **LL(1)**, así que debe decidir en
+Los dos salen de la misma causa: SLLGEN es **LL(1)**, así que debe decidir en
 cuál producción está parado viendo únicamente el primer token.

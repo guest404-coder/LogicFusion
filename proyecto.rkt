@@ -95,8 +95,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  evaluar-expresion
 ;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-expresion,
 ;;                                  evaluar-programa
-;;   INVOCACION DE PROCEDIMIENTOS . gramatica, evaluar-expresion,
-;;                                  aplicar-procedimiento
+;;   INVOCACION DE PROCEDIMIENTOS . gramatica (exp-variable), evaluar-expresion,
+;;                                  evaluar-invocaciones, aplicar-procedimiento
 ;;   PROCEDIMIENTOS RECURSIVOS .... gramatica, extender-ambiente-recursivo, iota,
 ;;                                  ambiente-de-declaraciones, evaluar-expresion
 ;;                                  (LOCALS) (recursion mutua incluida)
@@ -187,7 +187,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   GLOBALS {
 ;;     int limite = 5;
 ;;     proc fact = lambda (int n) {
-;;       return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) };
+;;       return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) };
 ;;     }
 ;;   }
 ;;
@@ -200,8 +200,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; procedimiento se ve a si mismo y a todos los demas.
 ;; La recursion mutua no hubo que programarla aparte: sale sola del letrec.
 ;;
-;;   proc par   = lambda (int n) { return if ((n == 0)) { True }  else { evaluar impar ((n ~ 1)) finEval }; }
-;;   proc impar = lambda (int n) { return if ((n == 0)) { False } else { evaluar par ((n ~ 1)) finEval }; }
+;;   proc par   = lambda (int n) { return if ((n == 0)) { True }  else { impar((n ~ 1)) }; }
+;;   proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; }
 ;;
 ;; LOCALS funciona igual: sus declaraciones son "las variables, y encima un
 ;; letrec con todos sus procedimientos", sobre el ambiente donde se escribe.
@@ -216,7 +216,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Para encontrar las partes, buscar "PROCEDIMIENTOS RECURSIVOS".
 ;;
 ;; ----------------------------------------------------------------------------
-;; DOS CHOQUES DE LL(1) QUE VAN A APARECER
+;; CHOQUES DE LL(1) QUE VAN A APARECER
 ;; ----------------------------------------------------------------------------
 ;;
 ;;   * La lista (1, 2, 3) arranca con el mismo token que la primitiva binaria
@@ -229,6 +229,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * El diccionario {"Juan": 25} usa "{", igual que los bloques. NO HUBO
 ;;     CHOQUE: en los bloques la "{" va despues de una palabra reservada, y
 ;;     ninguna otra expresion empieza con "{".
+;;   * La invocacion cuadrado(4) arranca con un identificador, igual que la
+;;     variable a. RESUELTO sin cambiar la sintaxis del enunciado, igual que la
+;;     lista: las dos quedan en exp-variable, que lleva el identificador y
+;;     despues cero o mas listas de argumentos entre parentesis. Con cero es
+;;     una variable y con una o mas es una invocacion.
 ;;
 ;; ============================================================================
 
@@ -299,7 +304,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-create-dict>
 ;;             ::= <exp-condicional>
 ;;             ::= <exp-procedimiento>
-;;             ::= <exp-aplicacion>
 ;;             ::= <exp-locals>
 ;;             ::= <exp-block>
 ;;             ::= <exp-print>
@@ -316,7 +320,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-falso> ::= False
 ;;
-;; <exp-variable> ::= <identificador>
+;; <exp-variable> ::= <identificador> { ( {<expresion>}*(,) ) }*
 ;;
 ;; <exp-asignacion> ::= set <identificador> -> <expresion>
 ;;
@@ -339,8 +343,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
 ;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> ; "}"
-;;
-;; <exp-aplicacion> ::= evaluar <expresion> ( {<expresion>}*(,) ) finEval
 ;;
 ;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <expresion> ; {<expresion> ;}* "}"
 ;;
@@ -697,10 +699,33 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (expresion ("False") exp-falso)
 
     ;; ------------------------------- VARIABLES -------------------------------
+    ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
 
-    ; Una expresion puede ser el nombre de una variable ya declarada.
-    ; Ejemplo:  a  ->  #(struct:exp-variable a)
-    (expresion (identificador) exp-variable)
+    ; Una expresion que empieza con un identificador: el nombre de una variable
+    ; ya declarada, o la invocacion de un procedimiento escrita como en el
+    ; enunciado: "Una llamada a un procedimiento se realiza utilizando su
+    ; identificador y suministrando los argumentos correspondientes":
+    ;   int resultado = cuadrado(4);
+    ; Las dos empiezan con un identificador, y sllgen (LL(1)) tiene que decidir
+    ; con el primer token cual regla usar. Por eso quedan en una sola regla, igual
+    ; que la lista y la primitiva binaria comparten exp-parentesis: se factoriza
+    ; el comienzo comun (el identificador) y lo que viene despues decide.
+    ; El "(arbno "(" ... ")")" junta cero o mas listas de argumentos:
+    ;   * Con cero es una variable sola.                  Ejemplo:  a
+    ;   * Con una es una invocacion.                      Ejemplo:  cuadrado(4)
+    ;   * Con dos o mas, cada lista invoca lo que devolvio la anterior.
+    ;     Ejemplo:  sumador(10)(5), donde sumador(10) devuelve un procedimiento.
+    ; Es la invocacion de clase  (<expresion> {<expresion>}*)  pero con el
+    ; operador antes del parentesis. Como adentro del arbno hay un
+    ; separated-list, sllgen arma una lista de listas, igual que los parametros
+    ; del letrec de clase (idss).
+    ; No queda choque de LL(1): en ninguna regla de la gramatica viene un "("
+    ; despues de una expresion, asi que si despues del identificador sigue un
+    ; "(" es una lista de argumentos, y con cualquier otro token se acabo.
+    ; Ejemplos:  a  ->  #(struct:exp-variable a ())
+    ;            cuadrado(4)  ->  #(struct:exp-variable cuadrado ((#(struct:exp-numero 4))))
+    (expresion (identificador (arbno "(" (separated-list expresion ",") ")"))
+               exp-variable)
 
     ;; ------------------------------- ASIGNACION ------------------------------
 
@@ -826,13 +851,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
 
-    ; Invocar un procedimiento: la palabra evaluar, la expresion que debe dar
-    ; el procedimiento, los argumentos y la palabra finEval. Se usan palabras
-    ; reservadas porque escribir  square(a)  romperia la condicion LL(1).
-    ; Ejemplo:  evaluar square (a) finEval
-    (expresion ("evaluar" expresion "(" (separated-list expresion ",") ")"
-                "finEval")
-               exp-aplicacion)
+    ; La invocacion  cuadrado(4)  no tiene regla propia: esta en la regla de
+    ; las variables (exp-variable), arriba en VARIABLES, porque las dos empiezan
+    ; con un identificador.
 
     ;; -------------------------------- LOCALS ---------------------------------
 
@@ -3466,10 +3487,21 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (exp-falso () #f)
 
       ;; ------------------------------- VARIABLES -------------------------------
+      ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
 
-      ; Una variable se busca en el ambiente con apply-env.
-      ; Ejemplo: a con a = 10 da 10.
-      (exp-variable (identificador) (apply-env amb identificador))
+      ; Un identificador con sus listas de argumentos (cero o mas).
+      ; El identificador se busca en el ambiente con apply-env. Si no trae
+      ; argumentos es una variable y ese es su valor; si trae, evaluar-invocaciones
+      ; invoca el procedimiento con cada lista de argumentos.
+      ; Ejemplo: a con a = 10 llega con lista-argumentos = () y da 10.
+      ;          doble(21) llega con lista-argumentos = ((21)) y da 42.
+      (exp-variable (identificador lista-argumentos)
+
+                    (evaluar-invocaciones (apply-env amb identificador)
+                                          lista-argumentos
+                                          amb)
+
+                    )
 
       ;; ------------------------------- ASIGNACION ------------------------------
 
@@ -3689,44 +3721,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
       ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
 
-      ; Invocacion: evaluar <procedimiento> (<argumentos>) finEval.
-      ; Ejemplo: evaluar doble (21) finEval.
-      (exp-aplicacion (operador operandos)
-
-                      ; let guarda el procedimiento y los argumentos ya evaluados.
-                      ; Ejemplo: proc = la closure de doble y args = (21).
-                      (let
-
-                          (
-
-                           ; Evaluamos el operador: deberia dar una closure.
-                           ; Ejemplo: doble se busca en el ambiente y da su closure.
-                           (proc (evaluar-expresion operador amb))
-
-                           ; map evalua cada argumento y devuelve la lista de valores.
-                           ; Ejemplo: los operandos (a, b) con a = 10 y b = 4 dan (10 4).
-                           (args (map (lambda (operando) (evaluar-expresion operando amb)) operandos))
-
-                           )
-
-                        ; Revisamos que de verdad sea un procedimiento.
-                        ; Ejemplo: una closure si lo es; el numero 5 no.
-                        (if (procval? proc)
-
-                            ; Si lo es, se aplica a los argumentos.
-                            ; Ejemplo: doble aplicado a (21) da 42.
-                            (aplicar-procedimiento proc args)
-
-                            ; Si no lo es, lanzamos un error.
-                            ; Ejemplo: evaluar 5 (2) finEval da este error.
-                            (eopl:error 'evaluar-expresion
-                                        "No se puede invocar porque no es un procedimiento: ~s" proc)
-
-                            )
-
-                        )
-
-                      )
+      ; La invocacion  doble(21)  llega como exp-variable (arriba en VARIABLES)
+      ; y la resuelve evaluar-invocaciones.
 
       ;; -------------------------------- LOCALS ---------------------------------
 
@@ -4034,6 +4030,70 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 
 ;; ---------------------- INVOCACION DE PROCEDIMIENTOS ---------------------
+
+; Invoca un valor con cada una de las listas de argumentos que vienen despues
+; del identificador, de izquierda a derecha. Hace lo mismo que el app-exp de
+; clase: evalua los operandos, revisa que el operador sea un procedimiento
+; (procval?) y llama a aplicar-procedimiento (el apply-procedure de clase).
+; Recorre las listas con null?, car y cdr, como las funciones recursivas sobre
+; listas del curso.
+; Ejemplo: (evaluar-invocaciones 10 '() amb) da 10, porque a no tiene argumentos.
+;          (evaluar-invocaciones <closure de sumador> '((10) (5)) amb) da 15.
+(define evaluar-invocaciones
+
+  ; Recibe el valor que se va a invocar, las listas de argumentos que faltan
+  ; (todavia sin evaluar) y el ambiente donde se evaluan los argumentos.
+  ; Ejemplo: valor = la closure de doble, lista-argumentos = ((21)).
+  (lambda (valor lista-argumentos amb)
+
+    ; Si ya no quedan listas de argumentos, el valor es el resultado.
+    ; Ejemplo: a sin argumentos da el valor de a; doble(21) ya invocado da 42.
+    (if (null? lista-argumentos)
+
+        valor
+
+        ; let guarda los argumentos de la primera lista ya evaluados.
+        ; car saca la primera lista de argumentos.
+        ; Ejemplo: en ((21)) car da (21).
+        (let
+
+            (
+
+             ; map evalua cada argumento y devuelve la lista de valores, como el
+             ; eval-rands de clase.
+             ; Ejemplo: los operandos (a, b) con a = 10 y b = 4 dan (10 4).
+             (args (map (lambda (operando) (evaluar-expresion operando amb))
+                        (car lista-argumentos)))
+
+             )
+
+          ; Revisamos que de verdad sea un procedimiento.
+          ; Ejemplo: una closure si lo es; el numero 5 no.
+          (if (procval? valor)
+
+              ; Si lo es, se aplica a los argumentos y lo que devuelve se invoca
+              ; con las listas que quedan; cdr quita la lista que ya se uso.
+              ; Ejemplo: sumador(10)(5): sumador con (10) da un procedimiento,
+              ;   y ese procedimiento se invoca con la lista que queda, (5).
+              (evaluar-invocaciones (aplicar-procedimiento valor args)
+                                    (cdr lista-argumentos)
+                                    amb)
+
+              ; Si no lo es, lanzamos un error.
+              ; Ejemplo: a(2) con a = 5 da este error.
+              (eopl:error 'evaluar-invocaciones
+                          "No se puede invocar porque no es un procedimiento: ~s" valor)
+
+              )
+
+          )
+
+        )
+
+    )
+
+  )
+
 
 ; Ejecuta una closure con los valores de los argumentos.
 ; Ejemplo: la closure de doble con args = (21) da 42.
@@ -4827,7 +4887,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Los proc van despues de las variables. No terminan en ";" porque el cuerpo
 ; del lambda ya cierra con "}". En el arbol salen cuatro listas paralelas:
 ; nombres (doble), tipos ((tipo-entero)), parametros ((x)) y cuerpos.
-(display (scan&parse "GLOBALS { int a = 5; proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return evaluar doble (a) finEval; } }"))
+(display (scan&parse "GLOBALS { int a = 5; proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(a); } }"))
 (display "\n")
 
 
@@ -4917,18 +4977,20 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (display (scan&parse "GLOBALS { } PROGRAM { proc main () { return lambda () { return 7; }; } }"))
 (display "\n")
 
-; E23 - <expresion> -> exp-aplicacion                              [INVOCACION DE PROCEDIMIENTOS]
-; "evaluar" abre y "finEval" cierra la lista de argumentos.
-(display (scan&parse "GLOBALS { proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return evaluar suma (3, 4) finEval; } }"))
+; E23 - <expresion> -> exp-variable con una lista de argumentos    [INVOCACION DE PROCEDIMIENTOS]
+; Como en el enunciado: el nombre del procedimiento y los argumentos entre
+; parentesis. Sale como exp-variable con una lista que tiene los argumentos.
+(display (scan&parse "GLOBALS { proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return suma(3, 4); } }"))
 (display "\n")
 
-; E24 - <expresion> -> exp-aplicacion, sin argumentos              [INVOCACION DE PROCEDIMIENTOS]
-(display (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return evaluar siete () finEval; } }"))
+; E24 - <expresion> -> exp-variable con una lista de argumentos vacia   [INVOCACION DE PROCEDIMIENTOS]
+(display (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return siete(); } }"))
 (display "\n")
 
-; E25 - <expresion> -> exp-aplicacion sobre un lambda escrito ahi mismo   [INVOCACION DE PROCEDIMIENTOS]
-; Funciona porque despues de "evaluar" va una <expresion> cualquiera.
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return evaluar lambda (int x) { return add1(x); } (9) finEval; } }"))
+; E25 - <expresion> -> exp-variable con dos listas de argumentos   [INVOCACION DE PROCEDIMIENTOS]
+; sumador(10) devuelve un procedimiento y el (5) lo invoca. Sale como
+; exp-variable con dos listas: ((10) (5)).
+(display (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { proc main () { return sumador(10)(5); } }"))
 (display "\n")
 
 
@@ -5039,7 +5101,7 @@ GLOBALS {
 }
 PROGRAM {
   proc main () {
-    return (saludo concat print(evaluar mayor (a, b) finEval));
+    return (saludo concat print(mayor(a, b)));
   }
 }"))
 (display "\n")
@@ -5057,7 +5119,7 @@ PROGRAM {
 
 ; E46 - <expresion> -> exp-locals, con un procedimiento recursivo   [LOCALS] [PROCEDIMIENTOS RECURSIVOS]
 ; Los proc de LOCALS salen en las mismas cuatro listas paralelas que en GLOBALS.
-(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } { evaluar fact (5) finEval; }; } }"))
+(display (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } { fact(5); }; } }"))
 (display "\n")
 
 
@@ -5482,27 +5544,27 @@ PROGRAM {
 
 ; P24 - Procedimiento de un parametro declarado con proc.
 ; Resultado: 42
-(display (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return evaluar doble (21) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(21); } }")))
 (display "\n")
 
 ; P25 - Procedimiento de dos parametros con variables como argumentos.
 ; Resultado: 14
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = 4; proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return evaluar suma (a, b) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; int b = 4; proc suma = lambda (int x, int y) { return (x + y); } } PROGRAM { proc main () { return suma(a, b); } }")))
 (display "\n")
 
 ; P26 - Procedimiento sin parametros.
 ; Resultado: 7
-(display (evaluar-programa (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return evaluar siete () finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc siete = lambda () { return 7; } } PROGRAM { proc main () { return siete(); } }")))
 (display "\n")
 
-; P27 - Lambda escrito e invocado en el mismo lugar.
+; P27 - Un lambda guardado en una variable void y luego invocado por su nombre.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return evaluar lambda (int x) { return add1(x); } (9) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { void f = lambda (int x) { return add1(x); }; } { f(9); }; } }")))
 (display "\n")
 
 ; P28 - El if dentro de un procedimiento: el mayor de dos numeros.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; } } PROGRAM { proc main () { return evaluar mayor (10, 4) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc mayor = lambda (int x, int y) { return if ((x > y)) { x } else { y }; } } PROGRAM { proc main () { return mayor(10, 4); } }")))
 (display "\n")
 
 
@@ -5512,17 +5574,18 @@ PROGRAM {
 
 ; P29 - La closure recuerda la variable n de GLOBALS.
 ; Resultado: 15
-(display (evaluar-programa (scan&parse "GLOBALS { int n = 10; proc sumarN = lambda (int x) { return (x + n); } } PROGRAM { proc main () { return evaluar sumarN (5) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int n = 10; proc sumarN = lambda (int x) { return (x + n); } } PROGRAM { proc main () { return sumarN(5); } }")))
 (display "\n")
 
 ; P30 - Un procedimiento que devuelve otro procedimiento: sumador recuerda n = 10.
+; sumador(10) da el procedimiento de adentro y el (5) lo invoca.
 ; Resultado: 15
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { proc main () { return evaluar evaluar sumador (10) finEval (5) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumador = lambda (int n) { return lambda (int m) { return (n + m); }; } } PROGRAM { proc main () { return sumador(10)(5); } }")))
 (display "\n")
 
 ; P31 - Un procedimiento que recibe otro procedimiento como argumento.
 ; Resultado: 21
-(display (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (void f, int x) { return evaluar f (x) finEval; } proc triple = lambda (int m) { return (m * 3); } } PROGRAM { proc main () { return evaluar aplicar (triple, 7) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc aplicar = lambda (void f, int x) { return f(x); } proc triple = lambda (int m) { return (m * 3); } } PROGRAM { proc main () { return aplicar(triple, 7); } }")))
 (display "\n")
 
 
@@ -5542,7 +5605,7 @@ GLOBALS {
 }
 PROGRAM {
   proc main () {
-    return (evaluar mayor (a, b) finEval * c);
+    return (mayor(a, b) * c);
   }
 }")))
 (display "\n")
@@ -5554,37 +5617,37 @@ PROGRAM {
 
 ; P33 - Factorial recursivo: 5 * 4 * 3 * 2 * 1.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } } PROGRAM { proc main () { return evaluar fact (5) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } } PROGRAM { proc main () { return fact(5); } }")))
 (display "\n")
 
 ; P34 - Fibonacci recursivo: se llama a si mismo dos veces.
 ; Resultado: 55
-(display (evaluar-programa (scan&parse "GLOBALS { proc fib = lambda (int n) { return if ((n < 2)) { n } else { (evaluar fib ((n ~ 1)) finEval + evaluar fib ((n ~ 2)) finEval) }; } } PROGRAM { proc main () { return evaluar fib (10) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc fib = lambda (int n) { return if ((n < 2)) { n } else { (fib((n ~ 1)) + fib((n ~ 2))) }; } } PROGRAM { proc main () { return fib(10); } }")))
 (display "\n")
 
 ; P35 - Suma de 1 hasta 100 con recursion.
 ; Resultado: 5050
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return if ((n == 0)) { 0 } else { (n + evaluar sumatoria (sub1(n)) finEval) }; } } PROGRAM { proc main () { return evaluar sumatoria (100) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return if ((n == 0)) { 0 } else { (n + sumatoria(sub1(n))) }; } } PROGRAM { proc main () { return sumatoria(100); } }")))
 (display "\n")
 
 ; P36 - Recursion con dos parametros: 2 elevado a la 10.
 ; Resultado: 1024
-(display (evaluar-programa (scan&parse "GLOBALS { proc potencia = lambda (int b, int e) { return if ((e == 0)) { 1 } else { (b * evaluar potencia (b, (e ~ 1)) finEval) }; } } PROGRAM { proc main () { return evaluar potencia (2, 10) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc potencia = lambda (int b, int e) { return if ((e == 0)) { 1 } else { (b * potencia(b, (e ~ 1))) }; } } PROGRAM { proc main () { return potencia(2, 10); } }")))
 (display "\n")
 
 ; P37 - Recursion con cadenas que usa una variable de GLOBALS.
 ; Resultado: *****
-(display (evaluar-programa (scan&parse "GLOBALS { string estrella = \"*\"; proc repetir = lambda (int n) { return if ((n == 0)) { \"\" } else { (estrella concat evaluar repetir (sub1(n)) finEval) }; } } PROGRAM { proc main () { return evaluar repetir (5) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { string estrella = \"*\"; proc repetir = lambda (int n) { return if ((n == 0)) { \"\" } else { (estrella concat repetir(sub1(n))) }; } } PROGRAM { proc main () { return repetir(5); } }")))
 (display "\n")
 
 ; P38 - Un procedimiento que usa a otro recursivo: combinaciones de 5 en 2.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * evaluar fact ((n ~ 1)) finEval) }; } proc combinaciones = lambda (int n, int k) { return (evaluar fact (n) finEval / (evaluar fact (k) finEval * evaluar fact ((n ~ k)) finEval)); } } PROGRAM { proc main () { return evaluar combinaciones (5, 2) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc fact = lambda (int n) { return if ((n == 0)) { 1 } else { (n * fact((n ~ 1))) }; } proc combinaciones = lambda (int n, int k) { return (fact(n) / (fact(k) * fact((n ~ k)))); } } PROGRAM { proc main () { return combinaciones(5, 2); } }")))
 (display "\n")
 
 ; P39 - Maximo comun divisor de 48 y 18, restando el menor al mayor.
 ; Resultado: 6
-(display (evaluar-programa (scan&parse "GLOBALS { proc mcd = lambda (int a, int b) { return if ((a == b)) { a } else { if ((a > b)) { evaluar mcd ((a ~ b), b) finEval } else { evaluar mcd (a, (b ~ a)) finEval } }; } } PROGRAM { proc main () { return evaluar mcd (48, 18) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc mcd = lambda (int a, int b) { return if ((a == b)) { a } else { if ((a > b)) { mcd((a ~ b), b) } else { mcd(a, (b ~ a)) } }; } } PROGRAM { proc main () { return mcd(48, 18); } }")))
 (display "\n")
 
 
@@ -5594,17 +5657,17 @@ PROGRAM {
 
 ; P40 - par llama a impar e impar llama a par: 4 es par.
 ; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { evaluar impar ((n ~ 1)) finEval }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { evaluar par ((n ~ 1)) finEval }; } } PROGRAM { proc main () { return evaluar par (4) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { impar((n ~ 1)) }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; } } PROGRAM { proc main () { return par(4); } }")))
 (display "\n")
 
 ; P41 - El mismo grupo, preguntando a impar: 7 es impar.
 ; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { evaluar impar ((n ~ 1)) finEval }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { evaluar par ((n ~ 1)) finEval }; } } PROGRAM { proc main () { return evaluar impar (7) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { impar((n ~ 1)) }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; } } PROGRAM { proc main () { return impar(7); } }")))
 (display "\n")
 
 ; P42 - Un procedimiento usa a otro declarado DESPUES de el, en el mismo grupo.
 ; Resultado: 30
-(display (evaluar-programa (scan&parse "GLOBALS { proc triple_doble = lambda (int x) { return evaluar doble ((x * 3)) finEval; } proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return evaluar triple_doble (5) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc triple_doble = lambda (int x) { return doble((x * 3)); } proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return triple_doble(5); } }")))
 (display "\n")
 
 
@@ -5642,7 +5705,7 @@ PROGRAM {
 
 ; P46 - LOCALS dentro de una funcion, como el ejemplo triangle del enunciado.
 ; Resultado: Calculando el area y despues 33.6
-(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float bb = b; float hh = h; } { print(\"Calculando el area\"); ((bb * hh) / 2); }; } } PROGRAM { proc main () { return evaluar triangulo (base, 6.4) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float bb = b; float hh = h; } { print(\"Calculando el area\"); ((bb * hh) / 2); }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
 (display "\n")
 
 ; P47 - Alcance: primero se busca en el LOCALS de adentro, despues en el de
@@ -5658,24 +5721,24 @@ PROGRAM {
 
 ; P48 - Un procedimiento recursivo declarado en LOCALS, que usa una variable local.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int n = 5; proc fact = lambda (int k) { return if ((k == 0)) { 1 } else { (k * evaluar fact ((k ~ 1)) finEval) }; } } { evaluar fact (n) finEval; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int n = 5; proc fact = lambda (int k) { return if ((k == 0)) { 1 } else { (k * fact((k ~ 1))) }; } } { fact(n); }; } }")))
 (display "\n")
 
 ; P49 - Recursion mutua dentro de LOCALS: par e impar en el mismo grupo.
 ; Resultado: #t
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { evaluar impar ((n ~ 1)) finEval }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { evaluar par ((n ~ 1)) finEval }; } } { evaluar par (10) finEval; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { proc par = lambda (int n) { return if ((n == 0)) { True } else { impar((n ~ 1)) }; } proc impar = lambda (int n) { return if ((n == 0)) { False } else { par((n ~ 1)) }; } } { par(10); }; } }")))
 (display "\n")
 
 ; P50 - Un procedimiento recursivo de LOCALS que usa un procedimiento y una
 ; variable de GLOBALS: 2 elevado a la 10 duplicando.
 ; Resultado: 1024
-(display (evaluar-programa (scan&parse "GLOBALS { int base = 2; proc doble = lambda (int x) { return (x * base); } } PROGRAM { proc main () { return LOCALS { proc potencia = lambda (int e) { return if ((e == 0)) { 1 } else { evaluar doble (evaluar potencia ((e ~ 1)) finEval) finEval }; } } { evaluar potencia (10) finEval; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int base = 2; proc doble = lambda (int x) { return (x * base); } } PROGRAM { proc main () { return LOCALS { proc potencia = lambda (int e) { return if ((e == 0)) { 1 } else { doble(potencia((e ~ 1))) }; } } { potencia(10); }; } }")))
 (display "\n")
 
 ; P51 - Una funcion de GLOBALS con LOCALS adentro, cuyo procedimiento local
 ; llama otra vez a la funcion de GLOBALS: 4 + 3 + 2 + 1 + 0.
 ; Resultado: 10
-(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return LOCALS { int previo = 0; proc anterior = lambda (int k) { return evaluar sumatoria (k) finEval; } } { if ((n == 0)) { previo } else { (n + evaluar anterior (sub1(n)) finEval) }; }; } } PROGRAM { proc main () { return evaluar sumatoria (4) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc sumatoria = lambda (int n) { return LOCALS { int previo = 0; proc anterior = lambda (int k) { return sumatoria(k); } } { if ((n == 0)) { previo } else { (n + anterior(sub1(n))) }; }; } } PROGRAM { proc main () { return sumatoria(4); } }")))
 (display "\n")
 
 
@@ -5686,13 +5749,13 @@ PROGRAM {
 ; P52 - Asignacion dentro de LOCALS, como el ejemplo triangle del enunciado:
 ; area empieza en 0 y despues se le asigna (b * h) / 2.
 ; Resultado: 33.6
-(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { set area -> ((b * h) / 2); area; }; } } PROGRAM { proc main () { return evaluar triangulo (base, 6.4) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { float base = 10.5; proc triangulo = lambda (float b, float h) { return LOCALS { float area = 0.0; } { set area -> ((b * h) / 2); area; }; } } PROGRAM { proc main () { return triangulo(base, 6.4); } }")))
 (display "\n")
 
 ; P53 - Un procedimiento cambia una variable de GLOBALS: como set cambia la
 ; casilla de la referencia, el cambio se ve despues de cada invocacion.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return set contador -> (contador + 1); } } PROGRAM { proc main () { return LOCALS { int x = 0; } { evaluar incrementar () finEval; evaluar incrementar () finEval; evaluar incrementar () finEval; contador; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; proc incrementar = lambda () { return set contador -> (contador + 1); } } PROGRAM { proc main () { return LOCALS { int x = 0; } { incrementar(); incrementar(); incrementar(); contador; }; } }")))
 (display "\n")
 
 ; P54 - Desde un LOCALS se asigna a una variable de afuera (GLOBALS) y a una local.
@@ -5734,13 +5797,13 @@ PROGRAM {
 ; P59 - Paso por valor, como el ejemplo de la clase 16: p cambia su parametro
 ; x a 4, pero eso no cambia la variable a que se le paso, que sigue en 3.
 ; Resultado: 3
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return set x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { evaluar p (a) finEval; a; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return set x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { p(a); a; }; } }")))
 (display "\n")
 
 ; P60 - Dentro del procedimiento el parametro si cambia (es una referencia
 ; nueva, solo de esa invocacion): p devuelve 4 y a sigue en 3, asi que 4 + 3.
 ; Resultado: 7
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { set x -> 4; x; }; } } PROGRAM { proc main () { return (evaluar p (a) finEval + a); } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { set x -> 4; x; }; } } PROGRAM { proc main () { return (p(a) + a); } }")))
 (display "\n")
 
 
@@ -5750,7 +5813,7 @@ PROGRAM {
 
 ; P61 - El ejemplo BLOCK del enunciado: un BLOCK dentro de square y otro en main.
 ; Resultado: Bienvenidos a LogicFusion, Funcion square y despues 100
-(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); (x * x); }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); evaluar square (a) finEval; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 10; proc square = lambda (int x) { return BLOCK { print(\"Funcion square\"); (x * x); }; } } PROGRAM { proc main () { return BLOCK { print(\"Bienvenidos a LogicFusion\"); square(a); }; } }")))
 (display "\n")
 
 ; P62 - BLOCK no crea un ambiente nuevo: sus asignaciones cambian la variable
@@ -5825,7 +5888,7 @@ PROGRAM {
 
 ; P72 - Factorial con while dentro de un procedimiento, con LOCALS.
 ; Resultado: 120
-(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while ((i <= num)) { set result -> (result * i); set i -> (i + 1); }; result; }; } } PROGRAM { proc main () { return evaluar factorial (5) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { while ((i <= num)) { set result -> (result * i); set i -> (i + 1); }; result; }; } } PROGRAM { proc main () { return factorial(5); } }")))
 (display "\n")
 
 ; P73 - Si la condicion es falsa desde el principio, el cuerpo no se ejecuta.
@@ -5851,7 +5914,7 @@ PROGRAM {
 ; P76 - El programa de iteracion completo del enunciado: un while que cuenta
 ; hasta max_num y un factorial hecho con for.
 ; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120 y despues 120
-(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; set fact -> evaluar factorial (5) finEval; print(\"El factorial de 5 es: \", fact); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (set i -> 1; (i <= num); set i -> (i + 1)) { set result -> (result * i); }; result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while ((count <= max_num)) { print(\"Cuenta : \", count); set count -> (count + 1); }; set fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
 (display "\n")
 
 ; P77 - El ejemplo for del adendo: resultado = 1 * 2 * 3 * 4 * 5.
@@ -5900,7 +5963,7 @@ PROGRAM {
 ; P84 - switch dentro de un procedimiento, con un BLOCK en un case para
 ; ejecutar varias instrucciones.
 ; Resultado: Avance  y despues 1
-(display (evaluar-programa (scan&parse "GLOBALS { proc semaforo = lambda (string c) { return switch c { case \"verde\": { BLOCK { print(\"Avance\"); 1; } } default: { 0 } }; } } PROGRAM { proc main () { return evaluar semaforo (\"verde\") finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc semaforo = lambda (string c) { return switch c { case \"verde\": { BLOCK { print(\"Avance\"); 1; } } default: { 0 } }; } } PROGRAM { proc main () { return semaforo(\"verde\"); } }")))
 (display "\n")
 
 
@@ -5925,7 +5988,7 @@ PROGRAM {
 ; P87 - Como valor expresado, una instancia sirve de argumento y de valor de
 ; retorno de un procedimiento con un parametro sat.
 ; Resultado: #(struct:una-instancia-sat 1 ((1) (-1)))
-(display (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return evaluar identidad (FNC 1 ((1) and (-1))) finEval; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { proc identidad = lambda (sat s) { return s; } } PROGRAM { proc main () { return identidad(FNC 1 ((1) and (-1))); } }")))
 (display "\n")
 
 ; P88 - Una variable sat se puede modificar con otra instancia SAT.
@@ -6127,7 +6190,7 @@ PROGRAM {
 ; directamente el vector recibido": un procedimiento que recibe v y le hace
 ; set-vector cambia el mismo vector.
 ; Resultado: [99, 20]  y despues 99
-(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20]; proc poner = lambda (vector<int> w) { return set-vector(w, 0, 99); } } PROGRAM { proc main () { return BLOCK { evaluar poner (v) finEval; print(v); ref-vector(v, 0); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20]; proc poner = lambda (vector<int> w) { return set-vector(w, 0, 99); } } PROGRAM { proc main () { return BLOCK { poner(v); print(v); ref-vector(v, 0); }; } }")))
 (display "\n")
 
 ; P119 - vector<void> acepta valores de cualquier tipo, como dice el enunciado
@@ -6187,7 +6250,7 @@ PROGRAM {
 ; P128 - Los valores son mutables a traves de las claves: un procedimiento que
 ; recibe el diccionario y le hace set-dict cambia el mismo diccionario.
 ; Resultado: {Juan: 26}  y despues 26
-(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", (ref-dict(e, \"Juan\") + 1)); } } PROGRAM { proc main () { return BLOCK { evaluar cumplir (d) finEval; print(d); ref-dict(d, \"Juan\"); }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"Juan\": 25}; proc cumplir = lambda (dict<string, int> e) { return set-dict(e, \"Juan\", (ref-dict(e, \"Juan\") + 1)); } } PROGRAM { proc main () { return BLOCK { cumplir(d); print(d); ref-dict(d, \"Juan\"); }; } }")))
 (display "\n")
 
 ; P129 - Claves de tipo int, un diccionario adentro de un if y un diccionario
@@ -6227,11 +6290,12 @@ PROGRAM {
 
 ; X06 - Mas argumentos de los que espera el procedimiento.         [INVOCACION DE PROCEDIMIENTOS]
 ; Resultado: aplicar-procedimiento: El procedimiento espera 1 argumentos y recibio 2
-(evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return evaluar doble (1, 2) finEval; } }"))
+(evaluar-programa (scan&parse "GLOBALS { proc doble = lambda (int x) { return (x * 2); } } PROGRAM { proc main () { return doble(1, 2); } }"))
 
 ; X07 - Invocar algo que no es un procedimiento.                   [INVOCACION DE PROCEDIMIENTOS]
-; Resultado: evaluar-expresion: No se puede invocar porque no es un procedimiento: 5
-(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return evaluar 5 (2) finEval; } }"))
+; La variable a vale 5, asi que a(2) no se puede hacer.
+; Resultado: evaluar-invocaciones: No se puede invocar porque no es un procedimiento: 5
+(evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return a(2); } }"))
 
 ; X08 - proc exige un lambda; ahora lo revisa el parser.           [PROCEDIMIENTOS]
 ; Resultado: parsing: at line 1: looking for "lambda", found numero 5 in production ...
@@ -6245,7 +6309,7 @@ PROGRAM {
 ; Despues del primer proc solo pueden venir mas proc, porque todos forman un
 ; solo grupo, como en un letrec. Aqui int x queda en medio de dos proc.
 ; Resultado: parsing: at line 1: nonterminal <arbno...> can't begin with ... "int"
-(evaluar-programa (scan&parse "GLOBALS { proc usar_b = lambda (int n) { return evaluar b (n) finEval; } int x = 1; proc b = lambda (int n) { return (n * 2); } } PROGRAM { proc main () { return evaluar usar_b (3) finEval; } }"))
+(evaluar-programa (scan&parse "GLOBALS { proc usar_b = lambda (int n) { return b(n); } int x = 1; proc b = lambda (int n) { return (n * 2); } } PROGRAM { proc main () { return usar_b(3); } }"))
 
 ; X11 - PROGRAM sin la funcion principal main.                     [PROGRAMA]
 ; El parser esperaba la palabra proc despues de PROGRAM {.
@@ -6283,7 +6347,7 @@ PROGRAM {
 
 ; X19 - Un parametro tambien valida su tipo al modificarlo.          [ASIGNACION] [TIPOS] [PROCEDIMIENTOS]
 ; Resultado: validar-tipo: La variable x es int y no puede guardar "hola"
-(evaluar-programa (scan&parse "GLOBALS { proc p = lambda (int x) { return set x -> \"hola\"; } } PROGRAM { proc main () { return evaluar p (1) finEval; } }"))
+(evaluar-programa (scan&parse "GLOBALS { proc p = lambda (int x) { return set x -> \"hola\"; } } PROGRAM { proc main () { return p(1); } }"))
 
 ; X20 - BLOCK sin ninguna expresion: el enunciado pide minimo una.  [BLOCK]
 ; La gramatica exige una expresion despues de BLOCK {, asi que lo revisa el parser.
