@@ -110,7 +110,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  diccionario, cambiar-pares-diccionario!,
 ;;                                  revisar-diccionario, buscar-par, poner-par,
 ;;                                  armar-pares, revisar-par-diccionario,
-;;                                  mostrar-pares (escribe {Juan: 25, Ana: 30})
+;;                                  mostrar-pares (escribe {Juan: 25, Ana: 30}),
+;;                                  ambiente-inicial (keys y values)
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-factor
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
@@ -589,8 +590,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-vector?>
 ;;                    ::= <primitiva-make-vector>
 ;;                    ::= <primitiva-diccionario?>
-;;                    ::= <primitiva-keys>
-;;                    ::= <primitiva-values>
 ;;                    ::= <primitiva-keys-dict>
 ;;                    ::= <primitiva-values-dict>
 ;;
@@ -619,10 +618,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-make-vector> ::= make-vector
 ;;
 ;; <primitiva-diccionario?> ::= dict?
-;;
-;; <primitiva-keys> ::= keys
-;;
-;; <primitiva-values> ::= values
 ;;
 ;; <primitiva-keys-dict> ::= keys-dict
 ;;
@@ -1446,15 +1441,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; dict?(x): True si el valor es un diccionario. Ejemplo:  dict?(d)
     (primitiva-unaria ("dict?") primitiva-diccionario?)
 
-    ; keys(dic): la lista de las claves. Ejemplo:  keys(d)
-    (primitiva-unaria ("keys") primitiva-keys)
-
-    ; values(dic): la lista de los valores. Ejemplo:  values(d)
-    (primitiva-unaria ("values") primitiva-values)
-
-    ; keys-dict y values-dict: los nombres con los que las llama la seccion
-    ; 2.2.1 del enunciado; hacen lo mismo que keys y values.
-    ; Ejemplo:  keys-dict(d)    values-dict(d)
+    ; keys-dict(dic) y values-dict(dic): la lista de las claves y la de los
+    ; valores, con los nombres de la seccion 2.2.1 del enunciado.
+    ; keys(dic) y values(dic) del adendo 6 no son palabras de la gramatica,
+    ; porque el enunciado tambien usa values como nombre de una variable
+    ; (vector<float> values = [1.0, 2.5, 3.8]; en la pag. 2) y sllgen no deja
+    ; que una palabra sea a la vez reservada e identificador. Son dos
+    ; procedimientos que ya estan en el ambiente-inicial y llaman a keys-dict y
+    ; values-dict (ver AMBIENTE INICIAL).
+    ; Ejemplo:  keys-dict(d)    values-dict(d)    keys(d)    values(d)
     (primitiva-unaria ("keys-dict") primitiva-keys-dict)
     (primitiva-unaria ("values-dict") primitiva-values-dict)
 
@@ -2603,23 +2598,18 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: dict?(create-dict()) da #t y dict?(42) da #f.
       (primitiva-diccionario? () (diccionario? valor))
 
-      ; keys(dic): "Retorna una lista con todas las claves almacenadas en el
+      ; keys-dict(dic): "Retorna una lista de todas las claves en el
       ; diccionario". map con car saca la clave de cada par, en el orden en que
-      ; se agregaron.
-      ; Ejemplo: keys({"Juan": 25, "Ana": 30}) da ("Juan" "Ana").
-      (primitiva-keys () (map car (pares-diccionario (revisar-diccionario 'keys valor))))
-
-      ; values(dic): "Retorna una lista con todos los valores almacenados en el
-      ; diccionario, conservando el orden correspondiente a las claves". cadr es
-      ; la funcion de Racket que saca el segundo elemento de una lista: aqui el
-      ; valor de cada par.
-      ; Ejemplo: values({"Juan": 25, "Ana": 30}) da (25 30).
-      (primitiva-values () (map cadr (pares-diccionario (revisar-diccionario 'values valor))))
-
-      ; keys-dict y values-dict: los mismos keys y values, con los nombres de la
-      ; seccion 2.2.1 del enunciado.
+      ; se agregaron. keys(dic) del adendo 6 llama a esta primitiva (ver
+      ; AMBIENTE INICIAL).
+      ; Ejemplo: keys-dict({"Juan": 25, "Ana": 30}) da ("Juan" "Ana").
       (primitiva-keys-dict () (map car (pares-diccionario (revisar-diccionario 'keys-dict valor))))
 
+      ; values-dict(dic): "Retorna una lista de todos los valores en el
+      ; diccionario", en el orden de las claves. cadr es la funcion de Racket
+      ; que saca el segundo elemento de una lista: aqui el valor de cada par.
+      ; values(dic) del adendo 6 llama a esta primitiva (ver AMBIENTE INICIAL).
+      ; Ejemplo: values-dict({"Juan": 25, "Ana": 30}) da (25 30).
       (primitiva-values-dict () (map cadr (pares-diccionario (revisar-diccionario 'values-dict valor))))
 
       )
@@ -2640,7 +2630,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; Revisa que un valor sea un diccionario; si lo es lo devuelve y si no lanza un
 ; error con el nombre de la primitiva.
-; Ejemplo: (revisar-diccionario 'keys 5) da error.
+; Ejemplo: (revisar-diccionario 'keys-dict 5) da error.
 (define revisar-diccionario
 
   (lambda (primitiva valor)
@@ -6233,11 +6223,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;  PROGRAMA: EVALUAR PROGRAMAS
 ;; ============================================================================
 
-; Ambiente con el que arranca todo programa: vacio, sin ninguna variable.
-; Ejemplo: las variables de GLOBALS se van poniendo encima de este ambiente.
-(define ambiente-inicial (vacio))
-
-
 ; Evalua UNA declaracion de un bloque (GLOBALS o LOCALS) y guarda su valor en
 ; la casilla que ya le reservo extender-ambiente-recursivo, que esta en la
 ; posicion de la declaracion dentro del bloque. La casilla se llena con
@@ -6491,6 +6476,36 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+;; ---------------------------- AMBIENTE INICIAL ---------------------------
+
+; Ambiente con el que arranca todo programa, como el init-env de clase, que
+; ya traia unas variables. Aqui trae dos procedimientos, keys y values, que
+; son keys(dic) y values(dic) del adendo 6. No son palabras de la gramatica
+; porque el enunciado tambien usa values como nombre de variable
+; (vector<float> values = [1.0, 2.5, 3.8]; en la pag. 2), asi que se escriben
+; en LogicFusion y llaman a las primitivas keys-dict y values-dict.
+; Como GLOBALS se pone encima de este ambiente, una variable de GLOBALS o de
+; LOCALS que se llame values tapa a este procedimiento, como cualquier
+; variable de afuera.
+; El parametro es void porque keys-dict y values-dict ya revisan que llegue
+; un diccionario (con revisar-diccionario).
+; cases saca las declaraciones del programa que arma scan&parse, y
+; ambiente-de-declaraciones las pone sobre el ambiente vacio.
+; Ejemplo: keys({"Juan": 25}) busca keys aqui y da ("Juan").
+(define ambiente-inicial
+
+  (cases programa
+    (scan&parse "GLOBALS { proc keys = lambda (void dic) { return keys-dict(dic) } proc values = lambda (void dic) { return values-dict(dic) } } PROGRAM { proc main () { return 0 } }")
+
+    ; Solo se usan las declaraciones; el main no se evalua.
+    (un-programa (declaraciones cuerpo)
+                 (ambiente-de-declaraciones declaraciones (vacio)))
+
+    )
+
+  )
+
+
 ;; ------------------------------- PROGRAMA --------------------------------
 
 ; Punto de entrada: arma el ambiente de GLOBALS y evalua lo que devuelve main.
@@ -6555,9 +6570,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; y E18 y resto-lista en E59), 1 de <clausula> (una-clausula, en E52 y E53),
 ;; 2 de <literal> (literal-positivo y literal-negativo, en E52), 2 de
 ;; <primitiva-aditiva> (E26-E27), 2 de <primitiva-multiplicativa> (E28-E29),
-;; 6 de <primitiva-relacional> (E31-E36), 17 de <primitiva-unaria>
+;; 6 de <primitiva-relacional> (E31-E36), 15 de <primitiva-unaria>
 ;; (primitiva-solve en E55, las de listas en E61-E65, las de vectores en
-;; E70-E71 y las de diccionarios en E79-E83), 9 de <primitiva-dos-argumentos>
+;; E70-E71 y las de diccionarios en E79 y E82-E83), 9 de <primitiva-dos-argumentos>
 ;; (primitiva-concatenar en E30, E66-E68, E72-E74 y E84-E85) y 4 de
 ;; <primitiva-tres-argumentos> (E75-E76 y E86-E87), 3 de <instruccion>
 ;; (instruccion-while en E49, instruccion-for en E50 e instruccion-expresion
@@ -7052,11 +7067,14 @@ PROGRAM {
 (display (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return dict?(d); } }"))
 (display "\n")
 
-; E80 - <primitiva-unaria> -> primitiva-keys                       [DICCIONARIOS]
+; E80 - keys(d) del adendo 6: ya no es una primitiva de la gramatica
+; sino una invocacion (exp-variable) del procedimiento keys que esta en el
+; ambiente-inicial.                                                 [DICCIONARIOS]
 (display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return keys(d); } }"))
 (display "\n")
 
-; E81 - <primitiva-unaria> -> primitiva-values                     [DICCIONARIOS]
+; E81 - values(d) del adendo 6: tambien es una invocacion del
+; procedimiento values del ambiente-inicial.                         [DICCIONARIOS]
 (display (scan&parse "GLOBALS { dict<string, int> d = {\"a\": 1}; } PROGRAM { proc main () { return values(d); } }"))
 (display "\n")
 
@@ -8463,6 +8481,40 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS {\n   int a = 10;\n   float pi = 3.1415;\n   string nombre = \"Robinson\";\n   bool docente? = True;\n   void sinTipo = 5;\n   list<int> nums1 = (1, 2, 3);\n   list<float> nums2 = (1.5, 2.3, 3.8);\n   vector<int> nums3 = [1, 2, 3];\n   vector<float> nums4 = [1.5, 2.3, 3.8];\n   const int valor = 10;\n   const float valor2 = 20;\n   dict<string, int> edades = {\"Juan\": 25,\n       \"Ana\": 30};\n   dict<string, void> datos = {\"Nombre\": \"\n       Juan\", \"Edad\": 40, \"Casado\": True};\n\n   proc square = lambda (int x) {\n      return x * x;\n   }\n\n} PROGRAM{\n\n   proc main() {\n      return square(a);\n   }\n}")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  values Y keys COMO NOMBRES
+;; ---------------------------------------------------------------------------
+;; El enunciado usa values como nombre de una variable
+;; (vector<float> values = [1.0, 2.5, 3.8]; en la pag. 2) y tambien keys(dic)
+;; y values(dic) como operaciones de los diccionarios (adendo 6). keys y
+;; values son procedimientos del ambiente-inicial, asi que una declaracion
+;; con ese nombre los tapa, como cualquier variable de afuera.
+
+; P176 - El ejemplo de la pag. 2 con values como nombre de un vector, y una
+; list, un int de LOCALS y un parametro que se llaman keys o values. [DICCIONARIOS] [VECTORES] [VARIABLES]
+; Resultado: escribe [1.0, 2.5, 3.8] y da 2.5,  a,  escribe (1) y da 8,
+; 42  y despues 5
+(display (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0, 2.5, 3.8]; } PROGRAM { proc main () { return BLOCK { print(values); ref-vector(values, 1); }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { list<string> keys = (\"a\", \"b\"); } PROGRAM { proc main () { return head(keys); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = {\"x\": 1}; } PROGRAM { proc main () { return BLOCK { print(values(d)); LOCALS { int values = 7; } { values + 1; }; }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc f = lambda (int values) { return values * 2; } } PROGRAM { proc main () { return f(21); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int values = 1; } PROGRAM { proc main () { return BLOCK { values -> values + 4; values; }; } }")))
+(display "\n")
+
+; P177 - keys(d) y values(d) del adendo 6 siguen funcionando: con set-dict,
+; dentro de un proc, y con values-dict cuando values es un vector.   [DICCIONARIOS]
+; Resultado: escribe (edad peso) y da (34 70),  (a b)  y despues (5)
+(display (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = create-dict(); } PROGRAM { proc main () { return BLOCK { set-dict(d, \"edad\", 34); set-dict(d, \"peso\", 70); print(keys(d)); values(d); }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { proc claves = lambda (dict<string, int> d) { return keys(d); } } PROGRAM { proc main () { return claves({\"a\": 1, \"b\": 2}); } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0]; dict<string, int> d = {\"x\": 5}; } PROGRAM { proc main () { return values-dict(d); } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -8714,7 +8766,8 @@ PROGRAM {
 (evaluar-programa (scan&parse "GLOBALS { dict<string, int> d = make-dict((\"a\", \"b\"), make-list(1, empty)); } PROGRAM { proc main () { return d; } }"))
 
 ; X58 - Las primitivas de diccionarios solo reciben diccionarios.   [DICCIONARIOS]
-; Resultado: keys: Debe recibir un diccionario y recibio (1 2)
+; keys llama a keys-dict, asi que el error sale con ese nombre.
+; Resultado: keys-dict: Debe recibir un diccionario y recibio (1 2)
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return keys((1, 2)); } }"))
 
 ; X59 - Un argumento cadena para un parametro int.                 [INVOCACION DE PROCEDIMIENTOS] [TIPOS]
@@ -8859,5 +8912,10 @@ PROGRAM {
 ; una variable: no se puede usar antes de su declaracion.            [PROCEDIMIENTOS] [VARIABLES]
 ; Resultado: apply-env: Error, la variable no existe: g
 (evaluar-programa (scan&parse "GLOBALS { int r = g(1); proc g = f; proc f = lambda (int x) { return x; } } PROGRAM { proc main () { return r; } }"))
+
+; X91 - Si una variable se llama values, en ese bloque values ya no es la
+; operacion del diccionario: se usa values-dict.                   [DICCIONARIOS]
+; Resultado: evaluar-invocaciones: No se puede invocar porque no es un procedimiento: ...
+(evaluar-programa (scan&parse "GLOBALS { vector<float> values = [1.0]; dict<string, int> d = {\"x\": 5}; } PROGRAM { proc main () { return values(d); } }"))
 
 |#

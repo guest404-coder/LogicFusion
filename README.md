@@ -787,6 +787,30 @@ GLOBALS {
   error de tipo en vez del de parsing, y la prueba que hacía `f -> 5` ahora
   da error. Las demás pruebas dan los mismos resultados
 
+`values` y `keys` se pueden usar como nombres, como en el enunciado
+(pág. 2): `vector<float> values = [1.0, 2.5, 3.8];`, y `keys(dic)` y
+`values(dic)` del adendo 6 siguen funcionando:
+
+- antes `keys` y `values` eran palabras reservadas, porque eran primitivas
+  de la gramática, y `vector<float> values = ...` daba error de parsing.
+  SLLGEN no deja que una palabra sea a la vez reservada e identificador
+- en la gramática se quitaron `primitiva-keys` y `primitiva-values`; quedan
+  `keys-dict` y `values-dict`, los nombres de la sección 2.2.1
+- en la semántica, `ambiente-inicial` ya no es vacío: como el `init-env` de
+  clase, trae dos procedimientos escritos en LogicFusion,
+  `proc keys = lambda (void dic) { return keys-dict(dic) }` y lo mismo con
+  `values`, armados con `scan&parse` y `ambiente-de-declaraciones`. Así
+  `keys(d)` es una invocación normal. Como `GLOBALS` va encima de ese
+  ambiente, una variable, un parámetro o una declaración de `LOCALS` que se
+  llame `values` lo tapa, como cualquier variable de afuera
+- la prueba `P176` (el vector `values` de la pág. 2, una `list` llamada
+  `keys`, un `int values` de `LOCALS`, un parámetro `values` y `values ->`),
+  la prueba `P177` (`keys(d)` y `values(d)` con `set-dict`, dentro de un
+  `proc` y `values-dict` cuando `values` es un vector) y el caso de error
+  `X91` (`values(d)` cuando `values` es un vector). `X58` ahora dice
+  `keys-dict` en el error, y un `closure` que se muestra completo incluye el
+  ambiente inicial. Las demás pruebas dan los mismos resultados
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1113,7 +1137,9 @@ LogicFusion son estructuras que almacenan pares (clave, valor). Cada clave es
   específicos"* a partir de una lista de claves y una de valores
 - las primitivas `dict?`, `keys` y `values` (y también `keys-dict` y
   `values-dict`, los nombres de la sección 2.2.1), `ref-dict` y `make-dict`
-  (dos argumentos), y `set-dict` y `append-dict` (tres argumentos)
+  (dos argumentos), y `set-dict` y `append-dict` (tres argumentos). Después
+  `keys` y `values` dejaron de ser palabras de la gramática y pasaron al
+  `ambiente-inicial` (ver la sección de Igino)
 - cada primitiva hace lo del adendo: `ref-dict` da el valor de una clave y
   error si no existe; `set-dict` inserta un par nuevo o cambia el valor de
   una clave existente (`poner-par`); `append-dict` agrega un par nuevo y da
@@ -1317,7 +1343,7 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 2. Abrir `proyecto.rkt`.
 3. Presionar **Run**. En la ventana de abajo aparecen primero los 105 ejemplos
    de `scan&parse`, por lo menos uno por cada producción de la gramática, y
-   después los resultados de las 175 pruebas de la semántica. Para ver además los
+   después los resultados de las 177 pruebas de la semántica. Para ver además los
    constructores que SLLGEN generó, escribir `(mostrar-los-tipos)` en esa
    misma ventana.
 4. Para probar la semántica que ya existe, escribir en esa misma ventana:
@@ -1531,6 +1557,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Ramas del `if` y del `switch` con varias expresiones | `P167`–`P170` | los tres ejemplos del adendo (pág. 10) tal cual (dan `Mayor de edad`, `Adolescente` y `Detente`), una rama con `print` y un valor con y sin `;` al final, que solo se ejecuta la rama escogida, una asignación dentro de una rama, un `if` al final de una rama, y `case` y `default` con varias expresiones |
 | Condiciones numéricas | `P171` | `if (0)` e `if (0.0)` van al `else`, un negativo es verdadero, una resta que da `0` es falsa, una comparación de cadenas da `True` y un `while (c)` que termina cuando `c` llega a `0` |
 | `proc` como tipo de dato | `P172`–`P175` | `proc g = f;` con `f` escrito antes o después, con y sin `;`, `proc sumar10 = sumador(10);`, parámetros `proc` (uno, dos y un `lambda` escrito en la llamada), `f -> g`, una `list<proc>`, `proc g = f;` en `LOCALS`, `const proc` y el ejemplo de `GLOBALS` de la pág. 2 tal cual (da `100`) |
+| `values` y `keys` como nombres | `P176`–`P177` | `vector<float> values = [1.0, 2.5, 3.8];` de la pág. 2 (escribe el vector y da `2.5`), una `list` llamada `keys`, un `int values` de `LOCALS`, un parámetro `values`, `values -> values + 4`, y `keys(d)` y `values(d)` del adendo con `set-dict`, dentro de un `proc` y junto a un vector `values` (con `values-dict`) |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1543,15 +1570,16 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 
 Los programas de las pruebas usan `proc main () { return ...; }`, menos
 `P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 295 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 306 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
 `P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166` y `P168`–`P170` usan `print` y ese texto
+`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166`, `P168`–`P170`, `P176` y `P177` usan `print` y ese texto
 también aparece en pantalla, `P86`, `P162`, `P168` y `P169` muestran dos
 resultados, `P167`, `P170`, `P172` y `P173` muestran tres, `P174` muestra
-cuatro y `P171` muestra seis.
+cuatro, `P177` muestra cuatro (con lo que escribe `print`), `P176` muestra siete
+y `P171` muestra seis.
 
-Los casos de error `X01`–`X90` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X91` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1612,7 +1640,7 @@ ventana de abajo después de presionar **Run**:
 | `X55` | `{"Juan": 25, "Juan": 30}`: las claves deben ser únicas |
 | `X56` | `dict<string, int> edades = {"Juan": "veinte"}`: un valor no es `int` |
 | `X57` | `make-dict(("a", "b"), make-list(1, empty))`: las listas deben tener el mismo tamaño |
-| `X58` | `keys((1, 2))`: una lista no es un diccionario |
+| `X58` | `keys((1, 2))`: una lista no es un diccionario (el error sale como `keys-dict`, porque `keys` la llama) |
 | `X59` | `doble("hola")` con `doble = lambda (int x)`: el argumento no es `int` |
 | `X60` | `doble(2.5)`: un flotante tampoco es `int` |
 | `X61` | `sumar(("a", "b"))` con un parámetro `list<int>` |
@@ -1645,6 +1673,7 @@ ventana de abajo después de presionar **Run**:
 | `X88` | `aplicar(5, 4)` con `lambda (proc h, int y)`: un parámetro `proc` necesita un procedimiento |
 | `X89` | `f -> 5` con `proc f`: una variable `proc` solo guarda procedimientos |
 | `X90` | `int r = g(1); proc g = f;`: un `proc` sin `lambda` se llena en orden, como una variable |
+| `X91` | `values(d)` cuando `values` es un vector: ese nombre ya no es la operación del diccionario (se usa `values-dict`) |
 
 ## Estado actual
 
@@ -1662,7 +1691,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Tipos compuestos | `list<T>`, `vector<T>` y `dict<T,U>`, que se pueden anidar: `list<list<int>>` |
 | Operaciones | con el operador en la mitad y sin paréntesis obligatorios, como en el enunciado: `count + 1`, `n - 1`, `base * height / 2`, `count <= max_num`; precedencia en la gramática (`exp-operacion`, `una-suma`, `un-producto`) y paréntesis para agrupar: `(2 + 3) * 4` |
 | Primitivas binarias | `+` `-` `*` `/` `==` `!=` `>` `<` `>=` `<=`, y el menos unario `-x` |
-| Primitivas unarias | `add1` `sub1` `longitud` `neg` `solve` `empty?` `list?` `head` `tail` `length` `vector?` `make-vector` `dict?` `keys` `values` `keys-dict` `values-dict` |
+| Primitivas unarias | `add1` `sub1` `longitud` `neg` `solve` `empty?` `list?` `head` `tail` `length` `vector?` `make-vector` `dict?` `keys-dict` `values-dict`; `keys` y `values` son procedimientos del `ambiente-inicial` que llaman a `keys-dict` y `values-dict` |
 | Primitivas de dos argumentos | `make-list` `append` `ref-list` `ref-vector` `append-vector` `delete-val-vector` `ref-dict` `make-dict` `concatenar` |
 | Primitivas de tres argumentos | `set-vector` `insert-val-vector` `set-dict` `append-dict` |
 | Listas | el literal `(1, 2, 3)` (de dos o más elementos; `(5)` es el `5` agrupado) y la lista vacía `empty` |
@@ -1675,7 +1704,7 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
 | Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 100 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 98 producciones |
 
 ### Semántica implementada
 
@@ -1689,7 +1718,7 @@ Lo que ya **funciona** del intérprete:
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, los demás números y `True` son verdaderos, y cualquier otro valor da error porque la condición debe ser numérica |
 | Operaciones y precedencia | `evaluar-expresion` (relacionales), `evaluar-suma` (`+ -`) y `evaluar-producto` (`* /`), cada nivel con `evaluar-operaciones`, de izquierda a derecha; el menos unario cambia el signo de un número |
 | Primitivas binarias | `aplicar-primitiva-aditiva` (`+ -`), `aplicar-primitiva-multiplicativa` (`* /`) y `aplicar-primitiva-relacional` (`== != > < >= <=`); los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1) |
-| Primitivas unarias | `aplicar-primitiva-unaria` con las diecisiete primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys`, `values`, `keys-dict` y `values-dict` |
+| Primitivas unarias | `aplicar-primitiva-unaria` con las quince primitivas: `add1`, `sub1`, `longitud`, `neg`, `solve`, `empty?`, `list?`, `head`, `tail`, `length`, `vector?`, `make-vector`, `dict?`, `keys-dict` y `values-dict` |
 | Diccionarios | el literal `{"Juan": 25}` y `make-dict` arman la lista de pares `(clave valor)` con claves únicas (`armar-pares`); al guardarlo en `dict<T,U>` se guardan `T` y `U`; `ref-dict` busca una clave (`buscar-par`), `set-dict` inserta o cambia (`poner-par`), `append-dict` agrega uno nuevo, todos revisan los tipos, y `keys` y `values` dan las listas en el mismo orden; son mutables y `print` los muestra como `{Juan: 25, Ana: 30}` |
 | Vectores | el literal `[1, 2, 3]` crea un `vector-lf` con sus elementos en un vector de Racket, guardado en una casilla; al guardarlo en `vector<T>` se guarda `T` y `make-vector` llena sus posiciones con el valor inicial de `T`; `ref-vector` y `set-vector` leen y escriben la posición directamente, mientras que `append-vector`, `delete-val-vector` e `insert-val-vector` cambian el tamaño y dejan un vector nuevo en la casilla; todas revisan la posición y el tipo, y `print` los muestra como `[10, 20, 30]` |
 | Listas | el literal `(1, 2, 3)` da una lista de Racket (cada elemento evaluado con `map`), `empty` da `'()`, y `aplicar-primitiva-dos-argumentos` hace `make-list` (`cons`), `append` y `ref-list` (`list-ref`, con error fuera de rango); `make-list` y `append` revisan que los elementos sean del mismo tipo (`revisar-make-list` y `revisar-append`, con el tipo con que se declaró la variable, que da `tipo-declarado-lista`, o si no es una variable con el que da `tipo-de-elementos`), así que una `list<void>` no se revisa; `head` y `tail` dan error con la lista vacía; son inmutables |
@@ -1716,7 +1745,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola |
-| Pruebas | 175 pruebas y 90 casos de error que cubren toda la semántica anterior |
+| Pruebas | 177 pruebas y 91 casos de error que cubren toda la semántica anterior |
 
 ### Limitaciones conocidas
 
