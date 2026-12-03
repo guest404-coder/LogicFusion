@@ -116,7 +116,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
 ;;                                  evaluar-factor
 ;;   CONDICIONALES ................ gramatica (rama: bloque de expresiones),
-;;                                  valor-verdadero?, evaluar-rama,
+;;                                  valor-verdadero? (error si la condicion no
+;;                                  es numerica), describir-valor, evaluar-rama,
 ;;                                  evaluar-factor
 ;;   PROCEDIMIENTOS ............... gramatica, procval, evaluar-factor,
 ;;                                  evaluar-programa
@@ -2064,8 +2065,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;  CONDICIONALES: VALOR DE VERDAD
 ;; ============================================================================
 
-; Dice si un valor cuenta como verdadero o como falso en una condicion del if.
-; Ejemplo: en if (4 - 4) { 1 } else { 2 } la resta da 0, que es falso.
+; Dice si un valor cuenta como verdadero o como falso en una condicion del if,
+; del while y del for. El adendo 8 dice que "las condiciones utilizan
+; representacion numerica: el valor 0 se interpreta como falso y cualquier
+; otro valor como verdadero. La expresion condicional debe tener un resultado
+; numerico". True y False son el resultado de las comparaciones y valen como
+; numeros (False es el 0), asi que tambien sirven. Una cadena, una lista, un
+; vector o cualquier otro valor da error.
+; Ejemplo: en if (4 - 4) { 1 } else { 2 } la resta da 0, que es falso, y en
+;   if ("hola") { 1 } else { 2 } da error.
 (define valor-verdadero?
 
   ; Recibe el valor que ya devolvio la condicion.
@@ -2083,9 +2091,60 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: (valor-verdadero? 0) da #f y (valor-verdadero? 7) da #t.
       [(number? x) (not (zero? x))]
 
-      ; Cualquier otra cosa, como una cadena, es verdadera.
-      ; Ejemplo: (valor-verdadero? "FLP") da #t.
-      [else #t]
+      ; Cualquier otra cosa, como una cadena o una lista, no es un resultado
+      ; numerico: se da error, como pide el enunciado.
+      ; Ejemplo: (valor-verdadero? "FLP") da error y (valor-verdadero? '(1 2))
+      ;   tambien.
+      [else (eopl:error 'valor-verdadero?
+                        "La condicion debe dar un numero o un booleano, pero dio ~a"
+                        (describir-valor x))]
+
+      )
+
+    )
+
+  )
+
+
+; Dice con palabras que clase de valor es, para los mensajes de error. Un
+; vector, un diccionario o un procedimiento se guardan como estructuras
+; grandes, asi que de esos solo se dice la clase. string-append es la funcion
+; de Racket que pega varias cadenas en una sola.
+; Ejemplo: (describir-valor "hola") da "una cadena: \"hola\"" y
+;   (describir-valor (crear-vector '(1 2))) da "un vector".
+(define describir-valor
+
+  ; Recibe el valor que no sirvio.
+  ; Ejemplo: valor = "hola".
+  (lambda (valor)
+
+    ; Revisamos que clase de valor es.
+    (cond
+
+      ; Una cadena se muestra con sus comillas.
+      ; Ejemplo: "a" da una cadena: "a".
+      [(string? valor) (string-append "una cadena: \"" valor "\"")]
+
+      ; Ejemplo: empty da una lista vacia.
+      [(null? valor) "una lista vacia"]
+
+      ; Ejemplo: (1, 2) da una lista.
+      [(list? valor) "una lista"]
+
+      ; Ejemplo: [1, 2] da un vector.
+      [(vector-lf? valor) "un vector"]
+
+      ; Ejemplo: {"a": 1} da un diccionario.
+      [(diccionario? valor) "un diccionario"]
+
+      ; Ejemplo: un proc o un lambda da un procedimiento.
+      [(procval? valor) "un procedimiento"]
+
+      ; Ejemplo: FNC 1 ((1)) da una instancia SAT.
+      [(instancia-sat? valor) "una instancia SAT"]
+
+      ; Cualquier otro valor.
+      [else "un valor que no es numero"]
 
       )
 
@@ -2312,8 +2371,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: longitud("hola") da 4 y longitud("") da 0.
       (primitiva-longitud () (string-length valor))
 
-      ; neg: invierte el valor de verdad, usando la regla de valor-verdadero?.
-      ; Ejemplo: neg(True) da #f, neg(False) da #t y neg(0) da #t.
+      ; neg: invierte el valor de verdad, usando la regla de valor-verdadero?,
+      ; asi que tambien necesita un numero o un booleano.
+      ; Ejemplo: neg(True) da #f, neg(False) da #t, neg(0) da #t y neg("a")
+      ;   da error.
       (primitiva-negacion () (not (valor-verdadero? valor)))
 
       ; solve: resuelve la instancia SAT con resolver-sat. Como pide el
@@ -8145,6 +8206,30 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { string c = \"azul\"; } PROGRAM { proc main () { return switch c { case \"rojo\": { \"Detente\" } default: { print(\"sin caso\"); \"Color desconocido\" } }; } }")))
 (display "\n")
 
+;; ---------------------------------------------------------------------------
+;;  CONDICIONES NUMERICAS
+;; ---------------------------------------------------------------------------
+;; El adendo 8 dice que "La expresion condicional debe tener un resultado
+;; numerico": 0 es falso y cualquier otro numero es verdadero. True y False
+;; (lo que dan las comparaciones) tambien sirven. Otro valor da error (X84-X87).
+
+; P171 - Condiciones con numeros y booleanos: 0 y 0.0 son falsos, un
+; negativo es verdadero, una resta que da 0 es falsa, y un while cuya
+; condicion es un numero termina cuando llega a 0.                   [CONDICIONALES] [WHILE]
+; Resultado: 2,  2,  1,  2,  1  y despues 0
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (0) { 1 } else { 2 }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (0.0) { 1 } else { 2 }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (-3) { 1 } else { 2 }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (4 - 4) { 1 } else { 2 }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (\"a\" == \"a\") { 1 } else { 2 }; } }")))
+(display "\n")
+(display (evaluar-programa (scan&parse "GLOBALS { int c = 3; } PROGRAM { proc main () { return BLOCK { while (c) { c -> c - 1; } c; }; } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -8508,5 +8593,24 @@ PROGRAM {
 ; X83 - Las expresiones de una rama se separan con un solo ";".      [CONDICIONALES] [SWITCH]
 ; Resultado: parsing: at line 1: nonterminal <despues-de-punto-y-coma> can't begin with literal-string... ";"
 (evaluar-programa (scan&parse "GLOBALS { int n = 1; } PROGRAM { proc main () { return switch n { case 1: { 1;; } default: { 0 } }; } }"))
+
+; X84 - La condicion del if debe ser numerica: una cadena da error.  [CONDICIONALES]
+; Resultado: valor-verdadero?: La condicion debe dar un numero o un booleano, pero dio una cadena: "hola"
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if (\"hola\") { 1 } else { 2 }; } }"))
+
+; X85 - Lo mismo en el while: antes while ("a") se quedaba en un ciclo
+; infinito, ahora da error en la primera vuelta.                    [WHILE]
+; Resultado: valor-verdadero?: La condicion debe dar un numero o un booleano, pero dio una cadena: "a"
+(evaluar-programa (scan&parse "GLOBALS { int c = 0; } PROGRAM { proc main () { return BLOCK { while (\"a\") { c -> c + 1; } c; }; } }"))
+
+; X86 - Una lista tampoco es una condicion.                         [CONDICIONALES] [LISTAS]
+; Resultado: valor-verdadero?: La condicion debe dar un numero o un booleano, pero dio una lista
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return if ((1, 2)) { 1 } else { 2 }; } }"))
+
+; X87 - Lo mismo en el for y en el if del cuerpo de un proc.          [FOR] [RETURN]
+; Resultado: valor-verdadero?: La condicion debe dar un numero o un booleano, pero dio un vector
+(evaluar-programa (scan&parse "GLOBALS { int i = 0; vector<int> v = [1, 2]; } PROGRAM { proc main () { return BLOCK { for (i -> 1; v; i -> i + 1) { print(i); } i; }; } }"))
+; Resultado: valor-verdadero?: La condicion debe dar un numero o un booleano, pero dio una cadena: "a"
+(evaluar-programa (scan&parse "GLOBALS { proc f = lambda (string s) { if (s) { return 1; } else { return 0; } } } PROGRAM { proc main () { return f(\"a\"); } }"))
 
 |#
