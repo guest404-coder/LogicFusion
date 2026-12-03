@@ -11,7 +11,7 @@
 
 #|
 
-
+Igino Valencia Mateus
 
 Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaje
 
@@ -80,7 +80,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   SWITCH ....................... gramatica, evaluar-expresion, evaluar-switch
 ;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula y tipo sat),
 ;;                                  instancia-sat, clausula->literales,
-;;                                  evaluar-expresion, validar-tipo
+;;                                  evaluar-expresion, validar-tipo,
+;;                                  validar-instancia-sat (validaciones),
+;;                                  resolver-sat y buscar-asignacion (solve),
+;;                                  aplicar-primitiva-unaria (primitiva-solve)
 ;;   INTERPRETADOR ................ interpretador
 ;;
 ;; ----------------------------------------------------------------------------
@@ -128,8 +131,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * FNC <entero> ( <clausula> (and <clausula>)* )   YA EN LA GRAMATICA (exp-fnc)
 ;;   * <clausula> ::= ( <literal> (or <literal>)* )   YA EN LA GRAMATICA (una-clausula)
 ;;   * estructura propia (instancia-sat) y tipo sat   YA HECHOS
-;;   * faltan las validaciones (n positivo, literales entre 1 y n)
-;;   * solve(<exp>)
+;;   * validaciones (n positivo, literales entre 1 y n)   YA HECHAS
+;;   * solve(<exp>) y su error con valores que no son SAT   YA HECHOS
+;;     (primitiva-solve)
 ;;
 ;; Primitivas nuevas
 ;;   * de listas: empty?, empty, make-list, list?, head, tail, append,
@@ -333,6 +337,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-sub1>
 ;;                    ::= <primitiva-longitud>
 ;;                    ::= <primitiva-negacion>
+;;                    ::= <primitiva-solve>
 ;;
 ;; <primitiva-add1> ::= add1
 ;;
@@ -341,6 +346,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <primitiva-longitud> ::= longitud
 ;;
 ;; <primitiva-negacion> ::= neg
+;;
+;; <primitiva-solve> ::= solve
 ;;
 ;;
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
@@ -746,6 +753,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
     ; neg invierte un booleano: True pasa a False y al reves. Ejemplo: neg(activo)
     (primitiva-unaria ("neg") primitiva-negacion)
+
+    ; solve resuelve una instancia SAT. El enunciado la llama "una operacion
+    ; primitiva denominada solve" con la forma solve(<instancia-sat>), asi que
+    ; es una primitiva unaria mas. Ejemplo:  solve(x)
+    (primitiva-unaria ("solve") primitiva-solve)
 
     )
   )
@@ -1431,8 +1443,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: en longitud("hola") prim = (primitiva-longitud) y valor = "hola".
   (lambda (prim valor)
 
-    ; cases mira cual de las cuatro primitivas unarias llego (print ahora es
-    ; una expresion aparte, exp-print, porque recibe varios argumentos).
+    ; cases mira cual de las cinco primitivas unarias llego (print es una
+    ; expresion aparte, exp-print, porque recibe varios argumentos).
     ; Ejemplo: en add1(x) llega (primitiva-add1).
     (cases primitiva-unaria prim
 
@@ -1452,6 +1464,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: neg(True) da #f, neg(False) da #t y neg(0) da #t.
       (primitiva-negacion () (not (valor-verdadero? valor)))
 
+      ; solve: resuelve la instancia SAT con resolver-sat. Como pide el
+      ; enunciado, "La operacion solve debera recibir un valor de tipo
+      ; instancia SAT. Si recibe un valor de otro tipo, debera generar un error".
+      ; Ejemplo: solve(FNC 1 ((1))) da (satisfactible (#t)) y solve(5) da error.
+      (primitiva-solve ()
+
+                       ; instancia-sat? dice si el valor es una instancia SAT.
+                       (if (instancia-sat? valor)
+
+                           (resolver-sat valor)
+
+                           (eopl:error 'solve
+                                       "solve debe recibir una instancia SAT y recibio ~s" valor)
+
+                           )
+
+                       )
+
       )
 
     )
@@ -1470,7 +1500,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Ejemplo: print("Cuenta : ", 3) escribe  Cuenta : 3  y devuelve 3.
 
 ; Muestra UN valor en pantalla, sin saltar de linea. Los booleanos se muestran
-; como en LogicFusion y no como en Racket.
+; como en LogicFusion y no como en Racket, tambien dentro de una lista, para
+; que el resultado de solve salga como en el enunciado:
+; (satisfactible (False True True True)).
 ; Ejemplo: (mostrar-valor #t) escribe True y (mostrar-valor 42) escribe 42.
 (define mostrar-valor
 
@@ -1478,11 +1510,58 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   ; Ejemplo: valor = "Cuenta : ".
   (lambda (valor)
 
-    ; Si es un booleano, se escribe True o False; cualquier otro valor tal cual.
-    ; Ejemplo: #f se escribe False y "hola" se escribe hola.
-    (if (boolean? valor)
-        (if valor (display "True") (display "False"))
-        (display valor))
+    ; Revisamos los casos uno por uno.
+    (cond
+
+      ; Un booleano se escribe True o False.
+      ; Ejemplo: #f se escribe False.
+      [(boolean? valor) (if valor (display "True") (display "False"))]
+
+      ; Una lista vacia se escribe ().
+      ; Ejemplo: la asignacion de (insatisfactible ()).
+      [(null? valor) (display "()")]
+
+      ; Una lista se escribe entre parentesis, con sus elementos separados
+      ; por espacios; let hace las cosas en orden.
+      ; Ejemplo: (list 'satisfactible (list #f #t)) se escribe (satisfactible (False True)).
+      [(pair? valor)
+       (let ((abre (display "(")))
+         (let ((elementos (mostrar-elementos valor)))
+           (display ")")))]
+
+      ; Cualquier otro valor se escribe tal cual.
+      ; Ejemplo: "hola" se escribe hola.
+      [else (display valor)]
+
+      )
+
+    )
+
+  )
+
+
+; Escribe los elementos de una lista separados por un espacio, con
+; mostrar-valor. Recorre la lista con null?, car y cdr.
+; Ejemplo: (mostrar-elementos (list #f #t)) escribe  False True
+(define mostrar-elementos
+
+  ; Recibe la lista (con por lo menos un elemento).
+  (lambda (lista)
+
+    (let ((primero (mostrar-valor (car lista))))
+
+      (if (null? (cdr lista))
+
+          ; Si era el ultimo, no se escribe nada mas.
+          #t
+
+          ; Si quedan mas, se escribe un espacio y se siguen escribiendo.
+          (let ((espacio (display " ")))
+            (mostrar-elementos (cdr lista)))
+
+          )
+
+      )
 
     )
 
@@ -1608,6 +1687,299 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: 1 y (-2 3) dan (1 -2 3).
       (una-clausula (primer-literal resto-literales)
                     (cons primer-literal resto-literales))
+
+      )
+
+    )
+
+  )
+
+
+;; ---------------------- INSTANCIAS SAT: VALIDACIONES ---------------------
+
+; Revisa las condiciones que pide el enunciado y, si todo esta bien, devuelve
+; la misma instancia:
+;   * "El numero de variables de la instancia debe ser un entero positivo."
+;   * "Los indices de las variables deben estar entre 1 y n, donde n es el
+;     numero de variables declarado en la instancia."
+; Las otras condiciones (cada clausula tiene uno o mas literales, and entre
+; clausulas y or entre literales) ya las revisa la gramatica.
+; Ejemplo: FNC 2 ((1 or -2)) pasa; FNC 0 ((1)) y FNC 2 ((1 or 3)) dan error.
+(define validar-instancia-sat
+
+  ; Recibe la instancia ya armada.
+  ; Ejemplo: (una-instancia-sat 2 '((1 -2))).
+  (lambda (instancia)
+
+    ; cases abre la instancia para sacar sus dos casillas.
+    (cases instancia-sat instancia
+
+      (una-instancia-sat (num-variables clausulas)
+
+                         ; El numero de variables debe ser un entero exacto mayor que 0.
+                         ; Ejemplo: 4 pasa; 0, -1 y 2.5 no pasan.
+                         (if (and (integer? num-variables) (exact? num-variables) (> num-variables 0))
+
+                             ; Si esta bien, se revisan los literales de todas las clausulas.
+                             ; Ejemplo: con n = 2, los literales deben ser 1, 2, -1 o -2.
+                             (let ((revisadas (validar-clausulas-sat clausulas num-variables)))
+
+                               instancia
+
+                               )
+
+                             (eopl:error 'evaluar-expresion
+                                         "El numero de variables de la instancia SAT debe ser un entero positivo: ~s"
+                                         num-variables)
+
+                             )
+
+                         )
+
+      )
+
+    )
+
+  )
+
+
+; Revisa que todos los literales de todas las clausulas esten en el rango.
+; Recorre la lista de clausulas con null?, car y cdr.
+; Ejemplo: (validar-clausulas-sat '((1 -2) (2)) 2) da #t.
+(define validar-clausulas-sat
+
+  ; Recibe la lista de clausulas y el numero de variables n.
+  ; Ejemplo: clausulas = ((1 -2) (2)), n = 2.
+  (lambda (clausulas n)
+
+    (if (null? clausulas)
+
+        ; Si ya no quedan clausulas, todas estaban bien.
+        #t
+
+        ; Si no, se revisa la primera y despues las demas.
+        ; Ejemplo: primero (1 -2) y despues ((2)).
+        (let ((primera (validar-literales-sat (car clausulas) n)))
+
+          (validar-clausulas-sat (cdr clausulas) n)
+
+          )
+
+        )
+
+    )
+
+  )
+
+
+; Revisa que cada literal de una clausula sea un entero con indice entre 1 y n
+; (sin el signo, porque el signo solo dice si es la variable o su negacion).
+; Ejemplo: con n = 2, (1 -2) pasa y (1 3) da error porque 3 es mayor que 2.
+(define validar-literales-sat
+
+  ; Recibe la lista de literales de una clausula y el numero de variables n.
+  ; Ejemplo: literales = (1 -2), n = 2.
+  (lambda (literales n)
+
+    (cond
+
+      ; Si ya no quedan literales, todos estaban bien.
+      [(null? literales) #t]
+
+      ; Si el primero es un entero y su indice esta entre 1 y n, seguimos.
+      ; Ejemplo: -2 tiene indice 2, que esta entre 1 y 2.
+      [(and (integer? (car literales))
+            (exact? (car literales))
+            (>= (valor-absoluto (car literales)) 1)
+            (<= (valor-absoluto (car literales)) n))
+       (validar-literales-sat (cdr literales) n)]
+
+      ; Si no, el literal esta fuera de rango: error.
+      ; Ejemplo: 3 con n = 2, o 0, que no es ninguna variable.
+      [else (eopl:error 'evaluar-expresion
+                        "El literal ~s esta fuera de rango: los indices de las variables deben estar entre 1 y ~s"
+                        (car literales) n)]
+
+      )
+
+    )
+
+  )
+
+
+; El valor absoluto de un numero: el indice de la variable de un literal.
+; Ejemplo: (valor-absoluto -2) da 2 y (valor-absoluto 3) da 3.
+(define valor-absoluto
+
+  (lambda (x)
+
+    ; Si es negativo se le cambia el signo restandolo de 0.
+    (if (< x 0) (- 0 x) x)
+
+    )
+
+  )
+
+
+;; ----------------------- INSTANCIAS SAT: solve -----------------------------
+
+; Resuelve una instancia SAT por busqueda exhaustiva, como pide el enunciado:
+; "un mecanismo de busqueda exhaustiva que explore las posibles asignaciones
+; de valores booleanos ... podra detener la busqueda tan pronto encuentre una
+; asignacion satisfactoria". Devuelve una lista:
+;   (satisfactible (<valor de x1> <valor de x2> ...))  si encuentra asignacion
+;   (insatisfactible ())                               si ninguna sirve
+; No usa set ni setref!, asi que "no debera modificar las variables, listas,
+; vectores o diccionarios definidos en el programa".
+; Ejemplo: FNC 2 ((1 or 2) and (-1)) da (satisfactible (#f #t)).
+(define resolver-sat
+
+  ; Recibe la instancia ya validada.
+  ; Ejemplo: (una-instancia-sat 2 '((1 2) (-1))).
+  (lambda (instancia)
+
+    (cases instancia-sat instancia
+
+      (una-instancia-sat (num-variables clausulas)
+
+                         ; buscar-asignacion prueba las asignaciones; da la primera
+                         ; que satisface todas las clausulas o #f si ninguna sirve.
+                         (let ((asignacion (buscar-asignacion clausulas '() num-variables)))
+
+                           (if (eqv? asignacion #f)
+
+                               ; Ninguna asignacion sirvio.
+                               ; Ejemplo: FNC 2 ((1 or 2) and (-1) and (-2)).
+                               (list 'insatisfactible '())
+
+                               ; Se encontro una: va con la palabra satisfactible.
+                               ; Ejemplo: (satisfactible (#f #t #t #t)).
+                               (list 'satisfactible asignacion)
+
+                               )
+
+                           )
+
+                         )
+
+      )
+
+    )
+
+  )
+
+
+; Prueba las 2^n asignaciones con recursion: le va dando valor a las
+; variables 1, 2, ..., n en orden, primero True y despues False. Cuando ya
+; tiene el valor de las n variables, revisa si la formula se cumple. Si se
+; cumple devuelve esa asignacion y la busqueda se detiene; si no, devuelve #f
+; y se prueba la siguiente.
+; Ejemplo: con n = 1 prueba (#t) y despues (#f).
+(define buscar-asignacion
+
+  ; Recibe las clausulas, la asignacion que va armando (los valores de las
+  ; primeras variables) y cuantas variables le faltan por asignar.
+  ; Ejemplo: clausulas = ((1 2) (-1)), asignacion = (), faltan = 2.
+  (lambda (clausulas asignacion faltan)
+
+    (if (= faltan 0)
+
+        ; Ya estan todas las variables: se revisa si la formula es verdadera.
+        ; Ejemplo: con (#f #t), (1 or 2) y (-1) son verdaderas: sirve.
+        (if (formula-verdadera? clausulas asignacion)
+            asignacion
+            #f)
+
+        ; Si faltan variables, se prueba la siguiente con True; append la pone
+        ; al final de la asignacion, en la posicion de su variable.
+        ; Ejemplo: de (#f) se prueba (#f #t).
+        (let ((con-verdadero (buscar-asignacion clausulas
+                                                (append asignacion (list #t))
+                                                (- faltan 1))))
+
+          ; Si con True se encontro una asignacion, esa es la respuesta;
+          ; si no, se prueba la misma variable con False.
+          ; Ejemplo: si (#f #t ...) no sirve se prueba (#f #f ...).
+          (if (eqv? con-verdadero #f)
+              (buscar-asignacion clausulas (append asignacion (list #f)) (- faltan 1))
+              con-verdadero)
+
+          )
+
+        )
+
+    )
+
+  )
+
+
+; La instancia es verdadera si TODAS sus clausulas son verdaderas.
+; Ejemplo: con (#f #t), ((1 2) (-1)) es verdadera.
+(define formula-verdadera?
+
+  ; Recibe las clausulas y la asignacion completa.
+  (lambda (clausulas asignacion)
+
+    (cond
+
+      ; Si ya no quedan clausulas, todas fueron verdaderas.
+      [(null? clausulas) #t]
+
+      ; Si la primera es verdadera, se revisan las demas.
+      [(clausula-verdadera? (car clausulas) asignacion)
+       (formula-verdadera? (cdr clausulas) asignacion)]
+
+      ; Si una clausula es falsa, la formula es falsa.
+      [else #f]
+
+      )
+
+    )
+
+  )
+
+
+; Una clausula es verdadera si AL MENOS UNO de sus literales es verdadero.
+; Ejemplo: con (#f #t), (1 2) es verdadera porque la variable 2 es True.
+(define clausula-verdadera?
+
+  ; Recibe la lista de literales y la asignacion completa.
+  (lambda (literales asignacion)
+
+    (cond
+
+      ; Si ya no quedan literales, ninguno fue verdadero.
+      [(null? literales) #f]
+
+      ; Si el primero es verdadero, la clausula es verdadera.
+      [(literal-verdadero? (car literales) asignacion) #t]
+
+      ; Si no, se revisan los demas.
+      [else (clausula-verdadera? (cdr literales) asignacion)]
+
+      )
+
+    )
+
+  )
+
+
+; Valor de un literal con una asignacion: un literal positivo vale lo mismo
+; que su variable y uno negativo vale lo contrario. La variable k esta en la
+; posicion k - 1 de la asignacion, y list-ref la saca.
+; Ejemplo: con (#f #t), el literal 2 da #t y el literal -1 da #t.
+(define literal-verdadero?
+
+  ; Recibe el literal y la asignacion completa.
+  (lambda (literal asignacion)
+
+    ; El valor de la variable del literal.
+    ; Ejemplo: el literal -1 es la variable 1, que esta en la posicion 0.
+    (let ((valor-variable (list-ref asignacion (- (valor-absoluto literal) 1))))
+
+      (if (> literal 0)
+          valor-variable
+          (not valor-variable))
 
       )
 
@@ -1969,11 +2341,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (exp-fnc (num-variables primera-clausula resto-clausulas)
 
                ; cons junta la primera clausula con las demas y map convierte
-               ; cada una en su lista de literales.
+               ; cada una en su lista de literales. validar-instancia-sat revisa
+               ; las condiciones del enunciado (n positivo y literales entre 1
+               ; y n) y devuelve la misma instancia si todo esta bien.
                ; Ejemplo: ((una-clausula 1 (2)) (una-clausula -1 ())) da ((1 2) (-1)).
-               (una-instancia-sat num-variables
-                                  (map clausula->literales
-                                       (cons primera-clausula resto-clausulas)))
+               (validar-instancia-sat
+                (una-instancia-sat num-variables
+                                   (map clausula->literales
+                                        (cons primera-clausula resto-clausulas))))
 
                )
 
@@ -2579,7 +2954,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
 ;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
 ;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
-;; <primitiva-binaria> y 4 de <primitiva-unaria>.
+;; <primitiva-binaria> y 5 de <primitiva-unaria> (primitiva-solve en E55).
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -2924,6 +3299,11 @@ PROGRAM {
 ; E54 - <tipo> -> tipo-sat                                         [TIPOS] [INSTANCIAS SAT]
 ; El ejemplo del tipo sat del enunciado: sat problema = FNC 3 ((1 or -2) and (2));
 (display (scan&parse "GLOBALS { sat problema = FNC 3 ((1 or -2) and (2)); } PROGRAM { proc main () { return problema; } }"))
+(display "\n")
+
+; E55 - <primitiva-unaria> -> primitiva-solve                      [PRIMITIVAS UNARIAS] [INSTANCIAS SAT]
+; solve(x) del enunciado: sale como una primitiva unaria aplicada a x.
+(display (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return solve(x); } }"))
 (display "\n")
 
 
@@ -3566,6 +3946,40 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  INSTANCIAS SAT: VALIDACIONES Y solve
+;; ---------------------------------------------------------------------------
+
+; P89 - Ejemplo 1 del enunciado: instancia satisfactible. print muestra el
+; resultado como en el enunciado y despues sale el mismo valor como lista.
+; Resultado: (satisfactible (False True True True))  y despues (satisfactible (#f #t #t #t))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 4 ((1 or -2 or 3 or 4) and (-2 or 3) and (-1 or -2 or -3) and (3 or 4) and (2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
+(display "\n")
+
+; P90 - Ejemplo 2 del enunciado: (x or y) and (no x) and (no y) no tiene solucion.
+; Resultado: (insatisfactible ())  y despues (insatisfactible ())
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 2) and (-1) and (-2)); } PROGRAM { proc main () { return print(solve(x)); } }")))
+(display "\n")
+
+; P91 - solve con la instancia escrita directamente como argumento.
+; Resultado: (satisfactible (#f #t))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return solve(FNC 2 ((1 or 2) and (-1))); } }")))
+(display "\n")
+
+; P92 - El resultado de solve es un valor void y se puede guardar en una
+; variable; solve no modifica la instancia, que sigue igual.
+; Resultado: (satisfactible (True))  y despues #(struct:una-instancia-sat 1 ((1)))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); void resultado = 0; } PROGRAM { proc main () { return BLOCK { set resultado -> solve(x); print(resultado); x; }; } }")))
+(display "\n")
+
+; P93 - Validaciones que si pasan: una misma variable aparece varias veces,
+; incluso con signos diferentes, y el literal mas alto es n. (1 or -1) siempre
+; es verdadera y (3) obliga a que la variable 3 sea True.
+; Resultado: (satisfactible (#t #t #t))
+(display (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 3 ((1 or -1) and (3) and (3 or -2)); } PROGRAM { proc main () { return solve(x); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -3696,5 +4110,21 @@ PROGRAM {
 ; X29 - Al modificar una variable sat tambien se valida el tipo.    [TIPOS] [INSTANCIAS SAT] [ASIGNACION]
 ; Resultado: validar-tipo: La variable x es sat y no puede guardar "hola"
 (evaluar-programa (scan&parse "GLOBALS { sat x = FNC 1 ((1)); } PROGRAM { proc main () { return set x -> \"hola\"; } }"))
+
+; X30 - "El numero de variables de la instancia debe ser un entero positivo".   [INSTANCIAS SAT]
+; Resultado: evaluar-expresion: El numero de variables de la instancia SAT debe ser un entero positivo: 0
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 0 ((1)); } PROGRAM { proc main () { return 0; } }"))
+
+; X31 - "Los indices de las variables deben estar entre 1 y n": 3 con n = 2.   [INSTANCIAS SAT]
+; Resultado: evaluar-expresion: El literal 3 esta fuera de rango: los indices de las variables deben estar entre 1 y 2
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1 or 3)); } PROGRAM { proc main () { return 0; } }"))
+
+; X32 - El literal 0 no es ninguna variable (los indices empiezan en 1).   [INSTANCIAS SAT]
+; Resultado: evaluar-expresion: El literal 0 esta fuera de rango: los indices de las variables deben estar entre 1 y 2
+(evaluar-programa (scan&parse "GLOBALS { sat x = FNC 2 ((1) and (0)); } PROGRAM { proc main () { return 0; } }"))
+
+; X33 - solve con un valor que no es una instancia SAT.             [INSTANCIAS SAT]
+; Resultado: solve: solve debe recibir una instancia SAT y recibio 5
+(evaluar-programa (scan&parse "GLOBALS { int x = 5; } PROGRAM { proc main () { return solve(x); } }"))
 
 |#
