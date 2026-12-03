@@ -20,8 +20,8 @@ expresiones, validación de tipos, evaluación
 de programas completos con la **función principal `main`** y el ciclo
 `interpretador`. **Un programa de LogicFusion ya se puede ejecutar**, con
 `evaluar-programa` o escribiéndolo directamente en el `interpretador`, y toda
-esa semántica está comprobada con **140 pruebas** y **69 casos de error**. Lo que sigue son las características
-más avanzadas del enunciado.
+esa semántica está comprobada con los ejemplos del enunciado, que están en
+la sección **Pruebas**.
 
 ## Integrantes
 
@@ -89,8 +89,8 @@ Función principal `main`, como en todos los ejemplos del enunciado
   `GLOBALS { ... } PROGRAM { proc main () { return <expresion>; } }`; las
   palabras fijas no se guardan en el árbol, así que el constructor sigue siendo
   `un-programa (declaraciones cuerpo)` y `evaluar-programa` no tuvo que cambiar
-- todos los ejemplos de `scan&parse`, las pruebas, los casos de error, el
-  archivo `lenguaje.txt` y este README se reescribieron con `main`
+- todos los ejemplos de `scan&parse`, las pruebas, los casos de error y este
+  README se reescribieron con `main`
 - la prueba `P43`, con `main` escrito en varias líneas, y el caso de error
   `X11`, un programa sin `main`
 
@@ -122,10 +122,7 @@ referencia, `extendido-recursivo` se cambió después por
   recursión con cadenas, combinaciones, máximo común divisor, `par`/`impar` y
   un procedimiento que usa a otro declarado después) y los casos de error
   `X08` y `X10`
-- la sección de recursión y de recursión mutua del archivo de ejemplos
-  `lenguaje.txt`
-- comentarios del código organizados por característica del lenguaje, con
-  un índice al inicio del archivo
+- comentarios del código organizados por característica del lenguaje
 
 La secuencia `LOCALS` y los procedimientos recursivos dentro de ella, como pide
 el enunciado (*"Contiene un espacio para creación de cualquier cantidad de
@@ -143,7 +140,7 @@ variables locales (también funciones)"*):
 - el error cuando `LOCALS` no tiene ninguna declaración local, porque el
   enunciado dice que *"debe contener por lo menos una declaración local"*
 - los ejemplos `E45`–`E46`, las pruebas `P44`–`P51`, los casos de error
-  `X12`–`X14` y las secciones 13 y 14 de `lenguaje.txt`
+  `X12`–`X14`
 
 La secuencia `BLOCK`, como pide el enunciado (*"Permite ejecutar una
 secuencia de expresiones en orden y retornar el resultado de la última (debe
@@ -1408,17 +1405,6 @@ tipo"*), **representadas como listas de Racket**:
   elemento de una posición, como en el `apply-env` de chequeo). Lo demás es
   de clase: `cons`, `car`, `cdr`, `null?`, `map`, `cases` y `eopl:error`
 
-### Trabajo por repartir
-
-Los bloques que faltan del proyecto, para asignar entre los integrantes:
-
-| Bloque | Qué incluye |
-|---|---|
-| Asignación | ✅ terminada: valores denotados como `Ref`, tipo y `const` en el ambiente, `a -> 9` y `a = 9`, validación de tipo al modificar, error al modificar una `const` y paso por valor comprobado |
-| Bloques y control | ✅ terminado: `BLOCK`, `while`, `for` y `switch` |
-| Estructuras de datos | ✅ terminado: tipos `list<T>`, `vector<T>` y `dict<T,U>`, su validación, y las listas, los vectores y los diccionarios completos |
-| SAT | ✅ terminado: gramática `FNC`, estructura propia `instancia-sat`, tipo `sat`, validaciones, `solve` y su error |
-
 ## Cómo abrirlo
 
 1. Instalar [DrRacket](https://download.racket-lang.org/).
@@ -1511,8 +1497,8 @@ Los bloques que faltan del proyecto, para asignar entre los integrantes:
 7. Para usar el interpretador, escribir `(interpretador)` en esa misma ventana.
    Aparece `LogicFusion -->`; ahí se escribe un programa completo, con comillas
    normales, y se presiona Enter. El programa puede ir en una línea o en
-   varias: el interpretador espera hasta la última `}` de `PROGRAM`. En el
-   archivo `lenguaje.txt` hay programas de ejemplo listos para copiar.
+   varias: el interpretador espera hasta la última `}` de `PROGRAM`. En la
+   sección **Pruebas** hay programas de ejemplo listos para copiar.
 
    ```
    LogicFusion --> GLOBALS { int a = 2; } PROGRAM { proc main () { return a + 3; } }
@@ -1611,168 +1597,621 @@ PROGRAM {
 
 Resultado: escribe `Cuenta: 1` hasta `Cuenta: 5` y da `120`.
 
-## Pruebas de la semántica
+## Pruebas
 
-Están al final de `proyecto.rkt`, después del `interpretador`. Cada prueba
-ejecuta un programa completo con `evaluar-programa` y muestra el resultado;
-encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
+Estas pruebas son los ejemplos del enunciado (`proyecto.pdf`), escritos como
+programas completos. Para correr una, se escribe `(interpretador)` en la
+ventana de abajo de DrRacket después de presionar **Run** y se pega el
+programa (puede ir en varias líneas). El resultado sale como en el
+enunciado: `True` y `False`, los vectores entre corchetes y los
+diccionarios entre llaves. Lo que escribe `print` sale antes del resultado.
+Las pruebas 4, 5, 6 y 13 dan error a propósito, como pide el enunciado;
+después de un error se vuelve a escribir `(interpretador)`.
 
-| Grupo | Pruebas | Qué comprueba |
-|---|---|---|
-| Valores | `P01`–`P03` | números, cadenas sin comillas y `True` |
-| Variables, constantes y tipos | `P04`–`P10` | los cinco tipos, `const`, y que cada declaración ve las anteriores |
-| Primitivas binarias | `P11`–`P16` | paréntesis que agrupan, resta con `-`, división con decimal, `==` entre entero y flotante, `!=` y relacionales |
-| Primitivas unarias | `P17`–`P20` | `add1` y `sub1` anidados, `longitud`, `neg` y `print` |
-| Condicional | `P21`–`P23` | rama verdadera, condición `0` que es falsa e `if` anidado |
-| Procedimientos | `P24`–`P28` | uno, dos y cero parámetros, `lambda` invocado en su lugar e `if` dentro del cuerpo |
-| Closures y alcance estático | `P29`–`P31` | la closure recuerda variables de `GLOBALS`, un procedimiento que devuelve otro y uno que recibe otro |
-| Programa completo | `P32` | el programa de ejemplo de este README, que da `20` |
-| Procedimientos recursivos | `P33`–`P39` | factorial, Fibonacci, sumatoria, potencia, recursión con cadenas, combinaciones y máximo común divisor |
-| Recursión mutua | `P40`–`P42` | `par` e `impar` que se llaman entre sí, y un procedimiento que usa a otro declarado después |
-| Función principal | `P43` | `main` escrito en varias líneas, con un `if` en su `return` |
-| `LOCALS` | `P44`–`P47` | variables locales en `main`, cuerpo de varias expresiones que devuelve la última, `LOCALS` dentro de una función y alcance de `LOCALS` anidados |
-| Procedimientos recursivos dentro de `LOCALS` | `P48`–`P51` | factorial local, `par`/`impar` locales, un `proc` local que usa uno de `GLOBALS` y una función global que se vuelve a llamar desde un `proc` local |
-| Asignación | `P52`–`P56` | `area -> base * height / 2` como en el ejemplo `triangle` del enunciado, un procedimiento que cambia una variable de `GLOBALS`, asignar desde `LOCALS` a una variable de afuera, el `1` que devuelve la asignación y una variable `void` que cambia de tipo |
-| Validación de tipos al modificar | `P57`–`P58` | un `float` que recibe un entero con `->` y un `string` de `LOCALS` que se modifica con otro `string` |
-| Paso de parámetros por valor | `P59`–`P60` | un procedimiento cambia su parámetro a `4`, pero la variable que se le pasó sigue en `3` |
-| `BLOCK` | `P61`–`P63` | el ejemplo `square` del enunciado (un `BLOCK` en la función y otro en `main`), asignaciones en orden que cambian una variable de `GLOBALS` y un `BLOCK` de una sola expresión |
-| `print` con varios argumentos | `P64`–`P66` | `print("Cuenta : ", count)` como en el `while` del enunciado, valores de varios tipos con un booleano que sale como `True`, y varios `print` en un `BLOCK` con una asignación en medio |
-| Relacionales con `bool` | `P67`–`P70` | `>` entre dos variables `bool`, `<` y `<=` entre booleanos, `>=` entre un booleano y un flotante, y una comparación de comparaciones |
-| `while` | `P71`–`P75` | el ejemplo del enunciado que cuenta hasta `max_num`, un factorial con `while` dentro de un procedimiento, una condición falsa desde el inicio, una condición `bool` que cambia el cuerpo y el `1` que devuelve |
-| `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
-| `while` y `for` sin `;` después de la `}` | `P141`–`P143` | el programa de iteración del enunciado, el `for` del adendo y el `while` del adendo escritos tal cual, y un `while` dentro de otro |
-| Tipo de los elementos en `make-list` y `append` | `P144`–`P147` | `make-list` con cadenas y con booleanos, un entero en una lista de `float` y una lista de `int` unida con una de `float`, la lista vacía como caso base de una función recursiva y una lista `void` que mezcla tipos |
-| Tipo declarado de la lista en `make-list` y `append` | `P148`–`P151` | `make-list("a", l)` y `append(l, ("x", "y"))` con `list<void> l = (1, 2)`, `make-list(1.5, f)` con `list<float> f = (1, 2)`, un parámetro `list<void>`, una `list<void>` de `LOCALS` cambiada con `->`, un `make-list` dentro de otro y una variable `void` que guarda una lista |
-| `return` sin `;` | `P152`–`P156` | los ejemplos de `BLOCK` (pág. 3), `LOCALS` (pág. 4) e iteración (pág. 4) del enunciado copiados tal cual (dan `100`, `33.6` y `120`), `{ return <cuerpo> }` sin `;` en un `proc`, en un `lambda` que se devuelve, en un `proc` de `LOCALS` y en `main`, y `return` con y sin `;` mezclados en un factorial recursivo |
-| `return` dentro de las ramas del `if` | `P157`–`P161` | el factorial recursivo del adendo (pág. 11) copiado tal cual (da `120`), un `if` dentro del `else` con `return` sin `;`, `main` con un `if` y un `return` en cada rama, recursión mutua en `LOCALS` y un `lambda` con `if`, y una rama que devuelve un `BLOCK` con recursión de 1000 niveles |
-| Declaraciones en cualquier orden | `P162`–`P166` | los dos ejemplos del adendo (pág. 11) tal cual (`int resultado = cuadrado(4);` y `int resultado = factorial(5);` después del `proc`, dan `16` y `120`), variables de `LOCALS` que llaman un `proc` local escrito antes o después, un `proc` que usa una variable escrita después, recursión mutua con una variable en medio, una variable de `LOCALS` que usa la de afuera con el mismo nombre, un `proc` que cambia una variable al declarar otra, una `const` después del `proc` que la usa y un vector llenado por un `proc` |
-| Ramas del `if` y del `switch` con varias expresiones | `P167`–`P170` | los tres ejemplos del adendo (pág. 10) tal cual (dan `Mayor de edad`, `Adolescente` y `Detente`), una rama con `print` y un valor con y sin `;` al final, que solo se ejecuta la rama escogida, una asignación dentro de una rama, un `if` al final de una rama, y `case` y `default` con varias expresiones |
-| Condiciones numéricas | `P171` | `if (0)` e `if (0.0)` van al `else`, un negativo es verdadero, una resta que da `0` es falsa, una comparación de cadenas da `True` y un `while (c)` que termina cuando `c` llega a `0` |
-| `proc` como tipo de dato | `P172`–`P175` | `proc g = f;` con `f` escrito antes o después, con y sin `;`, `proc sumar10 = sumador(10);`, parámetros `proc` (uno, dos y un `lambda` escrito en la llamada), `f -> g`, una `list<proc>`, `proc g = f;` en `LOCALS`, `const proc` y el ejemplo de `GLOBALS` de la pág. 2 tal cual (da `100`) |
-| `values` y `keys` como nombres | `P176`–`P177` | `vector<float> values = [1.0, 2.5, 3.8];` de la pág. 2 (escribe el vector y da `2.5`), una `list` llamada `keys`, un `int values` de `LOCALS`, un parámetro `values`, `values -> values + 4`, y `keys(d)` y `values(d)` del adendo con `set-dict`, dentro de un `proc` y junto a un vector `values` (con `values-dict`) |
-| Asignación con `=` | `P178`–`P179` | `nums = make-list(2, nums);` del adendo 5 (pág. 7) tal cual, con `nums` en `LOCALS` y en `GLOBALS` (da `(2 1)`), `=` junto con `->`, `a == 9` sigue comparando, `for (i = 1; i <= 4; i = i + 1)`, un `while` con `c = c + 1`, `=` en una rama del `if`, `f = g` entre `proc`, un `float` que recibe un `int` y `a = b = 3` |
-| Resultado de `main` como en el enunciado | `P180`–`P181` | `empty?(empty)`, `empty?([1, 2, 3])`, `list?(empty)`, `list?(42)`, `dict?(d)`, `dict?(42)`, `vector?(v)` y `vector?(42)` de los adendos (dan `True` y `False`), una lista `(True False 3)`, `delete-val-vector(v, 1)`, `insert-val-vector(v, 1, -5)` y `append-vector(v, 40)` del adendo 7 (dan `[10, 30, 40]`, `[10, -5, 20, 30, 40]` y `[10, 20, 30, 40]`), `make-vector(3)`, un vector vacío `[]`, `{Juan: 25, Ana: 30}` y `{}` |
-| `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
-| Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
-| Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
-| Tipos compuestos | `P94`–`P99` | `list<int>`, el `vector<float>` y los dos diccionarios del enunciado (`dict<string, int>` y `dict<string, void>`), `list<list<int>>` y el resultado de `solve` en una variable `list<void>`; `P94`–`P98` llaman directamente a `validar-tipo` con valores armados a mano |
-| Listas (adendo 5) | `P100`–`P109` | el literal `(1, 2, 3)`, `list<float>` con elementos que son expresiones, `empty` y `empty?`, `make-list`, `list?`, `head` y `tail`, `append`, `ref-list` y `length`, la inmutabilidad (las operaciones dan listas nuevas) y listas de listas |
-| Vectores (adendo 7) | `P110`–`P119` | los literales `[1, 2, 3]` y `[1.5, 2.3, 3.8]`, `vector?`, `make-vector` (con `0` y `False` según el tipo), `ref-vector`, `set-vector`, `append-vector`, `delete-val-vector`, `insert-val-vector`, que un procedimiento modifica el mismo vector y un `vector<void>`; cada una muestra el vector con `print`, como en el enunciado: `[10, 30, 40]` |
-| Diccionarios (adendo 6) | `P120`–`P129` | los dos diccionarios del enunciado (`{"Juan": 25, "Ana": 30}` y el `dict<string, void>`), `create-dict` y `dict?`, `ref-dict`, `set-dict` dos veces sobre la misma clave, `keys` y `values` (y `keys-dict` y `values-dict`), `append-dict`, `make-dict`, que un procedimiento modifica el mismo diccionario y claves `int`; cada una muestra el diccionario con `print`: `{Juan: 25, Ana: 30}` |
-| Tipos de los argumentos | `P130`–`P133` | un parámetro `float` que recibe enteros, un parámetro `void` que recibe un número y después una cadena, un parámetro `list<int>` en cada llamada recursiva y un parámetro `sat` que recibe una instancia |
-| Operaciones y precedencia | `P134`–`P140` | `2 + 3 * 4` da `14` y `(2 + 3) * 4` da `20`, izquierda a derecha (`10 - 4 - 3` y `100 / 10 / 4`), el área `base * height / 2` del enunciado, el menos unario (`-5 + 3`, `4-5`, `4 - -5`, `-x`), relacionales con operaciones a cada lado, `a ->9; b->True` y `longitud` de lo que da `concatenar` |
+### 1. Definiciones: `GLOBALS` y `PROGRAM` (pág. 2)
 
-Los programas de las pruebas usan `proc main () { return ...; }`, menos
-`P152`–`P156`, que escriben el `return` sin `;`, como el enunciado.
-Al presionar **Run** salen 333 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
-`P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
-`P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
-`P137`–`P141`, `P143`–`P145`, `P148`, `P150`, `P151`, `P152`–`P155`, `P158`, `P160`, `P161`, `P163`–`P166`, `P168`–`P170`, `P176`, `P177` y `P179` usan `print` y ese texto
-también aparece en pantalla, `P86`, `P162`, `P168`, `P169` y `P178` muestran dos
-resultados, `P167`, `P170`, `P172` y `P173` muestran tres, `P174` muestra
-cuatro, `P177` muestra cuatro (con lo que escribe `print`), `P176` muestra siete,
-`P171` muestra seis, `P179` muestra nueve (con lo que escribe `print`),
-`P180` muestra nueve y `P181` muestra siete.
+```
+GLOBALS {
+    int a = 10;
+    float pi = 3.1415;
+    string nombre = "Robinson";
+    bool docente? = True;
+    void sinTipo = 5;
+    list<int> nums1 = (1, 2, 3);
+    list<float> nums2 = (1.5, 2.3, 3.8);
+    vector<int> nums3 = [1, 2, 3];
+    vector<float> nums4 = [1.5, 2.3, 3.8];
+    const int valor = 10;
+    const float valor2 = 20;
+    dict<string, int> edades = {"Juan": 25, "Ana": 30};
+    dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True};
 
-Los casos de error `X01`–`X95` están dentro de `#| |#`, porque un error detiene
-el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
-ventana de abajo después de presionar **Run**:
+    proc square = lambda (int x) {
+        return x * x;
+    }
+} % End of Globals
+PROGRAM {
+    proc main () {
+        return square(a);
+    }
+}
+```
 
-| Caso | Qué provoca el error |
-|---|---|
-| `X01`–`X03` | el valor no coincide con el tipo: `int a = "hola"`, `int a = 3.5` y `bool activo = 1` |
-| `X04` | una variable que no existe |
-| `X05` | una declaración que usa una variable declarada después |
-| `X06` | invocar un procedimiento con más argumentos de los que espera |
-| `X07` | invocar algo que no es un procedimiento |
-| `X08` | `proc p = 5`: una variable de tipo `proc` tiene que guardar un procedimiento |
-| `X09` | dividir entre cero: *"division: No se puede dividir entre cero: 5 / 0"* |
-| `X10` | `int a = b + 1; int b = 2;`: una variable existe desde que se evalúa su declaración |
-| `X11` | un programa sin la función principal `main`: error de sintaxis de SLLGEN |
-| `X12` | un `LOCALS` sin ninguna declaración local |
-| `X13` | usar una variable de `LOCALS` afuera de su `LOCALS` |
-| `X14` | una variable de `LOCALS` cuyo valor no coincide con su tipo |
-| `X15` | asignar a una variable que no existe |
-| `X16` | `a -> True` con `int a`: el valor nuevo no coincide con el tipo registrado |
-| `X17` | modificar una `const` de `GLOBALS` |
-| `X18` | modificar una `const` de `LOCALS` |
-| `X19` | darle una cadena con `->` a un parámetro `int` |
-| `X20` | un `BLOCK` sin ninguna expresión: error de sintaxis de SLLGEN |
-| `X21` | un `print()` sin argumentos: error de sintaxis de SLLGEN |
-| `X22` | comparar una cadena con `>`: los relacionales de orden solo funcionan con `int`, `bool` y `float` (mensaje propio de `bool-a-numero`) |
-| `X23` | un `while` con el cuerpo vacío: error de sintaxis de SLLGEN |
-| `X24` | un `for` sin su condición: error de sintaxis de SLLGEN |
-| `X25` | un `switch` sin `default`: error de sintaxis de SLLGEN |
-| `X26` | una instancia SAT sin cláusulas: error de sintaxis de SLLGEN |
-| `X27` | una cláusula sin literales: error de sintaxis de SLLGEN |
-| `X28` | `sat x = 5;`: una variable `sat` solo acepta instancias SAT |
-| `X29` | `x -> "hola"` con `sat x`: también se valida al modificar |
-| `X30` | `FNC 0 (...)`: el número de variables debe ser un entero positivo |
-| `X31` | el literal `3` con `n = 2`: los índices deben estar entre 1 y n |
-| `X32` | el literal `0`, que no es ninguna variable |
-| `X33` | `solve(x)` con `int x = 5`: `solve` solo recibe instancias SAT |
-| `X34` | `list<int>` con el resultado de `solve`, que tiene la palabra `satisfactible` |
-| `X35` | `list<int> nums = 5;`: un número no es una lista |
-| `X36` | una lista en un `vector<int>`: una lista no es un vector |
-| `X37` | un `dict<string,int>` con un valor que no es `int` |
-| `X38` | `head(empty)`: la lista está vacía |
-| `X39` | `tail(empty)`: la lista está vacía |
-| `X40` | `ref-list(nums, 3)` con 3 elementos: posición fuera de rango |
-| `X41` | `length(5)`: las primitivas de listas solo reciben listas |
-| `X42` | `list<int> nums = (1, "dos")`: un elemento no es `int` |
-| `X43` | `ref-vector(v, 3)` con 3 elementos: posición fuera de rango |
-| `X44` | `set-vector(v, 0, "hola")` en un `vector<int>`: el valor no respeta el tipo |
-| `X45` | `append-vector(v, 2.5)` en un `vector<int>`: el valor no respeta el tipo |
-| `X46` | `delete-val-vector(v, 4)` con 4 elementos: posición fuera de rango |
-| `X47` | `insert-val-vector(v, 5, 1)` con 4 elementos: la posición va de 0 a 4 |
-| `X48` | `make-vector(-1)`: el tamaño no puede ser negativo |
-| `X49` | `vector<int> v = [1, "dos"]`: un elemento no es `int` |
-| `X50` | `ref-vector((1, 2), 0)`: una lista no es un vector |
-| `X51` | `ref-dict(d, "Luis")` con una clave que no existe |
-| `X52` | `set-dict(d, "b", "dos")` en un `dict<string, int>`: el valor no respeta `U` |
-| `X53` | `append-dict(d, 5, 2)` en un `dict<string, int>`: la clave no respeta `T` |
-| `X54` | `append-dict(d, "a", 2)` con una clave que ya existe |
-| `X55` | `{"Juan": 25, "Juan": 30}`: las claves deben ser únicas |
-| `X56` | `dict<string, int> edades = {"Juan": "veinte"}`: un valor no es `int` |
-| `X57` | `make-dict(("a", "b"), make-list(1, empty))`: las listas deben tener el mismo tamaño |
-| `X58` | `keys((1, 2))`: una lista no es un diccionario (el error sale como `keys-dict`, porque `keys` la llama) |
-| `X59` | `doble("hola")` con `doble = lambda (int x)`: el argumento no es `int` |
-| `X60` | `doble(2.5)`: un flotante tampoco es `int` |
-| `X61` | `sumar(("a", "b"))` con un parámetro `list<int>` |
-| `X62` | `resolver(5)` con un parámetro `sat` |
-| `X63` | `f(True)` en una llamada recursiva de `f = lambda (int n)` |
-| `X64` | `saludar(7)` con un parámetro `string`, en un `proc` de `LOCALS` |
-| `X65` | `a + 1 -> 5`: a la izquierda del `->` (o del `=`) solo puede ir una variable |
-| `X66` | `f(2) -> 5`: una invocación tampoco |
-| `X67` | `-activo` con `bool activo`: el menos unario solo se aplica a números |
-| `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas (mensaje propio de `revisar-cadena`) |
-| `X69` | `list<int> l = (5);`: `(5)` es el número `5` agrupado, no una lista |
-| `X70` | `return while (...) { ... };`: el `while` es una instrucción y va dentro de un `BLOCK` o un `LOCALS` |
-| `X71` | `make-list("a", nums)` con `list<int> nums`: el elemento no es del tipo de los de la lista |
-| `X72` | `make-list(1.5, nums)` con `list<int> nums`: un decimal no entra en una lista de `int` |
-| `X73` | `append(a, b)` con `list<int> a` y `list<string> b`: las listas no tienen el mismo tipo de elementos |
-| `X74` | `make-list("a", nums)` con `list<int> nums = empty`: la lista vacía sigue siendo de `int` |
-| `X75` | `append(l, (True, True))` con un parámetro `list<int> l`: se revisa con el tipo del parámetro |
-| `X76` | `return 5;;`: el `;` después del `return` es opcional, pero solo puede ir uno |
-| `X77` | `{ return }`: el `return` necesita una expresión |
-| `X78` | `{ if (n > 0) { return 1; } }`: el `if` del cuerpo de un `proc` necesita su `else` |
-| `X79` | `{ if (n > 0) { 1 } else { return 0; } }`: cada rama necesita su `return` (u otro `if`) |
-| `X80` | `int f = 1; proc f = ...`: el mismo nombre declarado dos veces en un bloque |
-| `X81` | `proc f` usa `base`, pero se llama en `int r = f();` antes de `int base = 21;` |
-| `X82` | `if (True) { } else { 1 }`: una rama necesita por lo menos una expresión |
-| `X83` | `case 1: { 1;; }`: las expresiones de una rama se separan con un solo `;` |
-| `X84` | `if ("hola")`: la condición tiene que ser numérica |
-| `X85` | `while ("a")`: antes era un ciclo infinito, ahora da error en la primera vuelta |
-| `X86` | `if ((1, 2))`: una lista no es una condición |
-| `X87` | un vector como condición del `for` y una cadena en el `if` del cuerpo de un `proc` |
-| `X88` | `aplicar(5, 4)` con `lambda (proc h, int y)`: un parámetro `proc` necesita un procedimiento |
-| `X89` | `f -> 5` con `proc f`: una variable `proc` solo guarda procedimientos |
-| `X90` | `int r = g(1); proc g = f;`: un `proc` sin `lambda` se llena en orden, como una variable |
-| `X91` | `values(d)` cuando `values` es un vector: ese nombre ya no es la operación del diccionario (se usa `values-dict`) |
-| `X92` | `a = "hola"` con `int a` y `MAX = 20` con `const int MAX`: el `=` revisa el tipo y la `const` igual que el `->` |
-| `X93` | `"a" + 1` y `True - 1`: las operaciones aritméticas solo son para `int` y `float` (mensaje propio de `revisar-numero`) |
-| `X94` | `longitud(5)` y `add1("a")`: `longitud` solo recibe cadenas y `add1` solo números |
-| `X95` | `7 / 0.0` y `10 / (b * 3)` con `b = 0`: tampoco se divide entre `0.0` ni entre una operación que da cero |
+Resultado: `100` (`square(10)`).
+
+### 2. Tipos de datos primitivos y compuestos (pág. 2)
+
+```
+GLOBALS {
+    string name = "LogicFusion";
+    bool isActive = True;
+    void sinTipo = 5;
+    const float pi = 3.1415;
+    sat problema = FNC 3 ((1 or -2) and (2));
+    list<int> nums = (1, 2, 3);
+    vector<float> values = [1.0, 2.5, 3.8];
+    dict<string, int> edades = {"Juan": 25, "Ana": 30};
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            print(name, " ", isActive, " ", sinTipo, " ", pi);
+            print(nums, " ", values, " ", edades);
+            solve(problema);
+        };
+    }
+}
+```
+
+Resultado: escribe
+
+```
+LogicFusion True 5 3.1415
+(1 2 3) [1.0, 2.5, 3.8] {Juan: 25, Ana: 30}
+```
+
+y da `(satisfactible (True True True))`.
+
+### 3. Variables mutables y `void` (pág. 4)
+
+```
+GLOBALS {
+    int a = 5;
+    bool b = False;
+    void sinTipo = 5;
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            a ->9;
+            b->True;
+            sinTipo -> "ahora es una cadena";
+            print(a, " ", b, " ", sinTipo);
+            a;
+        };
+    }
+}
+```
+
+Resultado: escribe `9 True ahora es una cadena` y da `9`. `a ->9;` y `b->True;` son asignaciones válidas y una variable `void` cambia de tipo.
+
+### 4. Asignar un tipo de dato incorrecto (pág. 4)
+
+```
+GLOBALS {
+    int a = 5;
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            a ->True ;
+            a;
+        };
+    }
+}
+```
+
+Resultado: error `validar-tipo: La variable a es int y no puede guardar #t`.
+
+### 5. Modificar una constante (pág. 4)
+
+```
+GLOBALS {
+    const float pi = 3.1415;
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            pi -> 3.0;
+            pi;
+        };
+    }
+}
+```
+
+Resultado: error `evaluar-expresion: La variable pi es const y no se puede modificar`.
+
+### 6. El tipo no coincide al crear la variable (pág. 2)
+
+```
+GLOBALS {
+    int a = "hola";
+}
+PROGRAM {
+    proc main () {
+        return a;
+    }
+}
+```
+
+Resultado: error `validar-tipo: La variable a es int y no puede guardar "hola"`.
+
+### 7. Primitivas y operaciones básicas (pág. 3)
+
+```
+GLOBALS {
+    float base = 10.5;
+    float height = 6.4;
+    float area = 0;
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            print(7 + 3 * 2 - 10 / 5, " ", 2.5 * 2);
+            print(1 == 1.0, " ", 2 != 3, " ", 5 > 3, " ", 2 < 1, " ", 3 >= 3, " ", True > False);
+            print(longitud("hola"), " ", concatenar("Logic", "Fusion"));
+            area -> base * height / 2;
+            area;
+        };
+    }
+}
+```
+
+Resultado: escribe
+
+```
+11 5.0
+True True True False True True
+4 LogicFusion
+```
+
+y da `33.6` (`area -> base * height / 2`).
+
+### 8. Secuencia `BLOCK` (pág. 3)
+
+```
+GLOBALS {
+    int a = 10;
+    proc square = lambda (int x) {
+        return BLOCK {
+            print("Funcion square");
+            x * x;
+        }
+    }
+} % End of Globals
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            print("Bienvenidos a LogicFusion");
+            square(a);
+        }
+    }
+}
+```
+
+Resultado: escribe
+
+```
+Bienvenidos a LogicFusion
+Funcion square
+```
+
+y da `100`.
+
+### 9. Secuencia `LOCALS` (pág. 4)
+
+```
+GLOBALS {
+    float base = 10.5;
+
+    proc triangle = lambda (float base, float height) {
+        return LOCALS {
+            float area = 0;
+            float b = base;
+            float h = height;
+        } {
+            print("Esta es la primera instruccion del cuerpo");
+            print("Esta es la segunda instruccion y la siguiente es la tercera");
+            area -> base * height / 2;
+            area;
+        } % end of locals returns the area
+    } % end of triangle
+} % End of Globals
+PROGRAM {
+    proc main () {
+        return triangle(base, 6.4);
+    }
+}
+```
+
+Resultado: escribe
+
+```
+Esta es la primera instruccion del cuerpo
+Esta es la segunda instruccion y la siguiente es la tercera
+```
+
+y da `33.6`.
+
+### 10. Iteración: `while` y `for` (pág. 4)
+
+```
+GLOBALS {
+    int max_num = 5;
+    proc factorial = lambda (int num) {
+        return LOCALS {
+            int result = 1;
+            int i = 1;
+        } {
+            for (i -> 1; i <= num; i -> i + 1) {
+                result -> result * i;
+            }
+            result; % Retorna el factorial
+        } % End of locals
+    } % End factorial
+} % End globals
+PROGRAM {
+    proc main () {
+        return LOCALS {
+            int count = 1;
+            int fact = 0;
+        } {
+            while (count <= max_num) {
+                print("Cuenta: ", count);
+                count -> count + 1;
+            }
+
+            fact -> factorial(5);
+            print("El factorial de 5 es: ", fact);
+        } % End of locals
+    } % end of main
+} % end of Program
+```
+
+Resultado: escribe
+
+```
+Cuenta: 1
+Cuenta: 2
+Cuenta: 3
+Cuenta: 4
+Cuenta: 5
+El factorial de 5 es: 120
+```
+
+y da `120`.
+
+### 11. Instancias SAT, ejemplo 1: satisfactible (pág. 5)
+
+```
+GLOBALS {
+    sat x = FNC 4 (
+        (1 or -2 or 3 or 4) and
+        (-2 or 3) and
+        (-1 or -2 or -3) and
+        (3 or 4) and
+        (2)
+    );
+} % End globals
+PROGRAM {
+    proc main () {
+        return solve(x);
+    } % End of main
+} % End of Program
+```
+
+Resultado: `(satisfactible (False True True True))`.
+
+### 12. Instancias SAT, ejemplo 2: insatisfactible (pág. 6)
+
+```
+GLOBALS {
+    sat x = FNC 2 (
+        (1 or 2) and
+        (-1) and
+        (-2)
+    );
+} % End globals
+PROGRAM {
+    proc main () {
+        return solve(x);
+    } % End of main
+} % End of Program
+```
+
+Resultado: `(insatisfactible ())`.
+
+### 13. `solve` con un valor que no es una instancia SAT (pág. 6)
+
+```
+GLOBALS {
+}
+PROGRAM {
+    proc main () {
+        return solve(5);
+    }
+}
+```
+
+Resultado: error `solve: solve debe recibir una instancia SAT y recibio 5`.
+
+### 14. Adendo de listas (pág. 7)
+
+```
+GLOBALS {
+    list<int> nums = (10, 20, 30);
+    list<int> a = (1, 2);
+    list<int> b = (3, 4);
+    list<int> vacia = empty;
+}
+PROGRAM {
+    proc main () {
+        return LOCALS {
+            list<int> lista = make-list(1, empty);
+        } {
+            print(empty?(empty), " ", empty?([1, 2, 3]));   % True False
+            print(list?(empty), " ", list?(42));            % True False
+            print(head(nums));                              % 10
+            print(tail(nums));                              % (20 30)
+            print(append(a, b));                            % (1 2 3 4)
+            print(ref-list(nums, 1));                       % 20
+            print(length(nums));                            % 3
+            lista = make-list(2, lista);
+            lista;                                          % (2 1)
+        };
+    }
+}
+```
+
+Resultado: escribe
+
+```
+True False
+True False
+10
+(20 30)
+(1 2 3 4)
+20
+3
+```
+
+y da `(2 1)`.
+
+### 15. Adendo de diccionarios (pág. 8)
+
+```
+GLOBALS {
+    dict<string, int> d = create-dict();
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            print(dict?(d), " ", dict?(42));    % True False
+            set-dict(d, "edad", 34);
+            print(ref-dict(d, "edad"));         % 34
+            set-dict(d, "edad", 35);
+            print(ref-dict(d, "edad"));         % 35
+            set-dict(d, "peso", 70);
+            print(keys(d));                     % (edad peso)
+            values(d);                          % (35 70)
+        };
+    }
+}
+```
+
+Resultado: escribe
+
+```
+True False
+34
+35
+(edad peso)
+```
+
+y da `(35 70)`.
+
+### 16. Adendo de vectores (pág. 9)
+
+```
+GLOBALS {
+    vector<int> v = [10, 20, 30];
+    vector<int> w = [10, 20, 30, 40];
+    vector<int> u = [10, 20, 30, 40];
+    vector<int> ceros = make-vector(3);
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            print(vector?(v), " ", vector?(42));   % True False
+            print(ceros);                          % [0, 0, 0]
+            print(ref-vector(v, 1));               % 20
+            set-vector(v, 1, 50);
+            print(ref-vector(v, 1));               % 50
+            append-vector(v, 40);
+            print(v);                              % [10, 50, 30, 40]
+            print(delete-val-vector(w, 1));        % [10, 30, 40]
+            insert-val-vector(u, 1, -5);           % [10, -5, 20, 30, 40]
+        };
+    }
+}
+```
+
+Resultado: escribe
+
+```
+True False
+[0, 0, 0]
+20
+50
+[10, 50, 30, 40]
+[10, 30, 40]
+```
+
+y da `[10, -5, 20, 30, 40]`.
+
+### 17. `if ... else` (pág. 10)
+
+```
+GLOBALS {
+    int edad = 20;
+}
+PROGRAM {
+    proc main () {
+        return if (edad >= 18) {
+            "Mayor de edad"
+        } else {
+            "Menor de edad"
+        };
+    }
+}
+```
+
+Resultado: `Mayor de edad`.
+
+### 18. `if` anidado (pág. 10)
+
+```
+GLOBALS {
+    int edad = 15;
+}
+PROGRAM {
+    proc main () {
+        return if (edad < 13) {
+            "Niño"
+        } else {
+            if (edad < 18) {
+                "Adolescente"
+            } else {
+                "Adulto"
+            }
+        };
+    }
+}
+```
+
+Resultado: `Adolescente`.
+
+### 19. `switch` (pág. 10)
+
+```
+GLOBALS {
+    string color = "rojo";
+}
+PROGRAM {
+    proc main () {
+        return switch color {
+            case "rojo": {
+                "Detente"
+            }
+            case "amarillo": {
+                "Precaucion"
+            }
+            case "verde": {
+                "Sigue"
+            }
+            default: {
+                "Color desconocido"
+            }
+        };
+    }
+}
+```
+
+Resultado: `Detente`.
+
+### 20. `while` (pág. 10)
+
+```
+GLOBALS {
+    int contador = 0;
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            while (contador < 5) {
+                print("Iteracion: ", contador);
+                contador -> contador + 1;
+            }
+            contador;
+        };
+    }
+}
+```
+
+Resultado: escribe
+
+```
+Iteracion: 0
+Iteracion: 1
+Iteracion: 2
+Iteracion: 3
+Iteracion: 4
+```
+
+y da `5`.
+
+### 21. `for` (pág. 11)
+
+```
+GLOBALS {
+}
+PROGRAM {
+    proc main () {
+        return LOCALS {
+            int resultado = 1;
+            int i = 1;
+        } {
+            for (i -> 1; i <= 5; i -> i + 1) {
+                resultado -> resultado * i;
+            }
+            resultado;
+        };
+    }
+}
+```
+
+Resultado: `120`.
+
+### 22. Procedimientos y funciones recursivas (pág. 11)
+
+```
+GLOBALS {
+    proc cuadrado = lambda (int x) {
+        return x * x;
+    }
+
+    proc factorial = lambda (int n) {
+        if (n <= 1) {
+            return 1;
+        } else {
+            return (n * factorial(n - 1));
+        }
+    }
+
+    int resultado = cuadrado(4);
+    int resultado2 = factorial(5);
+}
+PROGRAM {
+    proc main () {
+        return BLOCK {
+            print(resultado);
+            resultado2;
+        };
+    }
+}
+```
+
+Resultado: escribe `16` (`cuadrado(4)`) y da `120` (`factorial(5)`).
 
 ## Estado actual
 
@@ -1813,7 +2252,7 @@ Lo que ya **funciona** del intérprete:
 |---|---|
 | Ambientes | tipo de dato `ambiente` con `vacio` y `extendido` (los valores en un vector), `extender-ambiente` para crearlo y `apply-env` para buscar el valor de una variable |
 | Valores denotados | cada variable está ligada a una `Ref(valor expresado)`: tipo `referencia` con `a-ref`, `deref`, `setref!` y `apply-env-ref`, como en la clase 16 |
-| Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con tipo `void` |
+| Tipo y `const` en el ambiente | cada variable guarda su tipo declarado y si es `const` (`#t`/`#f`); `apply-env-tipo` y `apply-env-constante?` los consultan. Los parámetros quedan con el tipo del `lambda` y los `proc` con el tipo `proc` |
 | Valor de verdad | `valor-verdadero?`: `False` y `0` son falsos, los demás números y `True` son verdaderos, y cualquier otro valor da error porque la condición debe ser numérica |
 | Operaciones y precedencia | `evaluar-expresion` (relacionales), `evaluar-suma` (`+ -`) y `evaluar-producto` (`* /`), cada nivel con `evaluar-operaciones`, de izquierda a derecha; el menos unario cambia el signo de un número |
 | Primitivas binarias | `aplicar-primitiva-aditiva` (`+ -`), `aplicar-primitiva-multiplicativa` (`* /`) y `aplicar-primitiva-relacional` (`== != > < >= <=`); los relacionales funcionan con `int`, `float` y `bool` (`bool-a-numero`: `False` = 0 y `True` = 1). Con otro valor, o al dividir entre cero, el error es propio (`revisar-numero`, `revisar-cadena`), no el de Racket |
@@ -1844,7 +2283,7 @@ Lo que ya **funciona** del intérprete:
 | Constantes | modificar con `->` una variable `const`, de `GLOBALS` o de `LOCALS`, da error |
 | Programas completos | `evaluar-programa`: arma el ambiente de `GLOBALS` en orden y evalúa lo que devuelve `main` |
 | Interpretador | `interpretador`: el ciclo con el prompt `LogicFusion -->` para escribir y ejecutar programas desde la consola, en una o varias líneas; el resultado de `main` sale como en el enunciado (`True`, `[10, 30, 40]`, `{Juan: 25}`) |
-| Pruebas | 181 pruebas y 95 casos de error que cubren toda la semántica anterior |
+| Pruebas | los ejemplos del enunciado escritos como programas completos, con su resultado (sección **Pruebas**) |
 
 ### Limitaciones conocidas
 
@@ -1975,23 +2414,6 @@ buscando `PROCEDIMIENTOS RECURSIVOS`.
   variable `a`. **Resuelto sin cambiar la sintaxis del enunciado**, igual que
   la lista: las dos quedan en `exp-variable`, que lleva el identificador y
   después cero o más listas de argumentos entre paréntesis.
-
-### Además, pendiente
-
-- La FASE 1 (valores denotados, asignación, validación al modificar,
-  constantes y paso por valor) y la FASE 2 (`BLOCK`, `print` con varios
-  argumentos, relacionales con `bool`, `while`, `for` y `switch`) quedaron
-  completas, y también la FASE 3, las instancias SAT (gramática `FNC`,
-  estructura propia `instancia-sat`, tipo `sat`, validaciones, `solve` y su
-  error). De la FASE 4 ya están los tipos `list<T>`, `vector<T>` y
-  `dict<T,U>`, su validación y las listas completas (literal `(1, 2, 3)`,
-  `empty` y sus nueve primitivas) y los vectores completos (literal
-  `[1, 2, 3]` y sus siete primitivas) y los diccionarios completos (literal
-  `{"Juan": 25}`, `create-dict`, `make-dict` y sus primitivas). Con eso la
-  FASE 4 quedó completa; sigue la FASE 5, la entrega: revisar que haya un
-  ejemplo de `scan&parse` por cada producción, el archivo `lenguaje.txt` con
-  programas de ejemplo y subir las etapas al repositorio `LogicFusion` en
-  GitHub.
 
 ## Ajustes de sintaxis frente al enunciado
 
