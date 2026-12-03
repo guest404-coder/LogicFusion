@@ -122,8 +122,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   LOCALS ....................... gramatica, evaluar-factor,
 ;;                                  ambiente-de-declaraciones, evaluar-secuencia
 ;;   BLOCK ........................ gramatica, evaluar-factor, evaluar-secuencia
-;;   WHILE ........................ gramatica, evaluar-factor, evaluar-while
-;;   FOR .......................... gramatica, evaluar-factor, evaluar-for
+;;   WHILE ........................ gramatica, evaluar-instruccion, evaluar-while
+;;   FOR .......................... gramatica, evaluar-instruccion, evaluar-for
 ;;   SWITCH ....................... gramatica, evaluar-factor, evaluar-switch
 ;;   INSTANCIAS SAT ............... gramatica (exp-fnc, clausula, literal y
 ;;                                  tipo sat), instancia-sat,
@@ -174,12 +174,15 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   una-suma y un-producto).
 ;;
 ;; Secuenciacion: YA HECHA. LOCALS y BLOCK { <exp>; <exp>; } (exp-block),
-;;   los dos con la misma evaluar-secuencia.
+;;   los dos con la misma evaluar-secuencia. El cuerpo es una lista de
+;;   <instruccion>: una expresion terminada en ";", un while o un for.
 ;;
 ;; Iteracion y control
-;;   * while (<exp>) { <exps> }   YA HECHO (exp-while, evaluar-while)
+;;   * while (<exp>) { <exps> }   YA HECHO (instruccion-while, evaluar-while)
 ;;   * for (i -> 1; i <= num; i -> i + 1) { <exps> }   YA HECHO
-;;     (exp-for, evaluar-for)
+;;     (instruccion-for, evaluar-for)
+;;   * despues de la } de un while o un for el ";" es opcional, como en los
+;;     ejemplos del enunciado   YA HECHO (fin-ciclo)
 ;;   * switch con case y default, con la sintaxis del adendo 8.0.2   YA HECHO
 ;;     (exp-switch, evaluar-switch)
 ;;
@@ -368,8 +371,6 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;          ::= <exp-locals>
 ;;          ::= <exp-block>
 ;;          ::= <exp-print>
-;;          ::= <exp-while>
-;;          ::= <exp-for>
 ;;          ::= <exp-switch>
 ;;          ::= <exp-fnc>
 ;;
@@ -405,15 +406,11 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <exp-procedimiento> ::= lambda ( {<tipo> <identificador>}*(,) ) "{" return <expresion> ; "}"
 ;;
-;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <expresion> ; {<expresion> ;}* "}"
+;; <exp-locals> ::= LOCALS "{" {<declaracion>}* {<procedimiento>}* "}" "{" <instruccion> {<instruccion>}* "}"
 ;;
-;; <exp-block> ::= BLOCK "{" <expresion> ; {<expresion> ;}* "}"
+;; <exp-block> ::= BLOCK "{" <instruccion> {<instruccion>}* "}"
 ;;
 ;; <exp-print> ::= print ( <expresion> {, <expresion>}* )
-;;
-;; <exp-while> ::= while ( <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
-;;
-;; <exp-for> ::= for ( <expresion> ; <expresion> ; <expresion> ) "{" <expresion> ; {<expresion> ;}* "}"
 ;;
 ;; <exp-switch> ::= switch <expresion> "{" {case <expresion> : "{" <expresion> "}"}* default : "{" <expresion> "}" "}"
 ;;
@@ -430,6 +427,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <literal-positivo> ::= <numero>
 ;;
 ;; <literal-negativo> ::= - <numero>
+;;
+;;
+;; <instruccion> ::= <instruccion-while>
+;;               ::= <instruccion-for>
+;;               ::= <instruccion-expresion>
+;;
+;; <instruccion-while> ::= while ( <expresion> ) "{" <instruccion> {<instruccion>}* "}" <fin-ciclo>
+;;
+;; <instruccion-for> ::= for ( <expresion> ; <expresion> ; <expresion> ) "{" <instruccion> {<instruccion>}* "}" <fin-ciclo>
+;;
+;; <instruccion-expresion> ::= <expresion> ;
+;;
+;; <fin-ciclo> ::= <con-punto-y-coma>
+;;             ::= <sin-punto-y-coma>
+;;
+;; <con-punto-y-coma> ::= ;
+;;
+;; <sin-punto-y-coma> ::=
 ;;
 ;;
 ;; <resto-parentesis> ::= <resto-agrupacion>
@@ -988,14 +1003,16 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; instrucciones, al final se retorna la ejecucion de la ultima instruccion".
     ; Las declaraciones se escriben igual que en GLOBALS: primero las variables
     ; y despues los proc, que forman un solo grupo como el letrec de clase.
-    ; El cuerpo es una o mas expresiones, cada una terminada en ";".
+    ; El cuerpo es una o mas instrucciones (ver INSTRUCCIONES abajo): cada
+    ; expresion termina en ";" y los while y for pueden ir sin ";" despues de
+    ; su llave.
     ; Como es una expresion, sirve dentro de funciones y dentro de main.
     ; Ejemplo:  LOCALS { int x = 2; int y = 3; } { print(x); (x * y); }
     (factor ("LOCALS" "{" (arbno declaracion)
              (arbno "proc" identificador "=" "lambda" "(" (separated-list tipo identificador ",") ")"
                     "{" "return" expresion ";" "}")
              "}"
-             "{" expresion ";" (arbno expresion ";") "}")
+             "{" instruccion (arbno instruccion) "}")
             exp-locals)
 
     ;; -------------------------------- BLOCK ----------------------------------
@@ -1003,13 +1020,27 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; Secuencia BLOCK, como pide el enunciado: "Permite ejecutar una secuencia
     ; de expresiones en orden y retornar el resultado de la ultima (debe tener
     ; minimo una expresion)". Es el begin de la clase 16
-    ; (begin <expresion> {; <expresion>}* end): la primera expresion es
-    ; obligatoria y el "(arbno expresion ";")" junta las demas. A diferencia de
+    ; (begin <expresion> {; <expresion>}* end): la primera instruccion es
+    ; obligatoria y el "(arbno instruccion)" junta las demas. A diferencia de
     ; LOCALS, no tiene declaraciones: usa el mismo ambiente donde se escribe.
     ; Como es una expresion, sirve dentro de funciones y dentro de main.
     ; Ejemplo:  BLOCK { print("Funcion square"); (x * x); }
-    (factor ("BLOCK" "{" expresion ";" (arbno expresion ";") "}")
+    (factor ("BLOCK" "{" instruccion (arbno instruccion) "}")
             exp-block)
+
+    ;; ----------------------------- INSTRUCCIONES -----------------------------
+
+    ; Lo que va en el cuerpo de BLOCK, de LOCALS, de while y de for. En los
+    ; ejemplos del enunciado cada expresion termina en ";", pero despues de la
+    ; } de un while o de un for no hay ";":
+    ;   while (count <= max_num) { ... count -> count + 1; }
+    ;   fact -> factorial(5);
+    ; Si el ";" fuera opcional despues de cualquier expresion la gramatica deja
+    ; de ser LL(1): en  a - b  sllgen no sabria si el "-" es la resta o el
+    ; menos unario de una instruccion nueva. Por eso el while y el for son
+    ; instrucciones (no expresiones) y solo despues de ellos el ";" es
+    ; opcional. Como sllgen mira un solo token, se distinguen por la primera
+    ; palabra: "while", "for" o el comienzo de una expresion.
 
     ;; -------------------------------- WHILE ----------------------------------
 
@@ -1017,12 +1048,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; expresiones mientras la condicion especificada sea verdadera. La
     ; condicion se escribe entre parentesis y el cuerpo del ciclo se delimita
     ; mediante llaves". El cuerpo se escribe como el de BLOCK: una o mas
-    ; expresiones, cada una terminada en ";".
+    ; instrucciones. Al final va fin-ciclo: el ";" despues de la } es opcional.
     ; La condicion va entre parentesis, como en el if, y como las operaciones
     ; no llevan parentesis propios queda igual que en el enunciado.
     ; Ejemplo:  while (count <= max_num) { print("Cuenta: ", count); count -> count + 1; }
-    (factor ("while" "(" expresion ")" "{" expresion ";" (arbno expresion ";") "}")
-            exp-while)
+    (instruccion ("while" "(" expresion ")" "{" instruccion (arbno instruccion) "}" fin-ciclo)
+                 instruccion-while)
 
     ;; --------------------------------- FOR -----------------------------------
 
@@ -1030,14 +1061,35 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; entre parentesis y se separan mediante punto y coma. Las asignaciones
     ; utilizan el operador -> de LogicFusion". Los tres componentes son
     ; expresiones: la inicializacion, la condicion y la actualizacion. El
-    ; cuerpo se escribe como el de BLOCK y el de while.
+    ; cuerpo se escribe como el de BLOCK y el de while, y el ";" despues de la
+    ; } tambien es opcional.
     ; La inicializacion y la actualizacion son asignaciones con ->, y la
     ; condicion es una operacion relacional, asi que el for se escribe igual
     ; que en el enunciado.
     ; Ejemplo:  for (i -> 1; i <= num; i -> i + 1) { result -> result * i; }
-    (factor ("for" "(" expresion ";" expresion ";" expresion ")"
-             "{" expresion ";" (arbno expresion ";") "}")
-            exp-for)
+    (instruccion ("for" "(" expresion ";" expresion ";" expresion ")"
+                  "{" instruccion (arbno instruccion) "}" fin-ciclo)
+                 instruccion-for)
+
+    ;; ------------------------- EXPRESION CON PUNTO Y COMA --------------------
+
+    ; Cualquier otra instruccion es una expresion terminada en ";", como antes.
+    ; Ejemplo:  count -> count + 1;
+    (instruccion (expresion ";")
+                 instruccion-expresion)
+
+    ;; ---------------------------- FIN DE UN CICLO ----------------------------
+
+    ; El ";" despues de la } de un while o de un for. Si esta, se lo lleva
+    ; con-punto-y-coma; si no, sin-punto-y-coma no lee nada, como la regla
+    ; vacia de resto-asignacion. No hay choque de LL(1): lo que puede venir
+    ; despues de un ciclo es otra instruccion o la } que cierra el cuerpo, y
+    ; ninguna empieza con ";".
+    ; Ejemplo:  while (x < 3) { x -> x + 1; }   y   while (x < 3) { x -> x + 1; };
+    (fin-ciclo (";")
+               con-punto-y-coma)
+    (fin-ciclo ()
+               sin-punto-y-coma)
 
     ;; -------------------------------- SWITCH ---------------------------------
 
@@ -4304,44 +4356,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
                  )
 
-      ;; -------------------------------- WHILE ----------------------------------
-
-      ; while (<condicion>) { <exp>; <exp>; ... }: llega la condicion, la primera
-      ; expresion del cuerpo y la lista con las demas. evaluar-while hace el
-      ; ciclo en el mismo ambiente, asi que el cuerpo puede cambiar con -> las
-      ; variables de la condicion.
-      ; Ejemplo: while (count <= 3) { count -> count + 1; }  con count = 1
-      ;   repite el cuerpo 3 veces y deja count = 4.
-      (exp-while (condicion primera-exp resto-exps)
-
-                 ; cons junta el cuerpo en una sola lista, como en BLOCK.
-                 ; Ejemplo: (print("Cuenta : ", count) count -> count + 1).
-                 (evaluar-while condicion (cons primera-exp resto-exps) amb)
-
-                 )
-
-      ;; --------------------------------- FOR -----------------------------------
-
-      ; for (<inicializacion>; <condicion>; <actualizacion>) { <exp>; ... }:
-      ; llegan los tres componentes, la primera expresion del cuerpo y la lista
-      ; con las demas. Todo se evalua en el mismo ambiente donde esta el for.
-      ; Ejemplo: for (i -> 1; i <= 3; i -> i + 1) { print(i); }
-      ;   escribe 1, 2 y 3 y deja i = 4.
-      (exp-for (inicializacion condicion actualizacion primera-exp resto-exps)
-
-               ; Paso 1 del enunciado: "Se ejecuta la inicializacion una sola
-               ; vez, antes de comenzar el ciclo". let la evalua primero y
-               ; despues su cuerpo hace el ciclo con evaluar-for.
-               ; Ejemplo: i -> 1 deja i = 1.
-               (let ((inicio (evaluar-expresion inicializacion amb)))
-
-                 ; cons junta el cuerpo en una sola lista, como en BLOCK y while.
-                 ; Ejemplo: (result -> result * i).
-                 (evaluar-for condicion actualizacion (cons primera-exp resto-exps) amb)
-
-                 )
-
-               )
+      ; El while y el for ya no estan aqui: son instrucciones y los evalua
+      ; evaluar-instruccion (abajo, antes de evaluar-while).
 
       ;; -------------------------------- SWITCH ---------------------------------
 
@@ -4390,6 +4406,81 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
+;; ----------------------------- INSTRUCCIONES -----------------------------
+
+; Evalua una instruccion del cuerpo de BLOCK, LOCALS, while o for. Hay un caso
+; por cada variante de <instruccion>, con cases, igual que evaluar-expresion.
+; El fin-ciclo (el ";" opcional despues de la }) no cambia nada al evaluar,
+; asi que se recibe y no se usa.
+; Ejemplo: la instruccion  count -> count + 1;  deja count una unidad mas
+;   grande y da 1; la instruccion  while (count <= 3) { count -> count + 1; }
+;   hace el ciclo y da 1.
+(define evaluar-instruccion
+
+  ; Recibe la instruccion (un arbol de <instruccion>) y el ambiente.
+  ; Ejemplo: ins = el arbol de  x * 3;  y amb con x = 2.
+  (lambda (ins amb)
+
+    ; cases revisa que variante de instruccion es.
+    (cases instruccion ins
+
+      ;; -------------------------------- WHILE ----------------------------------
+
+      ; while (<condicion>) { <ins> <ins> ... }: llega la condicion, la primera
+      ; instruccion del cuerpo, la lista con las demas y el fin-ciclo.
+      ; evaluar-while hace el ciclo en el mismo ambiente, asi que el cuerpo
+      ; puede cambiar con -> las variables de la condicion.
+      ; Ejemplo: while (count <= 3) { count -> count + 1; }  con count = 1
+      ;   repite el cuerpo 3 veces y deja count = 4.
+      (instruccion-while (condicion primera-ins resto-ins fin)
+
+                         ; cons junta el cuerpo en una sola lista, como en BLOCK.
+                         ; Ejemplo: (print("Cuenta : ", count); count -> count + 1;).
+                         (evaluar-while condicion (cons primera-ins resto-ins) amb)
+
+                         )
+
+      ;; --------------------------------- FOR -----------------------------------
+
+      ; for (<inicializacion>; <condicion>; <actualizacion>) { <ins> ... }:
+      ; llegan los tres componentes, la primera instruccion del cuerpo, la
+      ; lista con las demas y el fin-ciclo. Todo se evalua en el mismo
+      ; ambiente donde esta el for.
+      ; Ejemplo: for (i -> 1; i <= 3; i -> i + 1) { print(i); }
+      ;   escribe 1, 2 y 3 y deja i = 4.
+      (instruccion-for (inicializacion condicion actualizacion primera-ins resto-ins fin)
+
+                       ; Paso 1 del enunciado: "Se ejecuta la inicializacion una sola
+                       ; vez, antes de comenzar el ciclo". let la evalua primero y
+                       ; despues su cuerpo hace el ciclo con evaluar-for.
+                       ; Ejemplo: i -> 1 deja i = 1.
+                       (let ((inicio (evaluar-expresion inicializacion amb)))
+
+                         ; cons junta el cuerpo en una sola lista, como en BLOCK y while.
+                         ; Ejemplo: (result -> result * i;).
+                         (evaluar-for condicion actualizacion (cons primera-ins resto-ins) amb)
+
+                         )
+
+                       )
+
+      ;; ------------------------- EXPRESION CON PUNTO Y COMA --------------------
+
+      ; <expresion> ; : se evalua la expresion, como antes.
+      ; Ejemplo: x * 3;  con x = 2 da 6.
+      (instruccion-expresion (exp)
+
+                             (evaluar-expresion exp amb)
+
+                             )
+
+      )
+
+    )
+
+  )
+
+
 ;; -------------------------------- WHILE ----------------------------------
 
 ; Hace el ciclo while con recursion, en el orden que explica el enunciado:
@@ -4406,7 +4497,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;   hace 3 vueltas, deja count = 4 y da 1.
 (define evaluar-while
 
-  ; Recibe la condicion (sin evaluar), el cuerpo como lista de expresiones y
+  ; Recibe la condicion (sin evaluar), el cuerpo como lista de instrucciones y
   ; el ambiente.
   ; Ejemplo: condicion = (count <= 3), cuerpo = (count -> count + 1).
   (lambda (condicion cuerpo amb)
@@ -4440,7 +4531,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; Hace el ciclo for con recursion, igual que evaluar-while pero con la
 ; actualizacion despues del cuerpo, en el orden que da el enunciado (la
-; inicializacion, el paso 1, ya la hizo exp-for):
+; inicializacion, el paso 1, ya la hizo instruccion-for):
 ;   2. Se evalua la condicion. Si es verdadera se ejecuta el cuerpo; si es
 ;      falsa, el ciclo termina.
 ;   3. Se ejecuta la actualizacion de la variable de control.
@@ -4452,7 +4543,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 (define evaluar-for
 
   ; Recibe la condicion y la actualizacion (sin evaluar), el cuerpo como
-  ; lista de expresiones y el ambiente.
+  ; lista de instrucciones y el ambiente.
   ; Ejemplo: condicion = (i <= 3), actualizacion = i -> i + 1.
   (lambda (condicion actualizacion cuerpo amb)
 
@@ -5297,28 +5388,28 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ;; -------------------------------- LOCALS ---------------------------------
 
-; Evalua una lista de expresiones en orden y devuelve el valor de la ultima,
+; Evalua una lista de instrucciones en orden y devuelve el valor de la ultima,
 ; como pide el enunciado: "al final se retorna la ejecucion de la ultima
-; instruccion". La usan el cuerpo de LOCALS y BLOCK, como el begin-exp de
-; la clase 16.
-; Ejemplo: (print("hola") (2 + 3)) escribe hola y da 5.
+; instruccion". La usan el cuerpo de LOCALS, BLOCK, while y for, como el
+; begin-exp de la clase 16. Cada instruccion la evalua evaluar-instruccion.
+; Ejemplo: (print("hola"); (2 + 3);) escribe hola y da 5.
 (define evaluar-secuencia
 
-  ; Recibe la lista de expresiones (al menos una) y el ambiente.
-  ; Ejemplo: exps = (print("hola") (2 + 3)).
+  ; Recibe la lista de instrucciones (al menos una) y el ambiente.
+  ; Ejemplo: exps = (print("hola"); (2 + 3);).
   (lambda (exps amb)
 
-    ; Si solo queda una expresion, su valor es el resultado.
-    ; Ejemplo: ((2 + 3)) da 5.
+    ; Si solo queda una instruccion, su valor es el resultado.
+    ; Ejemplo: ((2 + 3);) da 5.
     (if (null? (cdr exps))
 
-        (evaluar-expresion (car exps) amb)
+        (evaluar-instruccion (car exps) amb)
 
         ; Si quedan mas, se evalua la primera y despues se sigue con las demas.
         ; let evalua primero lo que va entre sus parentesis y despues su cuerpo,
-        ; asi la primera expresion se ejecuta antes que las otras.
-        ; Ejemplo: print("hola") se ejecuta y despues sigue (2 + 3).
-        (let ((primera (evaluar-expresion (car exps) amb)))
+        ; asi la primera instruccion se ejecuta antes que las otras.
+        ; Ejemplo: print("hola"); se ejecuta y despues sigue (2 + 3);.
+        (let ((primera (evaluar-instruccion (car exps) amb)))
 
           (evaluar-secuencia (cdr exps) amb)
 
@@ -5386,8 +5477,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; en E57 y tipo-diccionario en E58), 1 de <expresion> (exp-operacion en
 ;; E88), 2 de <resto-asignacion> (sin-asignacion en E88 y con-asignacion en
 ;; E47 y E93), 1 de <suma> (una-suma en E89), 1 de <producto> (un-producto en
-;; E90), 23 de <factor> (exp-negativo en E12, exp-print en E41, exp-locals en
-;; E45 y E46, exp-block en E48, exp-while en E49, exp-for en E50, exp-switch
+;; E90), 21 de <factor> (exp-negativo en E12, exp-print en E41, exp-locals en
+;; E45 y E46, exp-block en E48, exp-switch
 ;; en E51, exp-fnc en E52 y E53, exp-vacia en E60,
 ;; exp-primitiva-dos-argumentos en E66-E68, exp-vector en E69,
 ;; exp-primitiva-tres-argumentos en E75-E76, exp-diccionario en E77 y
@@ -5399,8 +5490,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; (primitiva-solve en E55, las de listas en E61-E65, las de vectores en
 ;; E70-E71 y las de diccionarios en E79-E83), 9 de <primitiva-dos-argumentos>
 ;; (primitiva-concatenar en E30, E66-E68, E72-E74 y E84-E85) y 4 de
-;; <primitiva-tres-argumentos> (E75-E76 y E86-E87). E91 y E92 muestran la
-;; precedencia y el menos unario.
+;; <primitiva-tres-argumentos> (E75-E76 y E86-E87), 3 de <instruccion>
+;; (instruccion-while en E49, instruccion-for en E50 e instruccion-expresion
+;; en E94) y 2 de <fin-ciclo> (sin-punto-y-coma en E95 y con-punto-y-coma en
+;; E96). E91 y E92 muestran la precedencia y el menos unario.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -5698,24 +5791,26 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
-;;  WHILE: produccion <factor> -> exp-while
+;;  WHILE: produccion <instruccion> -> instruccion-while
 ;; ---------------------------------------------------------------------------
 
-; E49 - <factor> -> exp-while                                      [WHILE]
-; En el arbol salen la condicion, la primera expresion del cuerpo y la lista
-; con las demas; la palabra while, los parentesis, las llaves y los ";" no se guardan.
-(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return while (count <= 5) { print(\"Cuenta : \", count); count -> count + 1; }; } }"))
+; E49 - <instruccion> -> instruccion-while                         [WHILE]
+; En el arbol salen la condicion, la primera instruccion del cuerpo, la lista
+; con las demas y el fin-ciclo; la palabra while, los parentesis, las llaves
+; y los ";" no se guardan. El while va dentro de un BLOCK porque es una
+; instruccion.
+(display (scan&parse "GLOBALS { int count = 1; } PROGRAM { proc main () { return BLOCK { while (count <= 5) { print(\"Cuenta : \", count); count -> count + 1; } count; }; } }"))
 (display "\n")
 
 
 ;; ---------------------------------------------------------------------------
-;;  FOR: produccion <factor> -> exp-for
+;;  FOR: produccion <instruccion> -> instruccion-for
 ;; ---------------------------------------------------------------------------
 
-; E50 - <factor> -> exp-for                                        [FOR]
+; E50 - <instruccion> -> instruccion-for                           [FOR]
 ; En el arbol salen la inicializacion, la condicion, la actualizacion, la
-; primera expresion del cuerpo y la lista con las demas.
-(display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; }; } }"))
+; primera instruccion del cuerpo, la lista con las demas y el fin-ciclo.
+(display (scan&parse "GLOBALS { int i = 0; int resultado = 1; } PROGRAM { proc main () { return BLOCK { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; } resultado; }; } }"))
 (display "\n")
 
 
@@ -5952,6 +6047,21 @@ PROGRAM {
 ; a ->9; b->True   El escaner separa "->" del identificador aunque no haya
 ; espacios.                                                         [ASIGNACION]
 (display (scan&parse "GLOBALS { int a = 5; bool b = False; } PROGRAM { proc main () { return BLOCK { a ->9; b->True; }; } }"))
+(display "\n")
+
+; E94 - <instruccion> -> instruccion-expresion                    [BLOCK]
+; Cada expresion del cuerpo con su ";" queda como instruccion-expresion.
+(display (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return BLOCK { a -> 2; a; }; } }"))
+(display "\n")
+
+; E95 - <fin-ciclo> -> sin-punto-y-coma, escrito como en el enunciado:
+; despues de la } del while no hay ";".                            [WHILE]
+(display (scan&parse "GLOBALS { int c = 0; } PROGRAM { proc main () { return BLOCK { while (c < 3) { c -> c + 1; } c; }; } }"))
+(display "\n")
+
+; E96 - <fin-ciclo> -> con-punto-y-coma: el ";" despues de la } tambien se
+; acepta.                                                           [FOR]
+(display (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return BLOCK { for (i -> 1; i <= 3; i -> i + 1) { print(i); }; i; }; } }"))
 (display "\n")
 
 
@@ -6498,9 +6608,10 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { bool seguir = True; int vueltas = 0; } { while (seguir) { vueltas -> vueltas + 1; seguir -> vueltas < 3; }; vueltas; }; } }")))
 (display "\n")
 
-; P75 - Como la asignacion, el while solo causa efectos y devuelve 1.
+; P75 - Como la asignacion, el while solo causa efectos y devuelve 1. Si es
+; la ultima instruccion del BLOCK, ese 1 es el resultado.
 ; Resultado: 1
-(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return while (False) { 5; }; } }")))
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return BLOCK { while (False) { 5; } }; } }")))
 (display "\n")
 
 
@@ -6934,6 +7045,23 @@ PROGRAM {
 (display (evaluar-programa (scan&parse "GLOBALS { string nombre = \"Robinson\"; } PROGRAM { proc main () { return LOCALS { string saludo = concatenar(\"Hola \", nombre); } { print(saludo); longitud(saludo); }; } }")))
 (display "\n")
 
+; P141 - El programa de iteracion del enunciado escrito tal cual: despues de
+; la } del while y del for no hay ";".                             [WHILE] [FOR]
+; Resultado: Cuenta : 1 ... Cuenta : 5, El factorial de 5 es: 120  y despues 120
+(display (evaluar-programa (scan&parse "GLOBALS { int max_num = 5; proc factorial = lambda (int num) { return LOCALS { int result = 1; int i = 1; } { for (i -> 1; i <= num; i -> i + 1) { result -> result * i; } result; }; } } PROGRAM { proc main () { return LOCALS { int count = 1; int fact = 0; } { while (count <= max_num) { print(\"Cuenta : \", count); count -> count + 1; } fact -> factorial(5); print(\"El factorial de 5 es: \", fact); }; } }")))
+(display "\n")
+
+; P142 - El for del adendo escrito tal cual, sin ";" despues de la }.   [FOR]
+; Resultado: 120
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { int resultado = 1; int i = 1; } { for (i -> 1; i <= 5; i -> i + 1) { resultado -> resultado * i; } resultado; }; } }")))
+(display "\n")
+
+; P143 - El while del adendo escrito tal cual, y un while dentro de otro:
+; el de adentro tampoco lleva ";".                                 [WHILE]
+; Resultado: Iteracion: 0 ... Iteracion: 4  y despues 6
+(display (evaluar-programa (scan&parse "GLOBALS { int contador = 0; } PROGRAM { proc main () { return LOCALS { int total = 0; int j = 0; } { while (contador < 5) { print(\"Iteracion: \", contador); contador -> contador + 1; } contador -> 0; while (contador < 3) { j -> 0; while (j < 2) { total -> total + 1; j -> j + 1; } contador -> contador + 1; } total; }; } }")))
+(display "\n")
+
 
 ;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
@@ -7039,13 +7167,13 @@ PROGRAM {
 ; Resultado: >: contract violation ... "hola"
 (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return (\"hola\" > 1); } }"))
 
-; X23 - while con el cuerpo vacio: debe tener por lo menos una expresion.   [WHILE]
-; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "}"
-(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while (x < 3) { }; } }"))
+; X23 - while con el cuerpo vacio: debe tener por lo menos una instruccion.   [WHILE]
+; Resultado: parsing: at line 1: nonterminal <instruccion> can't begin with ... "}"
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return BLOCK { while (x < 3) { } x; }; } }"))
 
 ; X24 - for sin uno de sus tres componentes: los tres son obligatorios.   [FOR]
 ; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... ";"
-(evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return for (i -> 1; ; i -> i + 1) { i; }; } }"))
+(evaluar-programa (scan&parse "GLOBALS { int i = 0; } PROGRAM { proc main () { return BLOCK { for (i -> 1; ; i -> i + 1) { i; } i; }; } }"))
 
 ; X25 - switch sin default: el enunciado dice que "Debe incluir una clausula default".   [SWITCH]
 ; El parser esperaba otro case o la palabra default antes de la "}".
@@ -7232,5 +7360,10 @@ PROGRAM {
 ; numero 5 y no cabe en un list<int>.                               [LISTAS] [TIPOS COMPUESTOS]
 ; Resultado: validar-tipo: La variable l es list<int> y no puede guardar 5
 (evaluar-programa (scan&parse "GLOBALS { list<int> l = (5); } PROGRAM { proc main () { return l; } }"))
+
+; X70 - El while es una instruccion, no una expresion: no puede ir solo
+; despues de return. Se escribe dentro de un BLOCK o de un LOCALS.   [WHILE]
+; Resultado: parsing: at line 1: nonterminal <expresion> can't begin with ... "while"
+(evaluar-programa (scan&parse "GLOBALS { int x = 1; } PROGRAM { proc main () { return while (x < 3) { x -> x + 1; }; } }"))
 
 |#

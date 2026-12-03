@@ -459,6 +459,46 @@ Operaciones, asignación y cadenas escritas como en el enunciado:
   momento; donde dicen `set a -> 9`, `(a ~ b)` o `(a concat b)`, hoy se
   escribe `a -> 9`, `a - b` y `concatenar(a, b)`
 
+Ciclos `while` y `for` escritos como en el enunciado:
+
+- con la corrección anterior la condición ya no llevaba doble paréntesis
+  (`while (count <= max_num)`) y el `for` ya no llevaba `set`
+  (`for (i -> 1; i <= num; i -> i + 1)`). Lo que faltaba era el `;`: en los
+  ejemplos del enunciado, después de la `}` de un `while` o de un `for` no
+  hay `;` (`while (...) { ... count -> count + 1; }` y en la línea siguiente
+  `fact -> factorial(5);`), y el intérprete lo exigía
+- el `;` no se podía volver opcional después de cualquier expresión: la
+  gramática dejaría de ser LL(1), porque en `a - b` SLLGEN no sabría si el
+  `-` es la resta o el menos unario de una instrucción nueva. Por eso se
+  agregó `<instruccion>`, lo que va en el cuerpo de `BLOCK`, `LOCALS`,
+  `while` y `for`, con tres variantes que se distinguen por la primera
+  palabra: `instruccion-while`, `instruccion-for` e `instruccion-expresion`
+  (una expresión con su `;`, como antes)
+- el `while` y el `for` pasaron de `<factor>` a `<instruccion>` y terminan
+  en `<fin-ciclo>`: `con-punto-y-coma` (`;`) o `sin-punto-y-coma` (vacía,
+  como `sin-asignacion`). Así se aceptan las dos formas, `while (...) { ... }`
+  y `while (...) { ... };`. No hay choque de LL(1): después de un ciclo
+  viene otra instrucción o la `}` del cuerpo, y ninguna empieza con `;`
+- `evaluar-instruccion` evalúa cada instrucción con `cases`, como
+  `evaluar-expresion`: el `while` llama a `evaluar-while`, el `for` hace la
+  inicialización y llama a `evaluar-for` (los mismos casos que antes
+  estaban en `evaluar-factor`), y la expresión con `;` llama a
+  `evaluar-expresion`. `evaluar-secuencia` ahora llama a
+  `evaluar-instruccion`; `evaluar-while` y `evaluar-for` no cambiaron
+- como el `while` y el `for` son instrucciones, ya no van solos después de
+  `return`: se escriben dentro de un `BLOCK` o un `LOCALS`, como en todos los
+  ejemplos del enunciado. Siguen devolviendo `1`
+- los ejemplos `E49` y `E50` y la prueba `P75` se reescribieron con el ciclo
+  dentro de un `BLOCK`. Nuevos: los ejemplos `E94`–`E96` (una expresión con
+  `;` y un ciclo sin y con `;` después de la `}`), las pruebas `P141`–`P143`
+  (el programa de iteración del enunciado, el `for` y el `while` del adendo
+  escritos tal cual, y un `while` dentro de otro) y el caso de error `X70`
+  (`return while ...`). Las demás pruebas dan los mismos resultados
+- en la sección de Sergio, donde dice `while ((count <= max_num))` y
+  `for (set i -> 1; (i <= num); set i -> (i + 1))`, hoy se escribe
+  `while (count <= max_num) { ... }` y
+  `for (i -> 1; i <= num; i -> i + 1) { ... }`, sin `;` después de la `}`
+
 ### Sergio Andre Sánchez Ortiz
 
 Scanner y parser del lenguaje, sobre la gramática actual:
@@ -1150,8 +1190,8 @@ GLOBALS {
 PROGRAM {
   proc main () {
     return LOCALS { int count = 1; int result = 1; int i = 0; } {
-      while (count <= max_num) { print("Cuenta: ", count); count -> count + 1; };
-      for (i -> 1; i <= max_num; i -> i + 1) { result -> result * i; };
+      while (count <= max_num) { print("Cuenta: ", count); count -> count + 1; }
+      for (i -> 1; i <= max_num; i -> i + 1) { result -> result * i; }
       result;
     };
   }
@@ -1189,6 +1229,7 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Relacionales con `bool` | `P67`–`P70` | `>` entre dos variables `bool`, `<` y `<=` entre booleanos, `>=` entre un booleano y un flotante, y una comparación de comparaciones |
 | `while` | `P71`–`P75` | el ejemplo del enunciado que cuenta hasta `max_num`, un factorial con `while` dentro de un procedimiento, una condición falsa desde el inicio, una condición `bool` que cambia el cuerpo y el `1` que devuelve |
 | `for` | `P76`–`P79` | el programa de iteración completo del enunciado (`while` que cuenta y `factorial` con `for`), el `for` del adendo, el orden cuerpo-actualización y una condición falsa desde el inicio |
+| `while` y `for` sin `;` después de la `}` | `P141`–`P143` | el programa de iteración del enunciado, el `for` del adendo y el `while` del adendo escritos tal cual, y un `while` dentro de otro |
 | `switch` | `P80`–`P84` | el ejemplo del semáforo del enunciado, el `default` cuando ningún `case` coincide, un `switch` con números (`2.0` coincide con `case 2`), que solo se ejecuta la primera coincidencia y un `switch` dentro de un procedimiento con un `BLOCK` en un `case` |
 | Instancias SAT | `P85`–`P88` | la instancia del enunciado en una variable `sat` (queda `una-instancia-sat`), que `instancia-sat?` la reconoce, una instancia como argumento y valor de retorno, y una variable `sat` modificada con otra instancia |
 | Validaciones y `solve` | `P89`–`P93` | los dos ejemplos del enunciado (`(satisfactible (False True True True))` y `(insatisfactible ())`), `solve` con la instancia como argumento, el resultado en una variable `void` sin que la instancia cambie, y validaciones que sí pasan |
@@ -1200,13 +1241,13 @@ encima de cada una hay un comentario `; Resultado:` con lo que debe salir.
 | Operaciones y precedencia | `P134`–`P140` | `2 + 3 * 4` da `14` y `(2 + 3) * 4` da `20`, izquierda a derecha (`10 - 4 - 3` y `100 / 10 / 4`), el área `base * height / 2` del enunciado, el menos unario (`-5 + 3`, `4-5`, `4 - -5`, `-x`), relacionales con operaciones a cada lado, `a ->9; b->True` y `longitud` de lo que da `concatenar` |
 
 Todos los programas de las pruebas usan `proc main () { return ...; }`.
-Al presionar **Run** salen 197 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
+Al presionar **Run** salen 211 renglones de pruebas, porque `P20`, `P45`, `P46`, `P61`,
 `P64`–`P66`, `P68`, `P71`, `P76`, `P78`, `P83`, `P84`, `P89`, `P90`, `P92`, `P108`,
-`P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135` y
-`P137`–`P140` usan `print` y ese texto
+`P109`, `P110`, `P112`, `P114`–`P122`, `P124`, `P126`–`P128`, `P134`, `P135`,
+`P137`–`P141` y `P143` usan `print` y ese texto
 también aparece en pantalla, y `P86` muestra dos resultados.
 
-Los casos de error `X01`–`X69` están dentro de `#| |#`, porque un error detiene
+Los casos de error `X01`–`X70` están dentro de `#| |#`, porque un error detiene
 el archivo. Para verlos, copiar cada línea `(evaluar-programa ...)`, `(scan&parse ...)` o `(validar-tipo ...)` a la
 ventana de abajo después de presionar **Run**:
 
@@ -1279,6 +1320,7 @@ ventana de abajo después de presionar **Run**:
 | `X67` | `-activo` con `bool activo`: el menos unario solo se aplica a números |
 | `X68` | `concatenar("Edad: ", 20)`: `concatenar` solo recibe cadenas |
 | `X69` | `list<int> l = (5);`: `(5)` es el número `5` agrupado, no una lista |
+| `X70` | `return while (...) { ... };`: el `while` es una instrucción y va dentro de un `BLOCK` o un `LOCALS` |
 
 ## Estado actual
 
@@ -1305,10 +1347,10 @@ Lo que ya se puede **escribir** en LogicFusion:
 | Control | condicional `if ... else` y `switch <exp> { case <valor>: { ... } ... default: { ... } }` |
 | Procedimientos | creación con `lambda` e invocación con `nombre(argumentos)`, como `cuadrado(4)`, incluidos los recursivos y la recursión mutua |
 | Asignación | `<variable> -> <expresion>`, como en el enunciado: `area -> base * height / 2` |
-| Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }` |
-| Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }` |
+| Secuenciación | `LOCALS { <declaraciones> <procs> } { <exp>; <exp>; ... }` y `BLOCK { <exp>; <exp>; ... }`; el cuerpo es una lista de `<instruccion>`: una expresión terminada en `;`, un `while` o un `for` |
+| Iteración | `while ( <condición> ) { <exp>; <exp>; ... }` y `for ( <inicialización>; <condición>; <actualización> ) { <exp>; <exp>; ... }`, como instrucciones del cuerpo de `BLOCK`, `LOCALS`, `while` y `for`; después de su `}` el `;` es opcional, como en el enunciado |
 | Instancias SAT | `FNC <número de variables> ( (<literal> or ...) and ... )`, por ejemplo `FNC 2 ((1 or 2) and (-1) and (-2))`, y `solve(<instancia>)` |
-| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 85 producciones |
+| Scanner y parser | `scan&parse` y `just-scan`, con un ejemplo de cada una de las 88 producciones |
 
 ### Semántica implementada
 
@@ -1329,7 +1371,8 @@ Lo que ya **funciona** del intérprete:
 | Cadenas | `longitud` (`string-length`) y `concatenar` (`string-append`), como pide el enunciado |
 | `print` | `imprimir-valores` escribe todos los argumentos en una misma línea (los booleanos como `True`/`False`, también dentro de listas), salta de línea y devuelve el último |
 | Closures | tipo de dato `procval` con la variante `closure`: parámetros, cuerpo y ambiente donde se creó el procedimiento |
-| Evaluación de expresiones | `evaluar-expresion` con las operaciones y la asignación, y `evaluar-factor` con las veintitrés variantes de `<factor>`: números, menos unario, cadenas, booleanos, variables e invocación, paréntesis y listas, primitivas, vectores, diccionarios, `print`, condicional, `lambda`, `LOCALS`, `BLOCK`, `while`, `for`, `switch` y `FNC` |
+| Evaluación de expresiones | `evaluar-expresion` con las operaciones y la asignación, y `evaluar-factor` con las veintiuna variantes de `<factor>`: números, menos unario, cadenas, booleanos, variables e invocación, paréntesis y listas, primitivas, vectores, diccionarios, `print`, condicional, `lambda`, `LOCALS`, `BLOCK`, `switch` y `FNC` |
+| Evaluación de instrucciones | `evaluar-instruccion` con las tres variantes de `<instruccion>`: `while`, `for` y una expresión con `;` (que evalúa con `evaluar-expresion`) |
 | Asignación | `a -> 9` (`evaluar-asignacion`) evalúa el valor nuevo y lo guarda con `setref!` en la referencia que da `apply-env-ref`, como el `set` de la clase 16; devuelve `1`. A la izquierda del `->` solo puede ir una variable (`variable-de-asignacion`). Antes da error si la variable es `const` y valida el valor nuevo con el tipo registrado |
 | Paso por valor | cada invocación liga los parámetros en un vector nuevo, así que una asignación a un parámetro no cambia la variable de quien llamó |
 | Condicional | `if ... else` evalúa solo la rama que corresponde según `valor-verdadero?` |
@@ -1337,7 +1380,7 @@ Lo que ya **funciona** del intérprete:
 | Procedimientos recursivos | todos los `proc` de `GLOBALS`, y los de cada `LOCALS`, se guardan con un solo `extender-ambiente-recursivo`, como un `letrec`, y cada uno puede llamarse a sí mismo, como pide el enunciado |
 | Recursión mutua | sale sola del `letrec`: como todos los `proc` de un bloque están en el mismo grupo, cada uno ve a todos los demás |
 | `LOCALS` | ambiente local con `ambiente-de-declaraciones` sobre el ambiente actual y cuerpo evaluado en orden con `evaluar-secuencia`; error si no tiene declaraciones |
-| `BLOCK` | evalúa sus expresiones en orden con `evaluar-secuencia`, en el mismo ambiente donde está escrito, y devuelve la última, como el `begin` de la clase 16 |
+| `BLOCK` | evalúa sus instrucciones en orden con `evaluar-secuencia` (cada una con `evaluar-instruccion`), en el mismo ambiente donde está escrito, y devuelve la última, como el `begin` de la clase 16 |
 | `while` | `evaluar-while` evalúa la condición antes de cada vuelta con `valor-verdadero?`, ejecuta el cuerpo con `evaluar-secuencia` y se vuelve a llamar; al terminar devuelve `1` |
 | `for` | ejecuta la inicialización una vez; después `evaluar-for` evalúa la condición, ejecuta el cuerpo y la actualización y se vuelve a llamar; al terminar devuelve `1` |
 | `switch` | evalúa la expresión una vez y `evaluar-switch` ejecuta solo el cuerpo del primer `case` que coincide (comparando con `==`), o el `default` si ninguno coincide |
