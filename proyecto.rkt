@@ -51,7 +51,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  buscar-posicion, apply-env-ref, apply-env,
 ;;                                  evaluar-expresion, evaluar-declaracion
 ;;   ASIGNACION ................... gramatica, evaluar-expresion (set con
-;;                                  apply-env-ref y setref!)
+;;                                  apply-env-constante?, apply-env-tipo,
+;;                                  validar-tipo, apply-env-ref y setref!)
 ;;   CONSTANTES ................... gramatica, ambiente, apply-env-constante?,
 ;;                                  evaluar-declaracion
 ;;   TIPOS ........................ gramatica, ambiente, apply-env-tipo,
@@ -101,8 +102,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;   * vector       [1, 2, 3]
 ;;   * diccionario  {"Juan": 25, "Ana": 30}
 ;;
-;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion). Falta validar el
-;;   tipo del valor nuevo y dar error al modificar una const.
+;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion), con validacion
+;;   del tipo del valor nuevo y error al modificar una const.
 ;;
 ;; Secuenciacion
 ;;   * BLOCK { <exp>; <exp>; }         ejecuta varias en orden, devuelve la ultima
@@ -1426,18 +1427,40 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; el que use esa variable (por ejemplo, un procedimiento que la recuerda).
       ; La asignacion solo causa un efecto, asi que devuelve 1, como en clase
       ; ("cualquier valor simbolico").
-      ; Ejemplo: set a -> 9  con a = 5 deja a = 9 y da 1.
+      ; Antes de cambiar el valor se hacen las dos revisiones del enunciado:
+      ;   * "El intento de modificar una variable inmutable (const), debera
+      ;     generar un error": se pregunta con apply-env-constante?.
+      ;   * "se debera validar que el tipo de la variable registrada en los
+      ;     ambientes coincida con el tipo del nuevo valor asignado": se busca
+      ;     el tipo con apply-env-tipo y se revisa con validar-tipo, la misma
+      ;     funcion de las declaraciones (void acepta cualquier valor).
+      ; Ejemplo: set a -> 9  con int a = 5 deja a = 9 y da 1;
+      ;   set a -> True  da error porque a es int;
+      ;   set pi -> 3  da error si pi es const.
       (exp-asignacion (identificador exp-derecha)
 
-                      ; let evalua primero lo que va entre sus parentesis: aqui
-                      ; setref! cambia el valor y despues el cuerpo devuelve 1.
-                      ; Ejemplo: setref! sobre la referencia de a con el valor 9.
-                      (let ((cambio (setref! (apply-env-ref amb identificador)
-                                             (evaluar-expresion exp-derecha amb))))
+                      ; Si la variable es const, no se puede modificar: error.
+                      ; Ejemplo: const float pi = 3.1415;  y  set pi -> 3  da el error.
+                      (if (apply-env-constante? amb identificador)
 
-                        1
+                          (eopl:error 'evaluar-expresion
+                                      "La variable ~s es const y no se puede modificar" identificador)
 
-                        )
+                          ; Si no es const, let evalua primero lo que va entre sus
+                          ; parentesis: validar-tipo revisa el valor nuevo contra el
+                          ; tipo registrado y setref! lo guarda; despues el cuerpo
+                          ; devuelve 1.
+                          ; Ejemplo: con int a, el valor 9 pasa y se guarda; True da error.
+                          (let ((cambio (setref! (apply-env-ref amb identificador)
+                                                 (validar-tipo (apply-env-tipo amb identificador)
+                                                               (evaluar-expresion exp-derecha amb)
+                                                               identificador))))
+
+                            1
+
+                            )
+
+                          )
 
                       )
 
@@ -1695,7 +1718,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 
 ; Revisa que el valor de una variable coincida con el tipo que se declaro.
 ; Si coincide devuelve el mismo valor; si no, lanza un error.
-; Ejemplo: int a = 10;  pasa, pero  int a = "hola";  da error.
+; Se usa en los dos momentos que pide el enunciado: al declarar la variable
+; (evaluar-declaracion) y al modificarla con set (exp-asignacion).
+; Ejemplo: int a = 10;  pasa, pero  int a = "hola";  y  set a -> True  dan error.
 (define validar-tipo
 
   ; Recibe el tipo declarado, el valor ya evaluado y el nombre de la variable.
@@ -2733,6 +2758,39 @@ PROGRAM {
 
 
 ;; ---------------------------------------------------------------------------
+;;  ASIGNACION: VALIDACION DE TIPOS Y CONSTANTES
+;; ---------------------------------------------------------------------------
+
+; P57 - Al modificar se valida con el tipo registrado: un float acepta un
+; entero, igual que al declarar (const float valor2 = 20; del enunciado).
+; Resultado: 3
+(display (evaluar-programa (scan&parse "GLOBALS { float f = 1.5; } PROGRAM { proc main () { return LOCALS { int x = 0; } { set f -> 3; f; }; } }")))
+(display "\n")
+
+; P58 - Una variable de LOCALS se modifica con un valor de su mismo tipo.
+; Resultado: Hola Ana
+(display (evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { string saludo = \"Hola\"; } { set saludo -> (saludo concat \" Ana\"); saludo; }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  PROCEDIMIENTOS: PASO DE PARAMETROS POR VALOR
+;; ---------------------------------------------------------------------------
+
+; P59 - Paso por valor, como el ejemplo de la clase 16: p cambia su parametro
+; x a 4, pero eso no cambia la variable a que se le paso, que sigue en 3.
+; Resultado: 3
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return set x -> 4; } } PROGRAM { proc main () { return LOCALS { int y = 0; } { evaluar p (a) finEval; a; }; } }")))
+(display "\n")
+
+; P60 - Dentro del procedimiento el parametro si cambia (es una referencia
+; nueva, solo de esa invocacion): p devuelve 4 y a sigue en 3, asi que 4 + 3.
+; Resultado: 7
+(display (evaluar-programa (scan&parse "GLOBALS { int a = 3; proc p = lambda (int x) { return LOCALS { int y = 0; } { set x -> 4; x; }; } } PROGRAM { proc main () { return (evaluar p (a) finEval + a); } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
 ;;  CASOS DE ERROR
 ;; ---------------------------------------------------------------------------
 ;; Un error detiene el archivo, por eso estas pruebas quedan dentro de #| |#.
@@ -2803,5 +2861,21 @@ PROGRAM {
 ; X15 - Asignar a una variable que no existe.                      [ASIGNACION]
 ; Resultado: apply-env: Error, la variable no existe: w
 (evaluar-programa (scan&parse "GLOBALS { int a = 1; } PROGRAM { proc main () { return set w -> 3; } }"))
+
+; X16 - Asignar un valor de otro tipo, el ejemplo del enunciado: a -> True.   [ASIGNACION] [TIPOS]
+; Resultado: validar-tipo: La variable a es int y no puede guardar #t
+(evaluar-programa (scan&parse "GLOBALS { int a = 5; } PROGRAM { proc main () { return set a -> True; } }"))
+
+; X17 - Modificar una constante.                                    [ASIGNACION] [CONSTANTES]
+; Resultado: evaluar-expresion: La variable pi es const y no se puede modificar
+(evaluar-programa (scan&parse "GLOBALS { const float pi = 3.1415; } PROGRAM { proc main () { return set pi -> 3; } }"))
+
+; X18 - Una constante de LOCALS tampoco se puede modificar.          [ASIGNACION] [CONSTANTES] [LOCALS]
+; Resultado: evaluar-expresion: La variable limite es const y no se puede modificar
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return LOCALS { const int limite = 10; } { set limite -> 20; limite; }; } }"))
+
+; X19 - Un parametro tambien valida su tipo al modificarlo.          [ASIGNACION] [TIPOS] [PROCEDIMIENTOS]
+; Resultado: validar-tipo: La variable x es int y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { proc p = lambda (int x) { return set x -> \"hola\"; } } PROGRAM { proc main () { return evaluar p (1) finEval; } }"))
 
 |#
