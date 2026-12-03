@@ -68,6 +68,19 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                                  unarias y de dos argumentos), evaluar-expresion,
 ;;                                  aplicar-primitiva-unaria, revisar-lista,
 ;;                                  aplicar-primitiva-dos-argumentos
+;;   VECTORES ..................... gramatica (exp-vector, primitivas de uno,
+;;                                  dos y tres argumentos), vector-lf,
+;;                                  crear-vector-de-racket, elementos-vector,
+;;                                  tamano-vector, elemento-vector,
+;;                                  cambiar-elemento-vector!,
+;;                                  cambiar-elementos-vector!, lista-de-vector,
+;;                                  copiar-posiciones!, vector-con-final,
+;;                                  vector-con-insertado, vector-sin-posicion,
+;;                                  llenar-sin-inicializar!, tipo-de-vector,
+;;                                  preparar-vector, valor-inicial,
+;;                                  aplicar-primitiva-tres-argumentos,
+;;                                  revisar-vector, revisar-valor-vector,
+;;                                  mostrar-valor (escribe [10, 20, 30])
 ;;   PRIMITIVAS UNARIAS ........... gramatica, aplicar-primitiva-unaria,
 ;;                                  evaluar-expresion
 ;;   PRINT ........................ gramatica, mostrar-valor, imprimir-valores,
@@ -122,7 +135,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Literales de datos compuestos (los valores ya tienen su forma: listas de
 ;; Racket, vector-lf y diccionario)
 ;;   * lista        (1, 2, 3)   YA HECHO (exp-parentesis con resto-lista)
-;;   * vector       [1, 2, 3]
+;;   * vector       [1, 2, 3]   YA HECHO (exp-vector)
 ;;   * diccionario  {"Juan": 25, "Ana": 30}
 ;;
 ;; Asignacion: YA HECHA como  set a -> 9  (exp-asignacion), con validacion
@@ -149,7 +162,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; Primitivas nuevas
 ;;   * de listas: empty?, empty, make-list, list?, head, tail, append,
 ;;     ref-list y length   YA HECHAS
-;;   * de vectores y diccionarios: las que se propongan
+;;   * de vectores: vector?, make-vector, ref-vector, set-vector,
+;;     append-vector, delete-val-vector e insert-val-vector   YA HECHAS
+;;   * de diccionarios: las del adendo 6
 ;;   (print con varios argumentos YA ESTA HECHO: print("Cuenta : ", count))
 ;;
 ;; ----------------------------------------------------------------------------
@@ -268,6 +283,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;             ::= <exp-vacia>
 ;;             ::= <exp-primitiva-unaria>
 ;;             ::= <exp-primitiva-dos-argumentos>
+;;             ::= <exp-vector>
+;;             ::= <exp-primitiva-tres-argumentos>
 ;;             ::= <exp-condicional>
 ;;             ::= <exp-procedimiento>
 ;;             ::= <exp-aplicacion>
@@ -298,6 +315,10 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; <exp-primitiva-unaria> ::= <primitiva-unaria> ( <expresion> )
 ;;
 ;; <exp-primitiva-dos-argumentos> ::= <primitiva-dos-argumentos> ( <expresion> , <expresion> )
+;;
+;; <exp-vector> ::= "[" {<expresion>}*(,) "]"
+;;
+;; <exp-primitiva-tres-argumentos> ::= <primitiva-tres-argumentos> ( <expresion> , <expresion> , <expresion> )
 ;;
 ;; <exp-condicional> ::= if ( <expresion> ) "{" <expresion> "}" else "{" <expresion> "}"
 ;;
@@ -378,6 +399,8 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;                    ::= <primitiva-head>
 ;;                    ::= <primitiva-tail>
 ;;                    ::= <primitiva-length>
+;;                    ::= <primitiva-vector?>
+;;                    ::= <primitiva-make-vector>
 ;;
 ;; <primitiva-add1> ::= add1
 ;;
@@ -399,16 +422,37 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;;
 ;; <primitiva-length> ::= length
 ;;
+;; <primitiva-vector?> ::= vector?
+;;
+;; <primitiva-make-vector> ::= make-vector
+;;
 ;;
 ;; <primitiva-dos-argumentos> ::= <primitiva-make-list>
 ;;                            ::= <primitiva-append>
 ;;                            ::= <primitiva-ref-list>
+;;                            ::= <primitiva-ref-vector>
+;;                            ::= <primitiva-append-vector>
+;;                            ::= <primitiva-delete-val-vector>
 ;;
 ;; <primitiva-make-list> ::= make-list
 ;;
 ;; <primitiva-append> ::= append
 ;;
 ;; <primitiva-ref-list> ::= ref-list
+;;
+;; <primitiva-ref-vector> ::= ref-vector
+;;
+;; <primitiva-append-vector> ::= append-vector
+;;
+;; <primitiva-delete-val-vector> ::= delete-val-vector
+;;
+;;
+;; <primitiva-tres-argumentos> ::= <primitiva-set-vector>
+;;                             ::= <primitiva-insert-val-vector>
+;;
+;; <primitiva-set-vector> ::= set-vector
+;;
+;; <primitiva-insert-val-vector> ::= insert-val-vector
 ;;
 ;;
 ;; <identificador> ::= <letra> {<letra> | <digito> | _ | ?}*
@@ -665,6 +709,20 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     (expresion (primitiva-dos-argumentos "(" expresion "," expresion ")")
                exp-primitiva-dos-argumentos)
 
+    ;; ------------------------------- VECTORES --------------------------------
+
+    ; El literal de vector del enunciado: elementos separados por comas entre
+    ; corchetes. Puede estar vacio: [].
+    ; Ejemplo:  vector<int> nums3 = [1, 2, 3];
+    (expresion ("[" (separated-list expresion ",") "]")
+               exp-vector)
+
+    ; Primitivas de tres argumentos, en notacion prefija, como en el adendo de
+    ; vectores: set-vector(vec, pos, valor) e insert-val-vector(vec, pos, val).
+    ; Ejemplo:  set-vector(v, 1, 50)
+    (expresion (primitiva-tres-argumentos "(" expresion "," expresion "," expresion ")")
+               exp-primitiva-tres-argumentos)
+
     ;; --------------------------- PRIMITIVAS UNARIAS --------------------------
 
     ; Operacion de un operando, en notacion prefija: nombre y luego parentesis.
@@ -903,6 +961,32 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
     ; ref-list(lst, pos): el elemento de la posicion pos, contando desde 0.
     ; Ejemplo:  ref-list(nums, 1)
     (primitiva-dos-argumentos ("ref-list") primitiva-ref-list)
+
+    ;; -------------------- PRIMITIVAS DE VECTORES (adendo 7) ------------------
+
+    ; vector?(x): True si el valor es un vector. Ejemplo:  vector?(v)
+    (primitiva-unaria ("vector?") primitiva-vector?)
+
+    ; make-vector(n): un vector de tamano n. Ejemplo:  make-vector(3)
+    (primitiva-unaria ("make-vector") primitiva-make-vector)
+
+    ; ref-vector(vec, pos): el elemento de la posicion pos. Ejemplo:  ref-vector(v, 1)
+    (primitiva-dos-argumentos ("ref-vector") primitiva-ref-vector)
+
+    ; append-vector(vec, valor): agrega valor al final. Ejemplo:  append-vector(v, 40)
+    (primitiva-dos-argumentos ("append-vector") primitiva-append-vector)
+
+    ; delete-val-vector(vec, pos): elimina el de la posicion pos.
+    ; Ejemplo:  delete-val-vector(v, 1)
+    (primitiva-dos-argumentos ("delete-val-vector") primitiva-delete-val-vector)
+
+    ; set-vector(vec, pos, valor): cambia el de la posicion pos.
+    ; Ejemplo:  set-vector(v, 1, 50)
+    (primitiva-tres-argumentos ("set-vector") primitiva-set-vector)
+
+    ; insert-val-vector(vec, pos, val): inserta val en la posicion pos.
+    ; Ejemplo:  insert-val-vector(v, 1, -5)
+    (primitiva-tres-argumentos ("insert-val-vector") primitiva-insert-val-vector)
 
     )
   )
@@ -1660,6 +1744,211 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: length((10, 20, 30)) da 3.
       (primitiva-length () (tamano-lista (revisar-lista 'length valor)))
 
+      ;; -------------------------------- VECTORES -------------------------------
+
+      ; vector?(x): True si el valor es un vector de LogicFusion. Una lista no
+      ; es un vector.
+      ; Ejemplo: vector?([10, 20]) da #t y vector?(42) da #f.
+      (primitiva-vector? () (vector-lf? valor))
+
+      ; make-vector(n): "Crea un vector de tamano n". Cada posicion queda sin
+      ; valor ('sin-inicializar) y se llena con el valor inicial del tipo T
+      ; cuando el vector se guarda en una variable vector<T> (preparar-vector),
+      ; porque "La inicializacion de sus posiciones debe respetar el tipo de
+      ; dato declarado".
+      ; Ejemplo: vector<int> v = make-vector(3);  deja v = [0, 0, 0].
+      ; make-vector de Racket crea el vector de Racket del tamano pedido con
+      ; todas las posiciones en 'sin-inicializar.
+      (primitiva-make-vector ()
+                             (if (and (integer? valor) (exact? valor) (>= valor 0))
+                                 (crear-vector-de-racket (make-vector valor 'sin-inicializar))
+                                 (eopl:error 'make-vector
+                                             "El tamano debe ser un entero mayor o igual que 0 y recibio ~s"
+                                             valor)))
+
+      )
+
+    )
+
+  )
+
+
+;; ============================================================================
+;;  VECTORES
+;; ============================================================================
+;; Un vector de LogicFusion (vector-lf) guarda la lista de sus elementos en una
+;; casilla que se puede cambiar, asi que set-vector, append-vector,
+;; insert-val-vector y delete-val-vector "modifican directamente el vector
+;; recibido": arman la lista nueva con funciones recursivas sobre listas y la
+;; ponen en la casilla con cambiar-elementos-vector!. Las posiciones empiezan
+;; en cero, como dice el enunciado.
+
+; Revisa que un valor sea un vector de LogicFusion; si lo es lo devuelve y si
+; no lanza un error con el nombre de la primitiva.
+; Ejemplo: (revisar-vector 'ref-vector 5) da error.
+(define revisar-vector
+
+  (lambda (primitiva valor)
+
+    (if (vector-lf? valor)
+        valor
+        (eopl:error primitiva "Debe recibir un vector y recibio ~s" valor))
+
+    )
+
+  )
+
+
+; Revisa que una posicion sea un entero entre 0 y maximo (incluido); si lo es
+; la devuelve y si no lanza el error "fuera de rango".
+; Ejemplo: (revisar-posicion 'ref-vector 1 2) da 1 y (revisar-posicion 'ref-vector 3 2) da error.
+(define revisar-posicion
+
+  (lambda (primitiva pos maximo)
+
+    (if (and (integer? pos) (exact? pos) (>= pos 0) (<= pos maximo))
+        pos
+        (eopl:error primitiva "La posicion ~s esta fuera de rango: debe estar entre 0 y ~s"
+                    pos maximo))
+
+    )
+
+  )
+
+
+; Revisa que un valor nuevo respete el tipo T guardado en el vector, como pide
+; el enunciado: "Todas las operaciones deben garantizar que los elementos
+; almacenados respeten el tipo declarado en vector<T>, excepto cuando se
+; utiliza el tipo de dato void". Si el vector todavia no tiene tipo, no se
+; revisa. Si coincide devuelve el valor.
+; Ejemplo: con vector<int> v, (revisar-valor-vector 'set-vector v "hola") da error.
+(define revisar-valor-vector
+
+  (lambda (primitiva v valor)
+
+    (cond
+
+      ; Sin tipo guardado: se acepta.
+      [(eqv? (tipo-de-vector v) #f) valor]
+
+      ; El valor es del tipo T (void acepta todo): se acepta.
+      [(tipo-coincide? (tipo-de-vector v) valor) valor]
+
+      ; Si no, error con el tipo del vector.
+      [else (eopl:error primitiva "El vector es vector<~a> y no puede guardar ~s"
+                        (nombre-tipo (tipo-de-vector v)) valor)]
+
+      )
+
+    )
+
+  )
+
+
+; Una lista con n veces el mismo valor. Recursion con n.
+; Ejemplo: (lista-repetida 0 3) da (0 0 0).
+(define lista-repetida
+
+  (lambda (valor n)
+
+    (if (= n 0)
+        '()
+        (cons valor (lista-repetida valor (- n 1))))
+
+    )
+
+  )
+
+
+; Una lista nueva igual a la original pero con valor en la posicion pos.
+; Ejemplo: (reemplazar-posicion '(10 20 30) 1 50) da (10 50 30).
+(define reemplazar-posicion
+
+  (lambda (lista pos valor)
+
+    (if (= pos 0)
+        (cons valor (cdr lista))
+        (cons (car lista) (reemplazar-posicion (cdr lista) (- pos 1) valor)))
+
+    )
+
+  )
+
+
+; Una lista nueva sin el elemento de la posicion pos: los de la derecha
+; quedan una posicion a la izquierda.
+; Ejemplo: (quitar-posicion '(10 20 30 40) 1) da (10 30 40).
+(define quitar-posicion
+
+  (lambda (lista pos)
+
+    (if (= pos 0)
+        (cdr lista)
+        (cons (car lista) (quitar-posicion (cdr lista) (- pos 1))))
+
+    )
+
+  )
+
+
+; Una lista nueva con valor en la posicion pos: los que estaban desde pos
+; quedan una posicion a la derecha.
+; Ejemplo: (insertar-posicion '(10 20 30 40) 1 -5) da (10 -5 20 30 40).
+(define insertar-posicion
+
+  (lambda (lista pos valor)
+
+    (if (= pos 0)
+        (cons valor lista)
+        (cons (car lista) (insertar-posicion (cdr lista) (- pos 1) valor)))
+
+    )
+
+  )
+
+
+; Hace la operacion de una primitiva de tres argumentos ya evaluados. Las dos
+; cambian el vector y lo devuelven, para poder verlo o seguir usandolo.
+; Ejemplo: (aplicar-primitiva-tres-argumentos (primitiva-set-vector) v 1 50)
+;   con v = [10, 20, 30] deja v = [10, 50, 30].
+(define aplicar-primitiva-tres-argumentos
+
+  ; Recibe la primitiva y los tres valores.
+  (lambda (prim valor1 valor2 valor3)
+
+    (cases primitiva-tres-argumentos prim
+
+      ; set-vector(vec, pos, valor): "Modifica el elemento ubicado en la
+      ; posicion pos por el nuevo valor. El valor asignado debe coincidir con
+      ; el tipo de dato del vector". La posicion va de 0 a tamano - 1.
+      ; Con el vector de Racket esto es una sola escritura en la posicion:
+      ; no hay que volver a armar nada y el tamano no cambia.
+      ; Ejemplo: set-vector([10, 20, 30], 1, 50) deja [10, 50, 30].
+      (primitiva-set-vector ()
+                            (let ((v (revisar-vector 'set-vector valor1)))
+                              (let ((pos (revisar-posicion 'set-vector valor2
+                                                           (- (tamano-vector v) 1)))
+                                    (nuevo (revisar-valor-vector 'set-vector v valor3)))
+                                (let ((cambio (cambiar-elemento-vector! v pos nuevo)))
+                                  v))))
+
+      ; insert-val-vector(vec, pos, val): "Inserta el valor val en la posicion
+      ; pos y desplaza una posicion a la derecha todos los elementos a la
+      ; derecha de la posicion pos". La posicion va de 0 a tamano (en tamano
+      ; queda al final).
+      ; Aqui el tamano crece, asi que toca armar un vector de Racket nuevo y
+      ; dejarlo en la casilla: un vector de Racket no se puede agrandar.
+      ; Ejemplo: insert-val-vector([10, 20, 30, 40], 1, -5) deja [10, -5, 20, 30, 40].
+      (primitiva-insert-val-vector ()
+                                   (let ((v (revisar-vector 'insert-val-vector valor1)))
+                                     (let ((pos (revisar-posicion 'insert-val-vector valor2
+                                                                  (tamano-vector v)))
+                                           (nuevo (revisar-valor-vector 'insert-val-vector v valor3)))
+                                       (let ((cambio (cambiar-elementos-vector!
+                                                      v
+                                                      (vector-con-insertado (elementos-vector v) pos nuevo))))
+                                         v))))
+
       )
 
     )
@@ -1730,6 +2019,47 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                           "La posicion ~s esta fuera de rango: la lista tiene ~s elementos"
                                           valor2 (tamano-lista (revisar-lista 'ref-list valor1)))))
 
+      ;; -------------------------------- VECTORES -------------------------------
+
+      ; ref-vector(vec, pos): "Retorna el elemento almacenado en la posicion pos
+      ; del vector. Genera un error si la posicion esta fuera de rango". La
+      ; posicion va de 0 a tamano - 1. Con el vector de Racket el elemento se
+      ; saca de una con vector-ref, sin recorrer nada.
+      ; Ejemplo: ref-vector([10, 20, 30], 1) da 20.
+      (primitiva-ref-vector ()
+                            (let ((v (revisar-vector 'ref-vector valor1)))
+                              (elemento-vector v
+                                               (revisar-posicion 'ref-vector valor2
+                                                                 (- (tamano-vector v) 1)))))
+
+      ; append-vector(vec, valor): "Agrega un nuevo elemento al final del
+      ; vector. El nuevo valor debe coincidir con el tipo de dato declarado".
+      ; El tamano crece, asi que se arma un vector de Racket nuevo con una
+      ; posicion mas y se deja en la casilla. Devuelve el mismo vector de
+      ; LogicFusion, ya cambiado.
+      ; Ejemplo: append-vector([10, 20, 30], 40) deja [10, 20, 30, 40].
+      (primitiva-append-vector ()
+                               (let ((v (revisar-vector 'append-vector valor1)))
+                                 (let ((nuevo (revisar-valor-vector 'append-vector v valor2)))
+                                   (let ((cambio (cambiar-elementos-vector!
+                                                  v
+                                                  (vector-con-final (elementos-vector v) nuevo))))
+                                     v))))
+
+      ; delete-val-vector(vec, pos): "Elimina el elemento ubicado en la posicion
+      ; pos. Los elementos que se encuentran a su derecha se desplazan una
+      ; posicion hacia la izquierda". El tamano baja, asi que tambien va un
+      ; vector de Racket nuevo. Devuelve el mismo vector, ya cambiado.
+      ; Ejemplo: delete-val-vector([10, 20, 30, 40], 1) deja [10, 30, 40].
+      (primitiva-delete-val-vector ()
+                                   (let ((v (revisar-vector 'delete-val-vector valor1)))
+                                     (let ((pos (revisar-posicion 'delete-val-vector valor2
+                                                                  (- (tamano-vector v) 1))))
+                                       (let ((cambio (cambiar-elementos-vector!
+                                                      v
+                                                      (vector-sin-posicion (elementos-vector v) pos))))
+                                         v))))
+
       )
 
     )
@@ -1774,8 +2104,17 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: (list 'satisfactible (list #f #t)) se escribe (satisfactible (False True)).
       [(pair? valor)
        (let ((abre (display "(")))
-         (let ((elementos (mostrar-elementos valor)))
+         (let ((elementos (mostrar-elementos valor " ")))
            (display ")")))]
+
+      ; Un vector se escribe entre corchetes y con comas, como en el enunciado.
+      ; Ejemplo: el vector de (10 30 40) se escribe [10, 30, 40].
+      [(vector-lf? valor)
+       (let ((abre (display "[")))
+         (let ((elementos (if (= (tamano-vector valor) 0)
+                              #t
+                              (mostrar-elementos (lista-de-vector valor) ", "))))
+           (display "]")))]
 
       ; Cualquier otro valor se escribe tal cual.
       ; Ejemplo: "hola" se escribe hola.
@@ -1788,13 +2127,14 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
   )
 
 
-; Escribe los elementos de una lista separados por un espacio, con
-; mostrar-valor. Recorre la lista con null?, car y cdr.
-; Ejemplo: (mostrar-elementos (list #f #t)) escribe  False True
+; Escribe los elementos de una lista separados por el separador (un espacio
+; para las listas y ", " para los vectores), con mostrar-valor. Recorre la
+; lista con null?, car y cdr.
+; Ejemplo: (mostrar-elementos (list #f #t) " ") escribe  False True
 (define mostrar-elementos
 
-  ; Recibe la lista (con por lo menos un elemento).
-  (lambda (lista)
+  ; Recibe la lista (con por lo menos un elemento) y el separador.
+  (lambda (lista separador)
 
     (let ((primero (mostrar-valor (car lista))))
 
@@ -1803,9 +2143,9 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
           ; Si era el ultimo, no se escribe nada mas.
           #t
 
-          ; Si quedan mas, se escribe un espacio y se siguen escribiendo.
-          (let ((espacio (display " ")))
-            (mostrar-elementos (cdr lista)))
+          ; Si quedan mas, se escribe el separador y se siguen escribiendo.
+          (let ((espacio (display separador)))
+            (mostrar-elementos (cdr lista) separador))
 
           )
 
@@ -1893,16 +2233,24 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; ============================================================================
 ;;  TIPOS COMPUESTOS: COMO SE GUARDAN LAS LISTAS, VECTORES Y DICCIONARIOS
 ;; ============================================================================
-;; Los tres tipos compuestos se representan con listas de Racket:
+;; Cada tipo compuesto se guarda con la estructura de Racket que mejor le
+;; queda:
 ;;   * list<T>: la lista misma de Racket, porque las listas del enunciado son
 ;;     inmutables y las de Racket tambien.
 ;;     Ejemplo: (1, 2, 3) se guarda como la lista (1 2 3).
-;;   * vector<T>: una lista con los elementos, guardada en una casilla que se
-;;     puede cambiar, porque los vectores son mutables y pueden cambiar de
-;;     tamano (append-vector, delete-val-vector, insert-val-vector). La casilla
-;;     es un vector de Racket de una sola posicion, como las referencias de la
-;;     clase 16: cambiar el vector es cambiar la lista que esta en la casilla.
-;;     Ejemplo: [10, 20, 30] se guarda como (un-vector #((10 20 30))).
+;;   * vector<T>: un VECTOR DE RACKET con los elementos, guardado a su vez en
+;;     una casilla. El vector de Racket es la estructura que corresponde,
+;;     porque el enunciado pide que los vectores sean mutables y que las
+;;     posiciones se puedan leer y cambiar por su indice: con vector-ref y
+;;     vector-set! eso es una sola operacion sobre la posicion, sin recorrer
+;;     ni volver a armar nada, y el cambio lo ven todas las variables que
+;;     esten apuntando a ese mismo vector.
+;;     La casilla sigue haciendo falta porque un vector de Racket tiene tamano
+;;     fijo: append-vector, insert-val-vector y delete-val-vector cambian el
+;;     tamano, asi que arman un vector nuevo y lo dejan en la casilla. La
+;;     casilla es un vector de Racket de dos posiciones, como las referencias
+;;     de la clase 16: en la 0 va el vector de los elementos y en la 1 el tipo T.
+;;     Ejemplo: [10, 20, 30] se guarda como (un-vector #(#(10 20 30) #f)).
 ;;   * dict<T,U>: una lista de pares (clave valor), cada par como una lista de
 ;;     dos elementos, tambien en una casilla que se puede cambiar, porque los
 ;;     valores del diccionario son mutables.
@@ -1913,17 +2261,22 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; responder distinto.
 
 ; Tipo de dato vector-lf: un vector de LogicFusion (se llama vector-lf para no
-; confundirlo con los vectores de Racket, que se usan para la casilla).
-; Ejemplo: (un-vector (list->vector (list '(10 20 30)))).
+; confundirlo con los vectores de Racket, que son los que guardan por dentro
+; los elementos y la casilla).
+; Ejemplo: (un-vector (vector (vector 10 20 30) #f)).
 (define-datatype vector-lf vector-lf?
 
-  ; Unica variante: una casilla con la lista de elementos.
+  ; Unica variante: una casilla con los elementos y el tipo T.
   (un-vector
 
-   ; La casilla: un vector de Racket de una posicion; en la posicion 0 esta la
-   ; lista de elementos. vector? es la funcion de Racket que dice si algo es
-   ; un vector de Racket.
-   ; Ejemplo: #((10 20 30)).
+   ; La casilla: un vector de Racket de dos posiciones. En la posicion 0 esta
+   ; el VECTOR DE RACKET con los elementos y en la posicion 1 el tipo T de
+   ; esos elementos (el de la declaracion vector<T>), o #f si todavia no se
+   ; sabe. El tipo se guarda porque el enunciado pide que "Todas las
+   ; operaciones deben garantizar que los elementos almacenados respeten el
+   ; tipo declarado en vector<T>". vector? es la funcion de Racket que dice si
+   ; algo es un vector de Racket.
+   ; Ejemplo: #(#(10 20 30) #(struct:tipo-entero)).
    (casilla vector?)))
 
 
@@ -1940,26 +2293,108 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
    (casilla vector?)))
 
 
-; Crea un vector de LogicFusion a partir de la lista de sus elementos.
-; list->vector es la funcion de Racket que pasa una lista a un vector de
-; Racket (la misma de extender-ambiente): aqui arma la casilla de una posicion.
-; Ejemplo: (crear-vector '(10 20 30)) da (un-vector #((10 20 30))).
-(define crear-vector
+; Crea un vector de LogicFusion a partir de un vector de Racket ya armado,
+; todavia sin tipo (#f): el tipo se guarda cuando el vector se guarda en una
+; variable vector<T>.
+; vector es la funcion de Racket que arma un vector con los valores dados:
+; (vector 'a 'b) da #(a b). Aqui arma la casilla de dos posiciones.
+; Ejemplo: (crear-vector-de-racket #(10 20 30)) da (un-vector #(#(10 20 30) #f)).
+(define crear-vector-de-racket
 
-  ; Recibe la lista de elementos.
+  ; Recibe el vector de Racket con los elementos.
   (lambda (elementos)
 
-    (un-vector (list->vector (list elementos)))
+    (un-vector (vector elementos #f))
 
     )
 
   )
 
 
-; Devuelve la lista de elementos de un vector de LogicFusion.
+; Crea un vector de LogicFusion a partir de la LISTA de sus elementos. Es la
+; puerta de entrada que usan el literal [1, 2, 3] y valor-inicial, que traen
+; los elementos en una lista.
+; list->vector es la funcion de Racket que pasa una lista a un vector de
+; Racket (la misma de extender-ambiente).
+; Ejemplo: (crear-vector '(10 20 30)) da (un-vector #(#(10 20 30) #f)).
+(define crear-vector
+
+  ; Recibe la lista de elementos.
+  (lambda (elementos)
+
+    (crear-vector-de-racket (list->vector elementos))
+
+    )
+
+  )
+
+
+; Cambia el vector de Racket que guarda los elementos. Solo hace falta para
+; las operaciones que cambian el TAMANO (append, insert y delete), porque un
+; vector de Racket tiene tamano fijo y toca poner uno nuevo en la casilla.
+; Para cambiar un elemento sin cambiar el tamano NO se usa esta funcion, sino
+; cambiar-elemento-vector!, que escribe directamente en la posicion.
+; vector-set! es la funcion de Racket que cambia lo que hay en una posicion de
+; un vector de Racket (la misma de setref!).
+; Ejemplo: con v = [10, 20], (cambiar-elementos-vector! v #(10 20 30)) deja v = [10, 20, 30].
+(define cambiar-elementos-vector!
+
+  ; Recibe el vector de LogicFusion y el vector de Racket nuevo.
+  (lambda (v elementos)
+
+    (cases vector-lf v
+
+      (un-vector (casilla) (vector-set! casilla 0 elementos))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve el tipo T guardado en un vector, o #f si todavia no tiene.
+; Ejemplo: con vector<int> v = [1, 2];  da (tipo-entero).
+(define tipo-de-vector
+
+  (lambda (v)
+
+    (cases vector-lf v
+
+      (un-vector (casilla) (vector-ref casilla 1))
+
+      )
+
+    )
+
+  )
+
+
+; Guarda el tipo T en un vector que todavia no tiene tipo; si ya tiene, lo deja
+; como estaba (el vector se declaro primero con ese tipo).
+; Ejemplo: en vector<int> v = [1, 2];  queda guardado (tipo-entero).
+(define guardar-tipo-vector!
+
+  (lambda (v t)
+
+    (cases vector-lf v
+
+      (un-vector (casilla)
+                 (if (eqv? (vector-ref casilla 1) #f)
+                     (vector-set! casilla 1 t)
+                     #t))
+
+      )
+
+    )
+
+  )
+
+
+; Devuelve el VECTOR DE RACKET con los elementos de un vector de LogicFusion.
 ; vector-ref es la funcion de Racket que saca lo que hay en una posicion de un
-; vector de Racket (la misma de deref): aqui saca la lista de la posicion 0.
-; Ejemplo: (elementos-vector (crear-vector '(10 20 30))) da (10 20 30).
+; vector de Racket (la misma de deref): aqui saca el vector de la posicion 0.
+; Ejemplo: (elementos-vector (crear-vector '(10 20 30))) da #(10 20 30).
 (define elementos-vector
 
   ; Recibe el vector de LogicFusion.
@@ -1970,6 +2405,201 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       (un-vector (casilla) (vector-ref casilla 0))
 
       )
+
+    )
+
+  )
+
+
+; Cuantos elementos tiene un vector de LogicFusion.
+; vector-length es la funcion de Racket que dice el tamano de un vector de
+; Racket. Antes habia que recorrer toda la lista para contarlos; ahora el
+; tamano se sabe de una.
+; Ejemplo: (tamano-vector (crear-vector '(10 20 30))) da 3.
+(define tamano-vector
+
+  ; Recibe el vector de LogicFusion.
+  (lambda (v)
+
+    (vector-length (elementos-vector v))
+
+    )
+
+  )
+
+
+; Saca el elemento que esta en la posicion pos de un vector de LogicFusion.
+; Las posiciones empiezan en cero.
+; Ejemplo: (elemento-vector v 1) con v = [10, 20, 30] da 20.
+(define elemento-vector
+
+  ; Recibe el vector de LogicFusion y la posicion.
+  (lambda (v pos)
+
+    (vector-ref (elementos-vector v) pos)
+
+    )
+
+  )
+
+
+; Cambia el elemento que esta en la posicion pos de un vector de LogicFusion.
+; Esta es la ganancia de usar el vector de Racket: escribe directamente en la
+; casilla, sin volver a armar nada. Como escribe sobre el mismo vector, el
+; cambio lo ven todas las variables que esten apuntando a el.
+; Ejemplo: con v = [10, 20, 30], (cambiar-elemento-vector! v 1 50) deja v = [10, 50, 30].
+(define cambiar-elemento-vector!
+
+  ; Recibe el vector de LogicFusion, la posicion y el valor nuevo.
+  (lambda (v pos valor)
+
+    (vector-set! (elementos-vector v) pos valor)
+
+    )
+
+  )
+
+
+; Pasa los elementos de un vector de LogicFusion a una lista de Racket, para
+; las partes que trabajan con listas: mostrarlo en pantalla y revisar que
+; todos los elementos sean del tipo T.
+; vector->list es la funcion de Racket que pasa un vector a una lista.
+; Ejemplo: (lista-de-vector (crear-vector '(10 20))) da (10 20).
+(define lista-de-vector
+
+  ; Recibe el vector de LogicFusion.
+  (lambda (v)
+
+    (vector->list (elementos-vector v))
+
+    )
+
+  )
+
+
+; Copia "cuantos" elementos de un vector de Racket a otro: empieza a leer en
+; la posicion "desde" del origen y a escribir en la posicion "hasta" del
+; destino. Recursion con cuantos, igual que las funciones sobre listas.
+; Sirve para las tres operaciones que cambian el tamano del vector.
+; Ejemplo: copiar 2 elementos de #(10 20 30) desde 1 a un destino en 0
+;   deja el destino con 20 y 30 en sus dos primeras posiciones.
+(define copiar-posiciones!
+
+  ; Recibe el vector origen, por donde empieza a leer, el destino, por donde
+  ; empieza a escribir, y cuantos elementos copiar.
+  (lambda (origen desde destino hasta cuantos)
+
+    (if (= cuantos 0)
+
+        ; Si ya no quedan elementos por copiar, termina.
+        #t
+
+        ; Copia uno y sigue con el siguiente de cada lado.
+        (let ((copia (vector-set! destino hasta (vector-ref origen desde))))
+          (copiar-posiciones! origen (+ desde 1) destino (+ hasta 1) (- cuantos 1))))
+
+    )
+
+  )
+
+
+; Un vector de Racket NUEVO, con un elemento mas al final. Hay que crear uno
+; nuevo porque los vectores de Racket tienen tamano fijo.
+; make-vector crea el vector nuevo ya lleno con el valor, asi que la ultima
+; posicion queda lista y solo hay que copiar encima las anteriores.
+; Ejemplo: (vector-con-final #(10 20) 30) da #(10 20 30).
+(define vector-con-final
+
+  ; Recibe el vector de Racket y el valor que va al final.
+  (lambda (vec valor)
+
+    (let ((n (vector-length vec)))
+
+      (let ((nuevo (make-vector (+ n 1) valor)))
+
+        (let ((copia (copiar-posiciones! vec 0 nuevo 0 n)))
+
+          nuevo)))
+
+    )
+
+  )
+
+
+; Un vector de Racket NUEVO con valor en la posicion pos: los que estaban
+; desde pos quedan una posicion a la derecha.
+; La posicion pos ya queda con el valor porque make-vector llena todo con el,
+; asi que solo se copian los de la izquierda y los de la derecha.
+; Ejemplo: (vector-con-insertado #(10 20 30) 1 -5) da #(10 -5 20 30).
+(define vector-con-insertado
+
+  ; Recibe el vector de Racket, la posicion y el valor.
+  (lambda (vec pos valor)
+
+    (let ((n (vector-length vec)))
+
+      (let ((nuevo (make-vector (+ n 1) valor)))
+
+        ; Los de la izquierda de pos quedan donde estaban.
+        (let ((izquierda (copiar-posiciones! vec 0 nuevo 0 pos)))
+
+          ; Los de pos en adelante se corren una posicion a la derecha.
+          (let ((derecha (copiar-posiciones! vec pos nuevo (+ pos 1) (- n pos))))
+
+            nuevo))))
+
+    )
+
+  )
+
+
+; Un vector de Racket NUEVO sin el elemento de la posicion pos: los de la
+; derecha quedan una posicion a la izquierda.
+; Ejemplo: (vector-sin-posicion #(10 20 30 40) 1) da #(10 30 40).
+(define vector-sin-posicion
+
+  ; Recibe el vector de Racket y la posicion que se quita.
+  (lambda (vec pos)
+
+    (let ((n (vector-length vec)))
+
+      ; El vector nuevo tiene un elemento menos; se llena con 0 y enseguida se
+      ; copia todo encima.
+      (let ((nuevo (make-vector (- n 1) 0)))
+
+        ; Los de la izquierda de pos quedan donde estaban.
+        (let ((izquierda (copiar-posiciones! vec 0 nuevo 0 pos)))
+
+          ; Los de la derecha de pos se corren una posicion a la izquierda.
+          (let ((derecha (copiar-posiciones! vec (+ pos 1) nuevo pos (- n pos 1))))
+
+            nuevo))))
+
+    )
+
+  )
+
+
+; Cambia por el valor inicial de T cada posicion que make-vector dejo sin
+; valor. Escribe directamente sobre el vector, sin armar uno nuevo. Recursion
+; con la posicion.
+; Ejemplo: en vector<int> v = make-vector(3);  deja #(0 0 0).
+(define llenar-sin-inicializar!
+
+  ; Recibe el vector de Racket, la posicion por la que va y el valor inicial.
+  (lambda (vec pos valor)
+
+    (if (= pos (vector-length vec))
+
+        ; Si ya recorrio todas las posiciones, termina.
+        #t
+
+        ; Si esta posicion quedo sin valor, le pone el valor inicial; si ya
+        ; tenia valor, la deja como estaba. Luego sigue con la siguiente.
+        (let ((cambio (if (eqv? (vector-ref vec pos) 'sin-inicializar)
+                          (vector-set! vec pos valor)
+                          #t)))
+          (llenar-sin-inicializar! vec (+ pos 1) valor)))
 
     )
 
@@ -2534,6 +3164,33 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
                                       )
 
                                     )
+
+      ;; ------------------------------- VECTORES --------------------------------
+
+      ; [<exp>, <exp>, ...]: se evalua cada elemento, en orden, con map, y se
+      ; guardan en un vector nuevo (su tipo se guarda al declararlo).
+      ; Ejemplo: [10, (10 * 2), 30] da el vector [10, 20, 30].
+      (exp-vector (elementos)
+
+                  (crear-vector (map (lambda (elemento) (evaluar-expresion elemento amb))
+                                     elementos))
+
+                  )
+
+      ; Primitiva de tres argumentos: se evaluan los tres, en orden, y luego se
+      ; hace la operacion.
+      ; Ejemplo: set-vector(v, 1, 50).
+      (exp-primitiva-tres-argumentos (prim exp-1 exp-2 exp-3)
+
+                                     (let ((valor1 (evaluar-expresion exp-1 amb))
+                                           (valor2 (evaluar-expresion exp-2 amb))
+                                           (valor3 (evaluar-expresion exp-3 amb)))
+
+                                       (aplicar-primitiva-tres-argumentos prim valor1 valor2 valor3)
+
+                                       )
+
+                                     )
 
       ;; ----------------------------- CONDICIONALES -----------------------------
 
@@ -3157,20 +3814,116 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ; Valida un valor contra un tipo compuesto: si coincide lo devuelve y si no
 ; lanza el error con el tipo escrito completo.
 ; ~a escribe la cadena sin comillas, para que el mensaje diga list<int>.
+; En un vector<T>, antes de revisar se llenan las posiciones que dejo
+; make-vector sin valor, y despues de revisar se guarda T en el vector, para
+; que set-vector, append-vector e insert-val-vector revisen el tipo.
 ; Ejemplo: (validar-tipo-compuesto (tipo-lista (tipo-entero)) '(1 2) 'nums) da (1 2).
 (define validar-tipo-compuesto
 
   ; Recibe el tipo declarado, el valor y el nombre de la variable.
   (lambda (tipo-declarado valor nombre)
 
-    (if (tipo-coincide? tipo-declarado valor)
+    ; let hace las cosas en orden: primero prepara el vector (si lo es).
+    (let ((preparado (preparar-vector tipo-declarado valor)))
 
-        valor
+      (if (tipo-coincide? tipo-declarado valor)
 
-        (eopl:error 'validar-tipo "La variable ~s es ~a y no puede guardar ~s"
-                    nombre (nombre-tipo tipo-declarado) valor)
+          ; Si coincide, se guarda el tipo en el vector (si lo es) y se devuelve.
+          (let ((guardado (guardar-tipo-si-es-vector tipo-declarado valor)))
+            valor)
 
-        )
+          (eopl:error 'validar-tipo "La variable ~s es ~a y no puede guardar ~s"
+                      nombre (nombre-tipo tipo-declarado) valor)
+
+          )
+
+      )
+
+    )
+
+  )
+
+
+; Si el tipo es vector<T> y el valor es un vector, cambia cada posicion que
+; dejo make-vector sin valor por el valor inicial de T, como pide el enunciado:
+; "La inicializacion de sus posiciones debe respetar el tipo de dato declarado".
+; Ejemplo: vector<int> v = make-vector(3);  deja v = [0, 0, 0].
+(define preparar-vector
+
+  (lambda (t valor)
+
+    (cases tipo t
+
+      (tipo-vector (tipo-elementos)
+                   (if (vector-lf? valor)
+                       ; Escribe el valor inicial directamente en las
+                       ; posiciones que quedaron sin valor, sin armar un
+                       ; vector nuevo.
+                       (llenar-sin-inicializar! (elementos-vector valor)
+                                                0
+                                                (valor-inicial tipo-elementos))
+                       #t))
+
+      (else #t)
+
+      )
+
+    )
+
+  )
+
+
+; Si el tipo es vector<T> y el valor es un vector, guarda T en el vector.
+(define guardar-tipo-si-es-vector
+
+  (lambda (t valor)
+
+    (cases tipo t
+
+      (tipo-vector (tipo-elementos)
+                   (if (vector-lf? valor)
+                       (guardar-tipo-vector! valor tipo-elementos)
+                       #t))
+
+      (else #t)
+
+      )
+
+    )
+
+  )
+
+
+; El valor con el que make-vector llena cada posicion, segun el tipo T del
+; vector: 0 para int, 0.0 para float, "" para string, False para bool, 0
+; para void, y vacios para los tipos compuestos.
+; Ejemplo: (valor-inicial (tipo-booleano)) da #f.
+(define valor-inicial
+
+  (lambda (t)
+
+    (cases tipo t
+
+      (tipo-entero () 0)
+
+      (tipo-flotante () 0.0)
+
+      (tipo-cadena () "")
+
+      (tipo-booleano () #f)
+
+      (tipo-void () 0)
+
+      ; Una instancia SAT no tiene un valor inicial natural.
+      (tipo-sat () (eopl:error 'make-vector "No se puede inicializar un vector<sat> con make-vector"))
+
+      (tipo-lista (tipo-elementos) '())
+
+      (tipo-vector (tipo-elementos) (crear-vector '()))
+
+      (tipo-diccionario (tipo-claves tipo-valores) (crear-diccionario '()))
+
+      )
 
     )
 
@@ -3219,7 +3972,7 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
       ; Ejemplo: (crear-vector '(1.5 2)) es vector<float>.
       (tipo-vector (tipo-elementos)
                    (and (vector-lf? valor)
-                        (todos-coinciden? tipo-elementos (elementos-vector valor))))
+                        (todos-coinciden? tipo-elementos (lista-de-vector valor))))
 
       ; dict<T,U>: debe ser un diccionario de LogicFusion, cada clave de tipo T
       ; y cada valor de tipo U.
@@ -3562,10 +4315,12 @@ Especificacion gramatical y lexica de las siguientes caracteristicas del lenguaj
 ;; exp-locals en E45 y E46, exp-asignacion en E47, exp-block en E48,
 ;; exp-while en E49, exp-for en E50, exp-switch en E51, exp-fnc en E52 y
 ;; E53), 1 de <clausula> (una-clausula, tambien en E52 y E53), 11 de
-;; <primitiva-binaria>, 10 de <primitiva-unaria> (primitiva-solve en E55 y las
-;; de listas en E61-E65), 2 de <resto-parentesis> (resto-binaria en E17 y
-;; resto-lista en E59), 3 de <primitiva-dos-argumentos> (E66-E68) y, entre las
-;; expresiones, exp-vacia en E60 y exp-primitiva-dos-argumentos en E66-E68.
+;; <primitiva-binaria>, 12 de <primitiva-unaria> (primitiva-solve en E55, las
+;; de listas en E61-E65 y las de vectores en E70-E71), 2 de <resto-parentesis>
+;; (resto-binaria en E17 y resto-lista en E59), 6 de <primitiva-dos-argumentos>
+;; (E66-E68 y E72-E74), 2 de <primitiva-tres-argumentos> (E75-E76) y, entre las
+;; expresiones, exp-vacia en E60, exp-primitiva-dos-argumentos en E66-E68,
+;; exp-vector en E69 y exp-primitiva-tres-argumentos en E75-E76.
 ;; Al lado de cada ejemplo va la etiqueta de la caracteristica que prueba.
 
 
@@ -3981,6 +4736,43 @@ PROGRAM {
 
 ; E68 - <primitiva-dos-argumentos> -> primitiva-ref-list            [LISTAS]
 (display (scan&parse "GLOBALS { list<int> nums = (10, 20, 30); } PROGRAM { proc main () { return ref-list(nums, 1); } }"))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  VECTORES: literal y primitivas de vectores
+;; ---------------------------------------------------------------------------
+
+; E69 - <expresion> -> exp-vector: el literal [1, 2, 3]             [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; } PROGRAM { proc main () { return nums3; } }"))
+(display "\n")
+
+; E70 - <primitiva-unaria> -> primitiva-vector?                     [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return vector?(v); } }"))
+(display "\n")
+
+; E71 - <primitiva-unaria> -> primitiva-make-vector                 [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = make-vector(3); } PROGRAM { proc main () { return v; } }"))
+(display "\n")
+
+; E72 - <primitiva-dos-argumentos> -> primitiva-ref-vector          [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 1); } }"))
+(display "\n")
+
+; E73 - <primitiva-dos-argumentos> -> primitiva-append-vector       [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return append-vector(v, 40); } }"))
+(display "\n")
+
+; E74 - <primitiva-dos-argumentos> -> primitiva-delete-val-vector   [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 1); } }"))
+(display "\n")
+
+; E75 - <expresion> -> exp-primitiva-tres-argumentos y <primitiva-tres-argumentos> -> primitiva-set-vector   [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return set-vector(v, 1, 50); } }"))
+(display "\n")
+
+; E76 - <primitiva-tres-argumentos> -> primitiva-insert-val-vector  [VECTORES]
+(display (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 1, -5); } }"))
 (display "\n")
 
 
@@ -4670,7 +5462,8 @@ PROGRAM {
 
 ; P95 - vector<float> acepta un vector cuyos elementos son numeros, como
 ; vector<float> nums4 = [1.5, 2.3, 3.8]; del enunciado.
-; Resultado: #(struct:un-vector #((1.5 2.3 3.8)))
+; Al pasar la validacion, el vector guarda su tipo (float) en la casilla.
+; Resultado: #(struct:un-vector #(#(1.5 2.3 3.8) #(struct:tipo-flotante)))
 (display (validar-tipo (tipo-vector (tipo-flotante)) (crear-vector (list 1.5 2.3 3.8)) 'nums4))
 (display "\n")
 
@@ -4755,6 +5548,71 @@ PROGRAM {
 ; P109 - Una lista de un solo elemento, listas de listas y print con booleanos.
 ; Resultado: ((5) ((1 2) (3)))  y  (True False)
 (display (evaluar-programa (scan&parse "GLOBALS { list<list<int>> m = ((1, 2), (3)); } PROGRAM { proc main () { return BLOCK { print((True, False)); ((5), m); }; } }")))
+(display "\n")
+
+
+;; ---------------------------------------------------------------------------
+;;  VECTORES (adendo 7 del enunciado)
+;; ---------------------------------------------------------------------------
+;; print muestra los vectores como en el enunciado, entre corchetes y con
+;; comas: [10, 20, 30]. Por eso cada prueba muestra el vector con print y
+;; devuelve un valor corto.
+
+; P110 - Los literales de vector del enunciado:
+; vector<int> nums3 = [1, 2, 3];  y  vector<float> nums4 = [1.5, 2.3, 3.8];
+; Resultado: [1, 2, 3] [1.5, 2.3, 3.8]  y despues 3
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> nums3 = [1, 2, 3]; vector<float> nums4 = [1.5, 2.3, 3.8]; } PROGRAM { proc main () { return BLOCK { print(nums3, \" \", nums4); ref-vector(nums3, 2); }; } }")))
+(display "\n")
+
+; P111 - 7.0.1 vector?: vector?(v) da True y vector?(42) da False; una lista
+; no es un vector.
+; Resultado: (#t #f #f)
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return (vector?(v), vector?(42), vector?((1, 2))); } }")))
+(display "\n")
+
+; P112 - 7.0.2 make-vector(n): las posiciones se inician segun el tipo
+; declarado: 0 para int y False para bool.
+; Resultado: [0, 0, 0] [False, False]  y despues 3
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(3); vector<bool> b = make-vector(2); } PROGRAM { proc main () { return BLOCK { print(v, \" \", b); length((ref-vector(v, 0), ref-vector(v, 1), ref-vector(v, 2))); }; } }")))
+(display "\n")
+
+; P113 - 7.0.3 ref-vector: v = [10, 20, 30] y ref-vector(v, 1) da 20.
+; Resultado: 20
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 1); } }")))
+(display "\n")
+
+; P114 - 7.0.4 set-vector: set-vector(v, 1, 50); ref-vector(v, 1) da 50.
+; Resultado: [10, 50, 30]  y despues 50
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { set-vector(v, 1, 50); print(v); ref-vector(v, 1); }; } }")))
+(display "\n")
+
+; P115 - 7.0.5 append-vector: append-vector(v, 40) deja [10, 20, 30, 40].
+; Resultado: [10, 20, 30, 40]  y despues 40
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return BLOCK { append-vector(v, 40); print(v); ref-vector(v, 3); }; } }")))
+(display "\n")
+
+; P116 - 7.0.6 delete-val-vector: delete-val-vector(v, 1) deja [10, 30, 40].
+; Resultado: [10, 30, 40]  y despues 30
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { delete-val-vector(v, 1); print(v); ref-vector(v, 1); }; } }")))
+(display "\n")
+
+; P117 - 7.0.7 insert-val-vector: insert-val-vector(v, 1, -5) deja
+; [10, -5, 20, 30, 40]; con la posicion igual al tamano, queda al final.
+; Resultado: [10, -5, 20, 30, 40], [10, -5, 20, 30, 40, 50]  y despues -5
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return BLOCK { insert-val-vector(v, 1, -5); print(v); insert-val-vector(v, 5, 50); print(v); ref-vector(v, 1); }; } }")))
+(display "\n")
+
+; P118 - 7.0.8 Los vectores son mutables y las operaciones "modifican
+; directamente el vector recibido": un procedimiento que recibe v y le hace
+; set-vector cambia el mismo vector.
+; Resultado: [99, 20]  y despues 99
+(display (evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20]; proc poner = lambda (vector<int> w) { return set-vector(w, 0, 99); } } PROGRAM { proc main () { return BLOCK { evaluar poner (v) finEval; print(v); ref-vector(v, 0); }; } }")))
+(display "\n")
+
+; P119 - vector<void> acepta valores de cualquier tipo, como dice el enunciado
+; ("excepto cuando se utiliza el tipo de dato void"); un vector puede empezar vacio.
+; Resultado: [1, hola, True]  y despues #t
+(display (evaluar-programa (scan&parse "GLOBALS { vector<void> v = []; } PROGRAM { proc main () { return BLOCK { append-vector(v, 1); append-vector(v, \"hola\"); append-vector(v, True); print(v); ref-vector(v, 2); }; } }")))
 (display "\n")
 
 
@@ -4942,5 +5800,39 @@ PROGRAM {
 ; X42 - Una lista con un elemento de otro tipo en un list<int>.     [LISTAS] [TIPOS COMPUESTOS]
 ; Resultado: validar-tipo: La variable nums es list<int> y no puede guardar (1 "dos")
 (evaluar-programa (scan&parse "GLOBALS { list<int> nums = (1, \"dos\"); } PROGRAM { proc main () { return nums; } }"))
+
+; X43 - ref-vector con una posicion fuera de rango.                [VECTORES]
+; Resultado: ref-vector: La posicion 3 esta fuera de rango: debe estar entre 0 y 2
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return ref-vector(v, 3); } }"))
+
+; X44 - set-vector con un valor de otro tipo: "El valor asignado debe
+; coincidir con el tipo de dato del vector".                        [VECTORES]
+; Resultado: set-vector: El vector es vector<int> y no puede guardar "hola"
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return set-vector(v, 0, \"hola\"); } }"))
+
+; X45 - append-vector con un valor de otro tipo: "El nuevo valor debe
+; coincidir con el tipo de dato declarado".                         [VECTORES]
+; Resultado: append-vector: El vector es vector<int> y no puede guardar 2.5
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30]; } PROGRAM { proc main () { return append-vector(v, 2.5); } }"))
+
+; X46 - delete-val-vector con una posicion fuera de rango.         [VECTORES]
+; Resultado: delete-val-vector: La posicion 4 esta fuera de rango: debe estar entre 0 y 3
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return delete-val-vector(v, 4); } }"))
+
+; X47 - insert-val-vector con una posicion mas alla del final.     [VECTORES]
+; Resultado: insert-val-vector: La posicion 5 esta fuera de rango: debe estar entre 0 y 4
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [10, 20, 30, 40]; } PROGRAM { proc main () { return insert-val-vector(v, 5, 1); } }"))
+
+; X48 - make-vector con un tamano negativo.                         [VECTORES]
+; Resultado: make-vector: El tamano debe ser un entero mayor o igual que 0 y recibio -1
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = make-vector(-1); } PROGRAM { proc main () { return v; } }"))
+
+; X49 - Un vector con un elemento de otro tipo en un vector<int>.   [VECTORES] [TIPOS COMPUESTOS]
+; Resultado: validar-tipo: La variable v es vector<int> y no puede guardar ...
+(evaluar-programa (scan&parse "GLOBALS { vector<int> v = [1, \"dos\"]; } PROGRAM { proc main () { return v; } }"))
+
+; X50 - Las primitivas de vectores solo reciben vectores: una lista no sirve.   [VECTORES]
+; Resultado: ref-vector: Debe recibir un vector y recibio (1 2)
+(evaluar-programa (scan&parse "GLOBALS { } PROGRAM { proc main () { return ref-vector((1, 2), 0); } }"))
 
 |#
