@@ -4564,7 +4564,7 @@
 
   (lambda (tipo-declarado valor nombre)
 
-    ; Con cases miramos cual de los nueve tipos tiene la declaracion.
+    ; Con cases miramos cual de los diez tipos tiene la declaracion.
     (cases tipo tipo-declarado
 
       ;; ---------------------------------- int ---------------------------------
@@ -5617,8 +5617,8 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 ;;  TIPOS COMPUESTOS: producciones de <tipo> -> tipo-lista, tipo-vector y tipo-diccionario
 ;; ---------------------------------------------------------------------------
-;; Los literales (1, 2, 3), [1, 2, 3] y {"Juan": 25} todavia no estan, asi que
-;; los tipos los mostramos en los parametros de un lambda.
+;; Aqui solo queremos ver como se leen los tipos compuestos, asi que los
+;; mostramos en los parametros de un lambda.
 
 ; E56 - <tipo> -> tipo-lista                                       [TIPOS COMPUESTOS]
 (display (scan&parse "GLOBALS { proc primero = lambda (list<int> nums) { return nums; } } PROGRAM { proc main () { return 0; } }"))
@@ -6638,8 +6638,8 @@ PROGRAM {
 ;; ---------------------------------------------------------------------------
 ;;  TIPOS COMPUESTOS
 ;; ---------------------------------------------------------------------------
-;; Como los literales todavia no estan, en P94-P98 llamamos directamente a
-;; validar-tipo con valores armados como los vamos a guardar en el interpretador:
+;; En P94-P98 probamos validar-tipo sola, asi que la llamamos directamente
+;; con valores armados como los guardamos en el interpretador:
 ;; listas de Racket, crear-vector y crear-diccionario.
 
 ; P94 - Revisamos que list<int> acepta una lista de enteros.
