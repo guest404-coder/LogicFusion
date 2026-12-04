@@ -91,611 +91,876 @@ Racket con `#lang eopl` y SLLGEN.
 ## Ejemplos
 
 Para correr un ejemplo: abrir `LogicFusion.rkt` en DrRacket, presionar **Run**,
-escribir `(interpretador)` en la ventana de abajo y pegar el programa. Lo que
-escribe `print` sale antes del resultado. Los ejemplos 4, 5, 6 y 13 dan error
-a propósito; después de un error se vuelve a escribir `(interpretador)`.
+escribir `(interpretador)` en la ventana de abajo y pegar el programa. Los
+ejercicios que tienen varios programas se pegan de a uno. Lo que escribe
+`print` sale antes del resultado. El programa 2 del ejercicio 4 y los programas
+1 a 4 del ejercicio 11 dan error a propósito; después de un error se vuelve a
+escribir `(interpretador)`.
 
-### 1. Definiciones: `GLOBALS` y `PROGRAM` (pág. 2)
+### Ejercicio 2: los diez valores denotados
 
 ```
 GLOBALS {
-    int a = 10;
-    float pi = 3.1415;
-    string nombre = "Robinson";
-    bool docente? = True;
-    void sinTipo = 5;
-    list<int> nums1 = (1, 2, 3);
-    list<float> nums2 = (1.5, 2.3, 3.8);
-    vector<int> nums3 = [1, 2, 3];
-    vector<float> nums4 = [1.5, 2.3, 3.8];
-    const int valor = 10;
-    const float valor2 = 20;
-    dict<string, int> edades = {"Juan": 25, "Ana": 30};
-    dict<string, void> datos = {"Nombre": "Juan", "Edad": 40, "Casado": True};
 
-    proc square = lambda (int x) {
-        return x * x;
+    int edad = 20;
+
+    float estatura = 1.75;
+
+    list<int> listaVacia = empty;
+
+    string nombre = "LogicFusion";
+
+    bool esEstudiante = True;
+
+    proc cuadrado = lambda (int numero) {
+        return numero * numero;
     }
-} % End of Globals
+
+    list<int> notas = (3, 4, 5);
+
+    dict<string, int> edades = {"Ana": 30, "Juan": 25};
+
+    vector<float> precios = [1.5, 2.5, 3.5];
+
+    sat formula = FNC 2 ((1 or -2) and (2));
+
+}
+
 PROGRAM {
+
     proc main () {
-        return square(a);
+
+        return (
+            edad,
+            estatura,
+            listaVacia,
+            nombre,
+            esEstudiante,
+            cuadrado,
+            notas,
+            edades,
+            precios,
+            formula
+        );
+
     }
+
 }
 ```
 
-Resultado: `100` (`square(10)`).
+Resultado:
 
-### 2. Tipos de datos primitivos y compuestos (pág. 2)
+```
+(20 1.75 () "LogicFusion" True <proc> (3 4 5) {"Ana": 30, "Juan": 25} [1.5, 2.5, 3.5] FNC 2 ((1 or -2) and (2)))
+```
+
+### Ejercicio 3: variable mutable
 
 ```
 GLOBALS {
-    string name = "LogicFusion";
-    bool isActive = True;
-    void sinTipo = 5;
+
+    int numero = 4;
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return BLOCK {
+            print("Valor inicial: ", numero);
+            numero -> 10;
+            print("Valor modificado: ", numero);
+            numero;
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+Valor inicial: 4
+Valor modificado: 10
+10
+```
+
+### Ejercicio 4: constantes
+
+#### Programa 1: crear una constante y retornar su valor
+
+```
+GLOBALS {
+
     const float pi = 3.1415;
-    sat problema = FNC 3 ((1 or -2) and (2));
-    list<int> nums = (1, 2, 3);
-    vector<float> values = [1.0, 2.5, 3.8];
-    dict<string, int> edades = {"Juan": 25, "Ana": 30};
+
 }
+
 PROGRAM {
+
     proc main () {
-        return BLOCK {
-            print(name, " ", isActive, " ", sinTipo, " ", pi);
-            print(nums, " ", values, " ", edades);
-            solve(problema);
-        };
+
+        return pi;
+
     }
+
 }
 ```
 
-Resultado: escribe
+Resultado:
 
 ```
-LogicFusion True 5 3.1415
-(1 2 3) [1.0, 2.5, 3.8] {"Juan": 25, "Ana": 30}
+3.1415
 ```
 
-y da `(satisfactible (True True True))`.
-
-### 3. Variables mutables y `void` (pág. 4)
+#### Programa 2: error al tratar de modificar la constante
 
 ```
 GLOBALS {
-    int a = 5;
-    bool b = False;
-    void sinTipo = 5;
-}
-PROGRAM {
-    proc main () {
-        return BLOCK {
-            a ->9;
-            b->True;
-            sinTipo -> "ahora es una cadena";
-            print(a, " ", b, " ", sinTipo);
-            a;
-        };
-    }
-}
-```
 
-Resultado: escribe `9 True ahora es una cadena` y da `9`. `a ->9;` y `b->True;` son asignaciones válidas y una variable `void` cambia de tipo.
-
-### 4. Asignar un tipo de dato incorrecto (pág. 4)
-
-```
-GLOBALS {
-    int a = 5;
-}
-PROGRAM {
-    proc main () {
-        return BLOCK {
-            a ->True ;
-            a;
-        };
-    }
-}
-```
-
-Resultado: error `validar-tipo: La variable a es int y no puede guardar True`.
-
-### 5. Modificar una constante (pág. 4)
-
-```
-GLOBALS {
     const float pi = 3.1415;
+
 }
+
 PROGRAM {
+
     proc main () {
+
         return BLOCK {
             pi -> 3.0;
             pi;
         };
+
     }
+
 }
 ```
 
-Resultado: error `evaluar-expresion: La variable pi es const y no se puede modificar`.
+Resultado:
 
-### 6. El tipo no coincide al crear la variable (pág. 2)
+```
+evaluar-expresion: La variable pi es const y no se puede modificar
+```
+
+### Ejercicio 5: primitivas aritméticas
 
 ```
 GLOBALS {
-    int a = "hola";
+
+    int numeroA = 20;
+
+    int numeroB = 5;
+
+    float decimalA = 7.5;
+
+    float decimalB = 2.5;
+
 }
+
 PROGRAM {
+
     proc main () {
-        return a;
-    }
-}
-```
 
-Resultado: error `validar-tipo: La variable a es int y no puede guardar "hola"`.
-
-### 7. Primitivas y operaciones básicas (pág. 3)
-
-```
-GLOBALS {
-    float base = 10.5;
-    float height = 6.4;
-    float area = 0;
-}
-PROGRAM {
-    proc main () {
         return BLOCK {
-            print(7 + 3 * 2 - 10 / 5, " ", 2.5 * 2);
-            print(1 == 1.0, " ", 2 != 3, " ", 5 > 3, " ", 2 < 1, " ", 3 >= 3, " ", True > False);
-            print(longitud("hola"), " ", concatenar("Logic", "Fusion"));
-            area -> base * height / 2;
-            area;
+            print("Suma de enteros: ", numeroA + numeroB);
+            print("Resta de enteros: ", numeroA - numeroB);
+            print("Multiplicacion de enteros: ", numeroA * numeroB);
+            print("Division de enteros: ", numeroA / numeroB);
+            print("Suma de flotantes: ", decimalA + decimalB);
+            print("Resta de flotantes: ", decimalA - decimalB);
+            print("Multiplicacion de flotantes: ", decimalA * decimalB);
+            print("Division de flotantes: ", decimalA / decimalB);
+            (
+                numeroA + numeroB,
+                numeroA - numeroB,
+                numeroA * numeroB,
+                numeroA / numeroB,
+                decimalA + decimalB,
+                decimalA - decimalB,
+                decimalA * decimalB,
+                decimalA / decimalB
+            );
         };
+
     }
+
 }
 ```
 
-Resultado: escribe
+Resultado:
 
 ```
-11 5.0
-True True True False True True
-4 LogicFusion
+Suma de enteros: 25
+Resta de enteros: 15
+Multiplicacion de enteros: 100
+Division de enteros: 4
+Suma de flotantes: 10.0
+Resta de flotantes: 5.0
+Multiplicacion de flotantes: 18.75
+Division de flotantes: 3.0
+(25 15 100 4 10.0 5.0 18.75 3.0)
 ```
 
-y da `33.6` (`area -> base * height / 2`).
-
-### 8. Secuencia `BLOCK` (pág. 3)
+### Ejercicio 6: primitivas booleanas
 
 ```
 GLOBALS {
-    int a = 10;
-    proc square = lambda (int x) {
-        return BLOCK {
-            print("Funcion square");
-            x * x;
-        }
-    }
-} % End of Globals
-PROGRAM {
-    proc main () {
-        return BLOCK {
-            print("Bienvenidos a LogicFusion");
-            square(a);
-        }
-    }
-}
-```
 
-Resultado: escribe
-
-```
-Bienvenidos a LogicFusion
-Funcion square
-```
-
-y da `100`.
-
-### 9. Secuencia `LOCALS` (pág. 4)
-
-```
-GLOBALS {
-    float base = 10.5;
-
-    proc triangle = lambda (float base, float height) {
-        return LOCALS {
-            float area = 0;
-            float b = base;
-            float h = height;
-        } {
-            print("Esta es la primera instruccion del cuerpo");
-            print("Esta es la segunda instruccion y la siguiente es la tercera");
-            area -> base * height / 2;
-            area;
-        } % end of locals returns the area
-    } % end of triangle
-} % End of Globals
-PROGRAM {
-    proc main () {
-        return triangle(base, 6.4);
-    }
-}
-```
-
-Resultado: escribe
-
-```
-Esta es la primera instruccion del cuerpo
-Esta es la segunda instruccion y la siguiente es la tercera
-```
-
-y da `33.6`.
-
-### 10. Iteración: `while` y `for` (pág. 4)
-
-```
-GLOBALS {
-    int max_num = 5;
-    proc factorial = lambda (int num) {
-        return LOCALS {
-            int result = 1;
-            int i = 1;
-        } {
-            for (i -> 1; i <= num; i -> i + 1) {
-                result -> result * i;
-            }
-            result; % Retorna el factorial
-        } % End of locals
-    } % End factorial
-} % End globals
-PROGRAM {
-    proc main () {
-        return LOCALS {
-            int count = 1;
-            int fact = 0;
-        } {
-            while (count <= max_num) {
-                print("Cuenta: ", count);
-                count -> count + 1;
-            }
-
-            fact -> factorial(5);
-            print("El factorial de 5 es: ", fact);
-        } % End of locals
-    } % end of main
-} % end of Program
-```
-
-Resultado: escribe
-
-```
-Cuenta: 1
-Cuenta: 2
-Cuenta: 3
-Cuenta: 4
-Cuenta: 5
-El factorial de 5 es: 120
-```
-
-y da `120`.
-
-### 11. Instancias SAT, ejemplo 1: satisfactible (pág. 5)
-
-```
-GLOBALS {
-    sat x = FNC 4 (
-        (1 or -2 or 3 or 4) and
-        (-2 or 3) and
-        (-1 or -2 or -3) and
-        (3 or 4) and
-        (2)
-    );
-} % End globals
-PROGRAM {
-    proc main () {
-        return solve(x);
-    } % End of main
-} % End of Program
-```
-
-Resultado: `(satisfactible (False True True True))`.
-
-### 12. Instancias SAT, ejemplo 2: insatisfactible (pág. 6)
-
-```
-GLOBALS {
-    sat x = FNC 2 (
-        (1 or 2) and
-        (-1) and
-        (-2)
-    );
-} % End globals
-PROGRAM {
-    proc main () {
-        return solve(x);
-    } % End of main
-} % End of Program
-```
-
-Resultado: `(insatisfactible ())`.
-
-### 13. `solve` con un valor que no es una instancia SAT (pág. 6)
-
-```
-GLOBALS {
-}
-PROGRAM {
-    proc main () {
-        return solve(5);
-    }
-}
-```
-
-Resultado: error `solve: solve debe recibir una instancia SAT y recibio 5`.
-
-### 14. Adendo de listas (pág. 7)
-
-```
-GLOBALS {
-    list<int> nums = (10, 20, 30);
-    list<int> a = (1, 2);
-    list<int> b = (3, 4);
-    list<int> vacia = empty;
-}
-PROGRAM {
-    proc main () {
-        return LOCALS {
-            list<int> lista = make-list(1, empty);
-        } {
-            print(empty?(empty), " ", empty?([1, 2, 3]));   % True False
-            print(list?(empty), " ", list?(42));            % True False
-            print(head(nums));                              % 10
-            print(tail(nums));                              % (20 30)
-            print(append(a, b));                            % (1 2 3 4)
-            print(ref-list(nums, 1));                       % 20
-            print(length(nums));                            % 3
-            lista = make-list(2, lista);
-            lista;                                          % (2 1)
-        };
-    }
-}
-```
-
-Resultado: escribe
-
-```
-True False
-True False
-10
-(20 30)
-(1 2 3 4)
-20
-3
-```
-
-y da `(2 1)`.
-
-### 15. Adendo de diccionarios (pág. 8)
-
-```
-GLOBALS {
-    dict<string, int> d = create-dict();
-}
-PROGRAM {
-    proc main () {
-        return BLOCK {
-            print(dict?(d), " ", dict?(42));    % True False
-            set-dict(d, "edad", 34);
-            print(ref-dict(d, "edad"));         % 34
-            set-dict(d, "edad", 35);
-            print(ref-dict(d, "edad"));         % 35
-            set-dict(d, "peso", 70);
-            print(keys(d));                     % ("edad" "peso")
-            values(d);                          % (35 70)
-        };
-    }
-}
-```
-
-Resultado: escribe
-
-```
-True False
-34
-35
-("edad" "peso")
-```
-
-y da `(35 70)`.
-
-### 16. Adendo de vectores (pág. 9)
-
-```
-GLOBALS {
-    vector<int> v = [10, 20, 30];
-    vector<int> w = [10, 20, 30, 40];
-    vector<int> u = [10, 20, 30, 40];
-    vector<int> ceros = make-vector(3);
-}
-PROGRAM {
-    proc main () {
-        return BLOCK {
-            print(vector?(v), " ", vector?(42));   % True False
-            print(ceros);                          % [0, 0, 0]
-            print(ref-vector(v, 1));               % 20
-            set-vector(v, 1, 50);
-            print(ref-vector(v, 1));               % 50
-            append-vector(v, 40);
-            print(v);                              % [10, 50, 30, 40]
-            print(delete-val-vector(w, 1));        % [10, 30, 40]
-            insert-val-vector(u, 1, -5);           % [10, -5, 20, 30, 40]
-        };
-    }
-}
-```
-
-Resultado: escribe
-
-```
-True False
-[0, 0, 0]
-20
-50
-[10, 50, 30, 40]
-[10, 30, 40]
-```
-
-y da `[10, -5, 20, 30, 40]`.
-
-### 17. `if ... else` (pág. 10)
-
-```
-GLOBALS {
     int edad = 20;
+
+    int limite = 18;
+
+    float nota = 4.5;
+
+    float notaMinima = 3.0;
+
+    bool esEstudiante = True;
+
 }
+
 PROGRAM {
+
     proc main () {
-        return if (edad >= 18) {
-            "Mayor de edad"
-        } else {
-            "Menor de edad"
-        };
-    }
-}
-```
 
-Resultado: `Mayor de edad`.
-
-### 18. `if` anidado (pág. 10)
-
-```
-GLOBALS {
-    int edad = 15;
-}
-PROGRAM {
-    proc main () {
-        return if (edad < 13) {
-            "Niño"
-        } else {
-            if (edad < 18) {
-                "Adolescente"
-            } else {
-                "Adulto"
-            }
-        };
-    }
-}
-```
-
-Resultado: `Adolescente`.
-
-### 19. `switch` (pág. 10)
-
-```
-GLOBALS {
-    string color = "rojo";
-}
-PROGRAM {
-    proc main () {
-        return switch color {
-            case "rojo": {
-                "Detente"
-            }
-            case "amarillo": {
-                "Precaucion"
-            }
-            case "verde": {
-                "Sigue"
-            }
-            default: {
-                "Color desconocido"
-            }
-        };
-    }
-}
-```
-
-Resultado: `Detente`.
-
-### 20. `while` (pág. 10)
-
-```
-GLOBALS {
-    int contador = 0;
-}
-PROGRAM {
-    proc main () {
         return BLOCK {
-            while (contador < 5) {
-                print("Iteracion: ", contador);
-                contador -> contador + 1;
-            }
-            contador;
+            print("Menor (<): ", edad < limite, " ", nota < notaMinima);
+            print("Mayor (>): ", edad > limite, " ", nota > notaMinima);
+            print("Menor o igual (<=): ", edad <= limite, " ", nota <= notaMinima);
+            print("Mayor o igual (>=): ", edad >= limite, " ", nota >= notaMinima);
+            print("Igual (==): ", edad == 20, " ", nota == 4.5);
+            print("Diferente (!=): ", edad != limite, " ", nota != 4.5);
+            print("Negacion (neg): ", neg(esEstudiante));
+            (
+                edad < limite,
+                nota > notaMinima,
+                edad <= limite,
+                nota >= notaMinima,
+                edad == 20,
+                nota != 4.5,
+                neg(esEstudiante)
+            );
         };
+
     }
+
 }
 ```
 
-Resultado: escribe
+Resultado:
 
 ```
-Iteracion: 0
-Iteracion: 1
-Iteracion: 2
-Iteracion: 3
-Iteracion: 4
+Menor (<): False False
+Mayor (>): True True
+Menor o igual (<=): False False
+Mayor o igual (>=): True True
+Igual (==): True True
+Diferente (!=): True False
+Negacion (neg): False
+(False True False True True False False)
 ```
 
-y da `5`.
-
-### 21. `for` (pág. 11)
+### Ejercicio 7: primitivas de cadenas
 
 ```
 GLOBALS {
+
+    string saludo = "Hola ";
+
+    string nombre = "LogicFusion";
+
+    string mensaje = "";
+
 }
+
 PROGRAM {
+
     proc main () {
-        return LOCALS {
-            int resultado = 1;
-            int i = 1;
-        } {
-            for (i -> 1; i <= 5; i -> i + 1) {
-                resultado -> resultado * i;
-            }
-            resultado;
+
+        return BLOCK {
+            print("Longitud de nombre: ", longitud(nombre));
+            mensaje -> concatenar(saludo, nombre);
+            print("Mensaje concatenado: ", mensaje);
+            print("Longitud del mensaje: ", longitud(mensaje));
+            (longitud(nombre), mensaje, longitud(mensaje));
         };
+
     }
+
 }
 ```
 
-Resultado: `120`.
+Resultado:
 
-### 22. Procedimientos y funciones recursivas (pág. 11)
+```
+Longitud de nombre: 11
+Mensaje concatenado: Hola LogicFusion
+Longitud del mensaje: 16
+(11 "Hola LogicFusion" 16)
+```
+
+### Ejercicio 8: `registroFactorial`
 
 ```
 GLOBALS {
-    proc cuadrado = lambda (int x) {
-        return x * x;
-    }
 
-    proc factorial = lambda (int n) {
-        if (n <= 1) {
+    proc factorial = lambda (int numero) {
+        if (numero <= 1) {
             return 1;
         } else {
-            return (n * factorial(n - 1));
+            return numero * factorial(numero - 1);
         }
     }
 
-    int resultado = cuadrado(4);
-    int resultado2 = factorial(5);
-}
-PROGRAM {
-    proc main () {
-        return BLOCK {
-            print(resultado);
-            resultado2;
-        };
+    proc registroFactorial = lambda (list<int> valores) {
+        return LOCALS {
+            list<int> pendientes = valores;
+            vector<int> factoriales = [];
+            dict<string, void> registro = create-dict();
+        } {
+            while (length(pendientes) > 0) {
+                append-vector(factoriales, factorial(head(pendientes)));
+                pendientes -> tail(pendientes);
+            }
+            set-dict(registro, "valores", valores);
+            set-dict(registro, "factoriales", factoriales);
+            registro;
+        }
     }
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return registroFactorial((1, 2, 3, 4, 7, 9));
+
+    }
+
 }
 ```
 
-Resultado: escribe `16` (`cuadrado(4)`) y da `120` (`factorial(5)`).
+Resultado:
+
+```
+{"valores": (1 2 3 4 7 9), "factoriales": [1, 2, 6, 24, 5040, 362880]}
+```
+
+### Ejercicio 9: `map`
+
+```
+GLOBALS {
+
+    proc map = lambda (list<void> lista, proc funcion) {
+        if (empty?(lista)) {
+            return empty;
+        } else {
+            return make-list(funcion(head(lista)), map(tail(lista), funcion));
+        }
+    }
+
+    proc doble = lambda (int numero) {
+        return numero * 2;
+    }
+
+    proc cuadrado = lambda (int numero) {
+        return numero * numero;
+    }
+
+    list<int> numeros = (1, 2, 3, 4, 5);
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return BLOCK {
+            print("map con doble: ", map(numeros, doble));
+            print("map con cuadrado: ", map(numeros, cuadrado));
+            print("map con lista vacia: ", map(empty, doble));
+            map(numeros, cuadrado);
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+map con doble: (2 4 6 8 10)
+map con cuadrado: (1 4 9 16 25)
+map con lista vacia: ()
+(1 4 9 16 25)
+```
+
+### Ejercicio 10: ciclos `for` y `while`
+
+#### Programa 1: `for`
+
+```
+GLOBALS {
+
+    list<int> numeros = (1, 2, 3, 4, 5);
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return LOCALS {
+            list<float> reciprocos = empty;
+            int i = 0;
+        } {
+            for (i -> 0; i < length(numeros); i -> i + 1) {
+                reciprocos -> append(reciprocos, make-list(1.0 / ref-list(numeros, i), empty));
+                print("Original: ", ref-list(numeros, i), "  Reciproco: ", ref-list(reciprocos, i));
+            }
+            reciprocos;
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+Original: 1  Reciproco: 1.0
+Original: 2  Reciproco: 0.5
+Original: 3  Reciproco: 0.3333333333333333
+Original: 4  Reciproco: 0.25
+Original: 5  Reciproco: 0.2
+(1.0 0.5 0.3333333333333333 0.25 0.2)
+```
+
+#### Programa 2: `while`
+
+```
+GLOBALS {
+
+    proc esPar? = lambda (int numero) {
+        if (numero == 0) {
+            return True;
+        } else {
+            if (numero == 1) {
+                return False;
+            } else {
+                return esPar?(numero - 2);
+            }
+        }
+    }
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return LOCALS {
+            list<bool> resultados = empty;
+            int contador = 1;
+        } {
+            while (contador <= 5) {
+                print("esPar?(", contador, "): ", esPar?(contador));
+                resultados -> append(resultados, make-list(esPar?(contador), empty));
+                contador -> contador + 1;
+            }
+            resultados;
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+esPar?(1): False
+esPar?(2): True
+esPar?(3): False
+esPar?(4): True
+esPar?(5): False
+(False True False True False)
+```
+
+### Ejercicio 11: tipos
+
+#### Programa 1: error `int` != `bool`
+
+```
+GLOBALS {
+
+    int edad = True;
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return edad;
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+validar-tipo: La variable edad es int y no puede guardar True
+```
+
+#### Programa 2: error `string` != `float`
+
+```
+GLOBALS {
+
+    string nombre = 3.5;
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return nombre;
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+validar-tipo: La variable nombre es string y no puede guardar 3.5
+```
+
+#### Programa 3: error `list` != `vector`
+
+```
+GLOBALS {
+
+    list<int> numeros = [1, 2, 3];
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return numeros;
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+validar-tipo: La variable numeros es list<int> y no puede guardar [1, 2, 3]
+```
+
+#### Programa 4: error en el tipo interno de un vector
+
+```
+GLOBALS {
+
+    vector<int> edades = [18, 20, 25];
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return BLOCK {
+            append-vector(edades, 30);
+            append-vector(edades, "treinta");
+            edades;
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+append-vector: El vector es vector<int> y no puede guardar "treinta"
+```
+
+#### Programa 5: `void` no genera errores de tipo
+
+```
+GLOBALS {
+
+    void dato = 5;
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return BLOCK {
+            print("Entero: ", dato);
+            dato -> 2.5;
+            print("Flotante: ", dato);
+            dato -> "LogicFusion";
+            print("Cadena: ", dato);
+            dato -> True;
+            print("Booleano: ", dato);
+            dato -> (1, 2, 3);
+            print("Lista: ", dato);
+            dato -> [4, 5, 6];
+            print("Vector: ", dato);
+            dato;
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+Entero: 5
+Flotante: 2.5
+Cadena: LogicFusion
+Booleano: True
+Lista: (1 2 3)
+Vector: [4, 5, 6]
+[4, 5, 6]
+```
+
+### Ejercicio 12: objetos `vehiculo` y `moto`
+
+```
+GLOBALS {
+
+    proc crearVehiculo = lambda (string marcaInicial, string modeloInicial) {
+
+        return LOCALS {
+
+            string marca = marcaInicial;
+
+            string modelo = modeloInicial;
+
+            proc getMarca = lambda () {
+
+                return marca;
+
+            }
+
+            proc setMarca = lambda (string nuevaMarca) {
+
+                return BLOCK {
+
+                    marca -> nuevaMarca;
+
+                    marca;
+
+                };
+
+            }
+
+            proc getModelo = lambda () {
+
+                return modelo;
+
+            }
+
+            proc setModelo = lambda (string nuevoModelo) {
+
+                return BLOCK {
+
+                    modelo -> nuevoModelo;
+
+                    modelo;
+
+                };
+
+            }
+
+            proc despacho = lambda (string mensaje) {
+
+                return switch mensaje {
+
+                    case "getMarca": { getMarca }
+
+                    case "setMarca": { setMarca }
+
+                    case "getModelo": { getModelo }
+
+                    case "setModelo": { setModelo }
+
+                    default: { "Mensaje desconocido" }
+
+                };
+
+            }
+
+        } {
+
+            despacho;
+
+        };
+
+    }
+
+    proc crearMoto = lambda (string marcaInicial, string modeloInicial, int cilindradaInicial) {
+
+        return LOCALS {
+
+            proc vehiculo = crearVehiculo(marcaInicial, modeloInicial);
+
+            int cilindrada = cilindradaInicial;
+
+            proc getCilindrada = lambda () {
+
+                return cilindrada;
+
+            }
+
+            proc setCilindrada = lambda (int nuevaCilindrada) {
+
+                return BLOCK {
+
+                    cilindrada -> nuevaCilindrada;
+
+                    cilindrada;
+
+                };
+
+            }
+
+            proc despacho = lambda (string mensaje) {
+
+                return switch mensaje {
+
+                    case "getCilindrada": { getCilindrada }
+
+                    case "setCilindrada": { setCilindrada }
+
+                    default: { vehiculo(mensaje) }
+
+                };
+
+            }
+
+        } {
+
+            despacho;
+
+        };
+
+    }
+
+    proc moto1 = crearMoto("Yamaha", "MT-03", 321);
+
+    proc moto2 = crearMoto("Honda", "CB190R", 184);
+
+    proc moto3 = crearMoto("Suzuki", "GN125", 125);
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return BLOCK {
+
+            print("Moto 1: ", moto1("getMarca")(), " ", moto1("getModelo")(), " ", moto1("getCilindrada")());
+
+            print("Moto 2: ", moto2("getMarca")(), " ", moto2("getModelo")(), " ", moto2("getCilindrada")());
+
+            print("Moto 3: ", moto3("getMarca")(), " ", moto3("getModelo")(), " ", moto3("getCilindrada")());
+
+            moto1("setMarca")("Kawasaki");
+
+            moto1("setModelo")("Ninja 400");
+
+            moto1("setCilindrada")(399);
+
+            print("Moto 1 modificada: ", moto1("getMarca")(), " ", moto1("getModelo")(), " ", moto1("getCilindrada")());
+
+            print("Moto 2 sin cambios: ", moto2("getMarca")(), " ", moto2("getModelo")(), " ", moto2("getCilindrada")());
+
+            (
+
+                (moto1("getMarca")(), moto1("getModelo")(), moto1("getCilindrada")()),
+
+                (moto2("getMarca")(), moto2("getModelo")(), moto2("getCilindrada")()),
+
+                (moto3("getMarca")(), moto3("getModelo")(), moto3("getCilindrada")())
+
+            );
+
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+Moto 1: Yamaha MT-03 321
+Moto 2: Honda CB190R 184
+Moto 3: Suzuki GN125 125
+Moto 1 modificada: Kawasaki Ninja 400 399
+Moto 2 sin cambios: Honda CB190R 184
+(("Kawasaki" "Ninja 400" 399) ("Honda" "CB190R" 184) ("Suzuki" "GN125" 125))
+```
+
+### Ejercicio 13: instancias SAT
+
+```
+GLOBALS {
+
+    sat problemaA = FNC 1 ((1 or 1 or 1) and (-1 or -1 or -1));
+
+    sat problemaB = FNC 2 ((1 or 2) and (-1 or -2));
+
+}
+
+PROGRAM {
+
+    proc main () {
+
+        return BLOCK {
+
+            print("Problema a: ", problemaA, "  Solucion: ", solve(problemaA));
+
+            print("Problema b: ", problemaB, "  Solucion: ", solve(problemaB));
+
+            (solve(problemaA), solve(problemaB));
+
+        };
+
+    }
+
+}
+```
+
+Resultado:
+
+```
+Problema a: FNC 1 ((1 or 1 or 1) and (-1 or -1 or -1))  Solucion: (insatisfactible ())
+Problema b: FNC 2 ((1 or 2) and (-1 or -2))  Solucion: (satisfactible (True False))
+((insatisfactible ()) (satisfactible (True False)))
+```
